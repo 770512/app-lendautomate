@@ -118,7 +118,7 @@ describe("BP-7: PDF Statement Download", () => {
   it("downloadStatement returns pdfBase64 field", () => {
     const router = readFile("server/routers/borrower.ts");
     const idx = router.indexOf("downloadStatement:");
-    const slice = router.slice(idx, idx + 14000);
+    const slice = router.slice(idx, idx + 15000);
     expect(slice).toContain("pdfBase64");
     expect(slice).toContain("base64");
   });

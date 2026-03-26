@@ -5820,3 +5820,21 @@ export const borrowerSupportRequests = mysqlTable("borrower_support_requests", {
 ]);
 export type BorrowerSupportRequest = typeof borrowerSupportRequests.$inferSelect;
 export type InsertBorrowerSupportRequest = typeof borrowerSupportRequests.$inferInsert;
+
+// ─── Borrower Support Replies ─────────────────────────────────────────────────
+export const borrowerSupportReplies = mysqlTable("borrower_support_replies", {
+  id: int("id").autoincrement().primaryKey(),
+  requestId: int("requestId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  authorRole: varchar("authorRole", { length: 32 }).notNull().default("lender"),
+  // "lender" | "system"
+  authorName: varchar("authorName", { length: 255 }).notNull(),
+  body: text("body").notNull(),
+  emailDelivered: boolean("emailDelivered").notNull().default(false),
+  sentAt: bigint("sentAt", { mode: "number" }).notNull().$defaultFn(() => Date.now()),
+}, (t) => [
+  index("idx_bsreply_requestId").on(t.requestId),
+  index("idx_bsreply_tenantId").on(t.tenantId),
+]);
+export type BorrowerSupportReply = typeof borrowerSupportReplies.$inferSelect;
+export type InsertBorrowerSupportReply = typeof borrowerSupportReplies.$inferInsert;

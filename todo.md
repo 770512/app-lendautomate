@@ -4524,3 +4524,13 @@
 - [ ] BP-3: Add Send Portal Link email button in BorrowerPortalTab per-loan
 - [ ] BP-4: Add bulk portal link send to BorrowerPortalBranding admin page
 - [ ] BP-5: Mobile-responsive polish BorrowerLogin BorrowerPortal tabs BorrowerPortalBranding
+
+## Batch 20 — Support Reply Threading, PDF Branding, Tour Reset
+
+- [x] BP-9: Add borrower_support_replies table to schema (id, requestId, authorRole, authorName, body, sentAt, emailDelivered)
+- [x] BP-9: Add replyToSupportRequest procedure (protectedProcedure) — inserts reply row + sends Resend email to borrower
+- [x] BP-9: Add getSupportReplies procedure (protectedProcedure) — returns replies for a given requestId
+- [x] BP-9: Update BorrowerSupportInbox dialog — show reply thread + inline reply textarea + Send Reply button
+- [x] BP-10: Read borrowerPortalBranding in downloadStatement procedure — inject companyName + logoUrl into PDF header
+- [x] BP-10: PDF header: company name text + logo image (fetched from URL) rendered at top of first page
+- [x] BP-11: Add "Replay Tour" link in BorrowerPortal footer that clears localStorage key and re-shows OnboardingTour

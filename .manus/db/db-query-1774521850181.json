@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `borrower_support_replies` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `requestId` int NOT NULL,\n  `tenantId` int NOT NULL,\n  `authorRole` varchar(32) NOT NULL DEFAULT 'lender',\n  `authorName` varchar(255) NOT NULL,\n  `body` text NOT NULL,\n  `emailDelivered` boolean NOT NULL DEFAULT false,\n  `sentAt` bigint NOT NULL,\n  CONSTRAINT `borrower_support_replies_id` PRIMARY KEY(`id`)\n);\nCREATE INDEX IF NOT EXISTS `idx_bsreply_requestId` ON `borrower_support_replies` (`requestId`);\nCREATE INDEX IF NOT EXISTS `idx_bsreply_tenantId` ON `borrower_support_replies` (`tenantId`);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute CREATE TABLE IF NOT EXISTS `borrower_support_replies` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `requestId` int NOT NULL,\n  `tenantId` int NOT NULL,\n  `authorRole` varchar(32) NOT NULL DEFAULT 'lender',\n  `authorName` varchar(255) NOT NULL,\n  `body` text NOT NULL,\n  `emailDelivered` boolean NOT NULL DEFAULT false,\n  `sentAt` bigint NOT NULL,\n  CONSTRAINT `borrower_support_replies_id` PRIMARY KEY(`id`)\n);\nCREATE INDEX IF NOT EXISTS `idx_bsreply_requestId` ON `borrower_support_replies` (`requestId`);\nCREATE INDEX IF NOT EXISTS `idx_bsreply_tenantId` ON `borrower_support_replies` (`tenantId`);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2535
+}

@@ -1361,6 +1361,24 @@ export default function BorrowerPortal() {
                 ))}
               </CardContent>
             </Card>
+            {/* Replay Tour card */}
+            <Card className="bg-slate-800/40 border-slate-700 mt-3">
+              <CardContent className="py-4 flex items-center justify-between">
+                <div>
+                  <p className="text-white text-sm font-medium">Need a refresher?</p>
+                  <p className="text-slate-400 text-xs mt-0.5">Replay the guided tour to revisit all portal features.</p>
+                </div>
+                <button
+                  onClick={() => {
+                    localStorage.removeItem(TOUR_STORAGE_KEY);
+                    setShowTour(true);
+                  }}
+                  className="text-xs bg-teal-600 hover:bg-teal-500 text-white px-3 py-1.5 rounded-md font-medium transition-colors"
+                >
+                  Replay Tour
+                </button>
+              </CardContent>
+            </Card>
           </TabsContent>
           {/* ─── SUPPORT TAB ──────────────────────────────────────────────── */}
           <TabsContent value="support" className="space-y-4 mt-4">
@@ -1368,9 +1386,20 @@ export default function BorrowerPortal() {
           </TabsContent>
         </Tabs>
 
-        <p className="text-center text-slate-600 text-xs pb-4">
-          This portal provides secure access to your loan information. Contact your lender for payments or modifications.
-        </p>
+        <div className="flex flex-col items-center gap-2 pb-4">
+          <p className="text-center text-slate-600 text-xs">
+            This portal provides secure access to your loan information. Contact your lender for payments or modifications.
+          </p>
+          <button
+            onClick={() => {
+              localStorage.removeItem(TOUR_STORAGE_KEY);
+              setShowTour(true);
+            }}
+            className="text-xs text-slate-500 hover:text-teal-400 underline underline-offset-2 transition-colors"
+          >
+            Replay onboarding tour
+          </button>
+        </div>
       </div>
     </div>
     </>

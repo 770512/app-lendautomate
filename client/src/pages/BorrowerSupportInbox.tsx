@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,9 +15,10 @@ import {
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
-  HelpCircle, Phone, CreditCard, FileText, Edit3, CheckCircle, Clock, AlertCircle,
-  ChevronLeft, ChevronRight, RefreshCw, Search,
+  HelpCircle, Phone, CreditCard, FileText, Edit3,
+  ChevronLeft, ChevronRight, RefreshCw, Search, Send, Mail, MailCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -83,7 +84,9 @@ export default function BorrowerSupportInbox() {
   const [search, setSearch] = useState("");
   const [selectedRequest, setSelectedRequest] = useState<SupportRequest | null>(null);
   const [resolveForm, setResolveForm] = useState({ status: "resolved" as string, resolutionNote: "" });
-  const [resolveOpen, setResolveOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogTab, setDialogTab] = useState<"details" | "reply">("details");
+  const [replyBody, setReplyBody] = useState("");
 
   const { data, isLoading, refetch } = trpc.borrower.adminListSupportRequests.useQuery({
     status: statusFilter,
@@ -91,11 +94,25 @@ export default function BorrowerSupportInbox() {
     pageSize: 20,
   });
 
+  // Fetch replies when a request is selected
+  const { data: replies, isLoading: repliesLoading } = trpc.borrower.getSupportReplies.useQuery(
+    { requestId: selectedRequest?.id ?? 0 },
+    { enabled: !!selectedRequest && dialogOpen },
+  );
+
   const updateMutation = trpc.borrower.updateSupportRequestStatus.useMutation({
     onSuccess: () => {
       toast.success("Status updated.");
-      setResolveOpen(false);
-      setSelectedRequest(null);
+      void utils.borrower.adminListSupportRequests.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const replyMutation = trpc.borrower.replyToSupportRequest.useMutation({
+    onSuccess: (result) => {
+      toast.success(result.emailDelivered ? "Reply sent and email delivered to borrower." : "Reply saved (email delivery failed).");
+      setReplyBody("");
+      void utils.borrower.getSupportReplies.invalidate({ requestId: selectedRequest?.id });
       void utils.borrower.adminListSupportRequests.invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -105,7 +122,6 @@ export default function BorrowerSupportInbox() {
   const total = data?.total ?? 0;
   const totalPages = Math.ceil(total / 20);
 
-  // Client-side search filter
   const filtered = search.trim()
     ? requests.filter(r => {
         const q = search.toLowerCase();
@@ -115,18 +131,21 @@ export default function BorrowerSupportInbox() {
       })
     : requests;
 
-  const openResolveDialog = (req: SupportRequest) => {
+  const openDialog = (req: SupportRequest, tab: "details" | "reply" = "details") => {
     setSelectedRequest(req);
     setResolveForm({ status: req.status === "open" ? "in_progress" : "resolved", resolutionNote: req.resolutionNote ?? "" });
-    setResolveOpen(true);
+    setDialogTab(tab);
+    setReplyBody("");
+    setDialogOpen(true);
   };
 
-  const statusCounts = {
-    all: total,
-    open: requests.filter(r => r.status === "open").length,
-    in_progress: requests.filter(r => r.status === "in_progress").length,
-    resolved: requests.filter(r => r.status === "resolved").length,
-    closed: requests.filter(r => r.status === "closed").length,
+  const handleSendReply = () => {
+    if (!selectedRequest || !replyBody.trim()) return;
+    replyMutation.mutate({
+      requestId: selectedRequest.id,
+      body: replyBody.trim(),
+      origin: window.location.origin,
+    });
   };
 
   return (
@@ -207,7 +226,7 @@ export default function BorrowerSupportInbox() {
                   </TableCell>
                 </TableRow>
               ) : filtered.map(req => (
-                <TableRow key={req.id} className="cursor-pointer hover:bg-muted/40" onClick={() => openResolveDialog(req)}>
+                <TableRow key={req.id} className="cursor-pointer hover:bg-muted/40" onClick={() => openDialog(req)}>
                   <TableCell>
                     <div className="font-medium text-sm">
                       {`${req.borrowerFirstName ?? ""} ${req.borrowerLastName ?? ""}`.trim() || "—"}
@@ -232,14 +251,24 @@ export default function BorrowerSupportInbox() {
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">{fmtDate(req.createdAt)}</TableCell>
                   <TableCell className="text-right">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs"
-                      onClick={e => { e.stopPropagation(); openResolveDialog(req); }}
-                    >
-                      Update
-                    </Button>
+                    <div className="flex gap-1.5 justify-end">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs gap-1"
+                        onClick={e => { e.stopPropagation(); openDialog(req, "reply"); }}
+                      >
+                        <Send className="h-3 w-3" /> Reply
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs"
+                        onClick={e => { e.stopPropagation(); openDialog(req, "details"); }}
+                      >
+                        Update
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -263,11 +292,11 @@ export default function BorrowerSupportInbox() {
         </div>
       )}
 
-      {/* Update Status Dialog */}
-      <Dialog open={resolveOpen} onOpenChange={setResolveOpen}>
-        <DialogContent className="max-w-lg">
+      {/* Main Dialog — Details + Reply tabs */}
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Update Support Request</DialogTitle>
+            <DialogTitle>Support Request</DialogTitle>
             <DialogDescription>
               {selectedRequest && (
                 <span className="text-sm">
@@ -279,70 +308,164 @@ export default function BorrowerSupportInbox() {
           </DialogHeader>
 
           {selectedRequest && (
-            <div className="space-y-4 py-2">
-              {/* Request details */}
-              <div className="bg-muted/50 rounded-lg p-3 text-sm space-y-2">
-                <div className="flex gap-2 flex-wrap">
-                  <Badge className={`text-xs border ${STATUS_COLORS[selectedRequest.status]}`}>
-                    {STATUS_LABELS[selectedRequest.status]}
-                  </Badge>
-                  <span className="text-muted-foreground flex items-center gap-1">
-                    {TYPE_ICONS[selectedRequest.requestType]}
-                    {TYPE_LABELS[selectedRequest.requestType]}
-                  </span>
+            <Tabs value={dialogTab} onValueChange={v => setDialogTab(v as "details" | "reply")}>
+              <TabsList className="w-full">
+                <TabsTrigger value="details" className="flex-1">Details & Status</TabsTrigger>
+                <TabsTrigger value="reply" className="flex-1">
+                  Reply Thread
+                  {replies && replies.length > 0 && (
+                    <span className="ml-1.5 bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-[10px]">
+                      {replies.length}
+                    </span>
+                  )}
+                </TabsTrigger>
+              </TabsList>
+
+              {/* ── Details tab ── */}
+              <TabsContent value="details" className="space-y-4 pt-2">
+                {/* Request details */}
+                <div className="bg-muted/40 rounded-lg p-4 space-y-2 text-sm">
+                  <div className="flex gap-2 flex-wrap">
+                    <Badge className={`text-xs border ${STATUS_COLORS[selectedRequest.status]}`}>
+                      {STATUS_LABELS[selectedRequest.status]}
+                    </Badge>
+                    <span className="text-muted-foreground flex items-center gap-1">
+                      {TYPE_ICONS[selectedRequest.requestType]}
+                      {TYPE_LABELS[selectedRequest.requestType]}
+                    </span>
+                  </div>
+                  <p className="text-foreground">{selectedRequest.message}</p>
+                  {selectedRequest.preferredCallbackPhone && (
+                    <p className="text-muted-foreground flex items-center gap-1">
+                      <Phone className="h-3 w-3" />
+                      {selectedRequest.preferredCallbackPhone}
+                      {selectedRequest.preferredCallbackTime && ` — ${selectedRequest.preferredCallbackTime}`}
+                    </p>
+                  )}
+                  <p className="text-xs text-muted-foreground">Submitted {fmtDate(selectedRequest.createdAt)}</p>
                 </div>
-                <p className="text-foreground">{selectedRequest.message}</p>
-                {selectedRequest.preferredCallbackPhone && (
-                  <p className="text-muted-foreground flex items-center gap-1">
-                    <Phone className="h-3 w-3" />
-                    {selectedRequest.preferredCallbackPhone}
-                    {selectedRequest.preferredCallbackTime && ` — ${selectedRequest.preferredCallbackTime}`}
-                  </p>
+
+                {/* Status update */}
+                <div className="space-y-1.5">
+                  <Label>New Status</Label>
+                  <Select value={resolveForm.status} onValueChange={v => setResolveForm(f => ({ ...f, status: v }))}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="open">Open</SelectItem>
+                      <SelectItem value="in_progress">In Progress</SelectItem>
+                      <SelectItem value="resolved">Resolved</SelectItem>
+                      <SelectItem value="closed">Closed</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label>Resolution Note <span className="text-muted-foreground font-normal">(optional)</span></Label>
+                  <Textarea
+                    placeholder="Describe how this was resolved or any follow-up actions taken…"
+                    className="min-h-[80px]"
+                    value={resolveForm.resolutionNote}
+                    onChange={e => setResolveForm(f => ({ ...f, resolutionNote: e.target.value }))}
+                  />
+                </div>
+
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
+                  <Button
+                    disabled={updateMutation.isPending}
+                    onClick={() => updateMutation.mutate({
+                      id: selectedRequest.id,
+                      status: resolveForm.status as any,
+                      resolutionNote: resolveForm.resolutionNote || undefined,
+                    })}
+                  >
+                    {updateMutation.isPending ? "Saving…" : "Save Status"}
+                  </Button>
+                </DialogFooter>
+              </TabsContent>
+
+              {/* ── Reply Thread tab ── */}
+              <TabsContent value="reply" className="space-y-4 pt-2">
+                {/* Original message */}
+                <div className="bg-muted/40 rounded-lg p-3 text-sm">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="font-medium text-muted-foreground text-xs uppercase tracking-wide">Original Request</span>
+                    <span className="text-xs text-muted-foreground">{fmtDate(selectedRequest.createdAt)}</span>
+                  </div>
+                  <p className="text-foreground">{selectedRequest.message}</p>
+                </div>
+
+                {/* Reply history */}
+                {repliesLoading ? (
+                  <div className="space-y-2">
+                    {[1, 2].map(i => <div key={i} className="h-16 bg-muted rounded-lg animate-pulse" />)}
+                  </div>
+                ) : replies && replies.length > 0 ? (
+                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    {replies.map(reply => (
+                      <div key={reply.id} className="bg-primary/5 border border-primary/10 rounded-lg p-3 text-sm">
+                        <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-medium text-primary text-xs">{reply.authorName}</span>
+                            {reply.emailDelivered ? (
+                              <span className="flex items-center gap-0.5 text-[10px] text-emerald-600">
+                                <MailCheck className="h-3 w-3" /> Delivered
+                              </span>
+                            ) : (
+                              <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground">
+                                <Mail className="h-3 w-3" /> Not delivered
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-xs text-muted-foreground">{fmtDate(reply.sentAt)}</span>
+                        </div>
+                        <p className="text-foreground whitespace-pre-line">{reply.body}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground text-center py-4">No replies yet. Send the first reply below.</p>
                 )}
-                <p className="text-xs text-muted-foreground">Submitted {fmtDate(selectedRequest.createdAt)}</p>
-              </div>
 
-              {/* Status update */}
-              <div className="space-y-1.5">
-                <Label>New Status</Label>
-                <Select value={resolveForm.status} onValueChange={v => setResolveForm(f => ({ ...f, status: v }))}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="open">Open</SelectItem>
-                    <SelectItem value="in_progress">In Progress</SelectItem>
-                    <SelectItem value="resolved">Resolved</SelectItem>
-                    <SelectItem value="closed">Closed</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>Resolution Note <span className="text-muted-foreground font-normal">(optional)</span></Label>
-                <Textarea
-                  placeholder="Describe how this was resolved or any follow-up actions taken…"
-                  className="min-h-[80px]"
-                  value={resolveForm.resolutionNote}
-                  onChange={e => setResolveForm(f => ({ ...f, resolutionNote: e.target.value }))}
-                />
-              </div>
-            </div>
+                {/* Reply composer */}
+                <div className="space-y-2 border-t pt-3">
+                  <Label className="flex items-center gap-1.5">
+                    <Send className="h-3.5 w-3.5" />
+                    Reply to {selectedRequest.borrowerEmail ? (
+                      <span className="font-normal text-muted-foreground">{selectedRequest.borrowerEmail}</span>
+                    ) : (
+                      <span className="font-normal text-amber-600">No email on file</span>
+                    )}
+                  </Label>
+                  <Textarea
+                    placeholder="Type your reply to the borrower…"
+                    className="min-h-[100px]"
+                    value={replyBody}
+                    onChange={e => setReplyBody(e.target.value)}
+                    disabled={replyMutation.isPending}
+                  />
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-muted-foreground">
+                      {selectedRequest.borrowerEmail
+                        ? "An email will be sent to the borrower automatically."
+                        : "No email address — reply will be saved but not emailed."}
+                    </p>
+                    <Button
+                      size="sm"
+                      className="gap-1.5"
+                      disabled={!replyBody.trim() || replyMutation.isPending}
+                      onClick={handleSendReply}
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      {replyMutation.isPending ? "Sending…" : "Send Reply"}
+                    </Button>
+                  </div>
+                </div>
+              </TabsContent>
+            </Tabs>
           )}
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setResolveOpen(false)}>Cancel</Button>
-            <Button
-              disabled={updateMutation.isPending}
-              onClick={() => selectedRequest && updateMutation.mutate({
-                id: selectedRequest.id,
-                status: resolveForm.status as any,
-                resolutionNote: resolveForm.resolutionNote || undefined,
-              })}
-            >
-              {updateMutation.isPending ? "Saving…" : "Save Status"}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

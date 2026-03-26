@@ -168,3 +168,45 @@ export function buildLenderMessageToBorrowerEmail(opts: {
 </html>`;
   return { subject: emailSubject, html };
 }
+
+export function buildSupportReplyEmail(opts: {
+  borrowerName: string;
+  lenderName: string;
+  loanNumber: string;
+  replyBody: string;
+  subject: string;
+  portalUrl: string;
+}): { subject: string; html: string } {
+  const emailSubject = `Re: ${opts.subject} — Loan ${opts.loanNumber}`;
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>${emailSubject}</title></head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:40px 16px;">
+    <tr><td align="center">
+      <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,0.08);overflow:hidden;">
+        <tr><td style="background:linear-gradient(135deg,#0f172a 0%,#134e4a 100%);padding:28px 32px;">
+          <h2 style="margin:0;color:#ffffff;font-size:20px;font-weight:700;">${opts.lenderName}</h2>
+          <p style="margin:4px 0 0;color:#94a3b8;font-size:13px;">Support Reply — Loan ${opts.loanNumber}</p>
+        </td></tr>
+        <tr><td style="padding:32px;">
+          <p style="margin:0 0 16px;color:#475569;font-size:15px;line-height:1.6;">Hi <strong>${opts.borrowerName}</strong>, your lender has replied to your support request regarding loan <strong>${opts.loanNumber}</strong>.</p>
+          <p style="margin:0 0 8px;color:#64748b;font-size:13px;text-transform:uppercase;letter-spacing:0.05em;">Subject</p>
+          <p style="margin:0 0 16px;color:#0f172a;font-size:15px;font-weight:600;">${opts.subject}</p>
+          <div style="background:#f8fafc;border-left:4px solid #0d9488;padding:16px 20px;border-radius:0 8px 8px 0;margin-bottom:24px;">
+            <p style="margin:0;color:#475569;font-size:14px;line-height:1.6;white-space:pre-line;">${opts.replyBody}</p>
+          </div>
+          <div style="text-align:center;">
+            <a href="${opts.portalUrl}" style="display:inline-block;background:linear-gradient(135deg,#0d9488,#0f766e);color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:14px 32px;border-radius:8px;">View in My Loan Portal</a>
+          </div>
+        </td></tr>
+        <tr><td style="background:#f8fafc;padding:20px 32px;border-top:1px solid #e2e8f0;">
+          <p style="margin:0;color:#94a3b8;font-size:12px;">Log in to your portal to view the full support thread.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+  return { subject: emailSubject, html };
+}

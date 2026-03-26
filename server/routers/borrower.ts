@@ -18,7 +18,7 @@ import { getDb } from "../db";
 import {
   tenants, tenantSettings, borrowerMessages, borrowerDocRequests, borrowerNotifications, loans,
   borrowerSubmittedDocs, paymentTransactions, payoffRequests, loanModifications, modificationHistory,
-  borrowerAccessLog, borrowerSupportRequests, loanSchedule,
+  borrowerAccessLog, borrowerSupportRequests, borrowerSupportReplies, loanSchedule,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, sum, gte } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
@@ -31,6 +31,7 @@ import {
   buildBorrowerPortalInviteEmail,
   buildBorrowerMessageToLenderEmail,
   buildLenderMessageToBorrowerEmail,
+  buildSupportReplyEmail,
 } from "../_core/emailBorrower";
 
 // Allowed MIME types for borrower document uploads
@@ -1714,8 +1715,12 @@ export const borrowerRouter = router({
           sql`${paymentTransactions.status} = 'posted'`,
         ))
         .orderBy(asc(paymentTransactions.paymentDate));
-      // Get tenant branding
+      // Get tenant branding (portal-specific)
       const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, session.tenantId)).limit(1);
+      const [brandSettings] = await db.select({
+        companyName: tenantSettings.borrowerPortalCompanyName,
+        logoUrl: tenantSettings.borrowerPortalLogoUrl,
+      }).from(tenantSettings).where(eq(tenantSettings.tenantId, session.tenantId)).limit(1);
       const totalPaid = txRows.reduce((s, r) => s + parseFloat(String(r.amount ?? 0)), 0);
       const totalPrincipalPaid = txRows.reduce((s, r) => s + parseFloat(String(r.allocatedPrincipal ?? 0)), 0);
       const totalInterestPaid = txRows.reduce((s, r) => s + parseFloat(String(r.allocatedInterest ?? 0)), 0);
@@ -1725,7 +1730,8 @@ export const borrowerRouter = router({
         return new Date(typeof d === "number" ? d : d).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
       };
       const borrowerName = `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() || "Borrower";
-      const lenderName = tenant?.name ?? "Lender";
+      const lenderName = brandSettings?.companyName ?? tenant?.name ?? "Lender";
+      const lenderLogoUrl = brandSettings?.logoUrl ?? null;
       const statementDate = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
       // Build HTML for the statement
       const scheduleRows = schedule.slice(0, 60).map((row: any) => {
@@ -1784,24 +1790,43 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
 <tbody>${txRows2}</tbody></table>` : ""}
 <footer>This statement was generated on ${statementDate} by ${lenderName}. For questions, contact your lender directly.</footer>
 </body></html>`;
+      // ── Pre-fetch logo for PDF branding ─────────────────────────────────────
+      let logoBuffer: Buffer | null = null;
+      if (lenderLogoUrl) {
+        try {
+          const fetchMod = await import("node-fetch");
+          const fetchFn = (fetchMod.default ?? fetchMod) as typeof import("node-fetch").default;
+          const resp = await (fetchFn as any)(lenderLogoUrl, { timeout: 5000 });
+          if (resp.ok) logoBuffer = Buffer.from(await resp.arrayBuffer());
+        } catch { /* skip logo on error */ }
+      }
       // ── Generate PDF with PDFKit ──────────────────────────────────────────────
       const pdfBuffer = await new Promise<Buffer>((resolve, reject) => {
         const doc = new PDFDocument({ margin: 50, size: "LETTER" });
+        if (logoBuffer) (doc as any).__logoBuffer = logoBuffer;
         const chunks: Buffer[] = [];
         doc.on("data", (c: Buffer) => chunks.push(c));
         doc.on("end", () => resolve(Buffer.concat(chunks)));
         doc.on("error", reject);
-        // Header band
-        doc.rect(0, 0, doc.page.width, 70).fill("#1e3a5f");
+        // Header band with optional logo
+        doc.rect(0, 0, doc.page.width, 80).fill("#1e3a5f");
+        let headerTextX = 50;
+        // Embed logo synchronously if buffer was pre-fetched
+        if ((doc as any).__logoBuffer) {
+          try {
+            doc.image((doc as any).__logoBuffer, 50, 14, { height: 44, fit: [120, 44] });
+            headerTextX = 185;
+          } catch { /* skip */ }
+        }
         doc.fillColor("white").fontSize(18).font("Helvetica-Bold")
-          .text(lenderName, 50, 18, { width: doc.page.width - 100 });
+          .text(lenderName, headerTextX, 16, { width: doc.page.width - headerTextX - 20 });
         doc.fontSize(10).font("Helvetica")
-          .text("Loan Account Statement", 50, 42, { width: doc.page.width - 100 });
-        doc.fontSize(9).text(`Generated: ${statementDate}`, 50, 55, {
+          .text("Loan Account Statement", headerTextX, 40, { width: doc.page.width - headerTextX - 20 });
+        doc.fontSize(9).text(`Generated: ${statementDate}`, 50, 62, {
           width: doc.page.width - 100, align: "right",
         });
         // Borrower info block
-        let y = 90;
+        let y = 100;
         doc.fillColor("#1a1a1a").fontSize(11).font("Helvetica-Bold").text("Borrower Information", 50, y);
         y += 18;
         doc.fontSize(9).font("Helvetica").fillColor("#374151");
@@ -2068,5 +2093,99 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
           eq(borrowerSupportRequests.tenantId, tenantId),
         ));
       return { success: true };
+    }),
+
+  // ── BP-9: Reply threading in Support Inbox ───────────────────────────────────
+  replyToSupportRequest: protectedProcedure
+    .input(z.object({
+      requestId: z.number().int().positive(),
+      body: z.string().min(1).max(5000),
+      origin: z.string().url(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId;
+      // Verify request belongs to this tenant
+      const [req] = await db.select({
+        id: borrowerSupportRequests.id,
+        subject: borrowerSupportRequests.subject,
+        loanId: borrowerSupportRequests.loanId,
+        status: borrowerSupportRequests.status,
+      }).from(borrowerSupportRequests)
+        .where(and(
+          eq(borrowerSupportRequests.id, input.requestId),
+          eq(borrowerSupportRequests.tenantId, tenantId),
+        )).limit(1);
+      if (!req) throw new TRPCError({ code: "NOT_FOUND" });
+      // Insert reply row
+      const now = Date.now();
+      await db.insert(borrowerSupportReplies).values({
+        requestId: input.requestId,
+        tenantId,
+        authorRole: "lender",
+        authorName: ctx.user.name ?? "Lender",
+        body: input.body,
+        emailDelivered: false,
+        sentAt: now,
+      });
+      // Auto-advance status to in_progress if still open
+      if (req.status === "open") {
+        await db.update(borrowerSupportRequests)
+          .set({ status: "in_progress", updatedAt: now })
+          .where(eq(borrowerSupportRequests.id, input.requestId));
+      }
+      // Send email to borrower
+      const [loan] = await db.select({
+        loanNumber: loans.loanNumber,
+        borrowerFirstName: loans.borrowerFirstName,
+        borrowerLastName: loans.borrowerLastName,
+        borrowerEmail: loans.borrowerEmail,
+      }).from(loans).where(eq(loans.id, req.loanId)).limit(1);
+      const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+      const [brandSettings] = await db.select({
+        companyName: tenantSettings.borrowerPortalCompanyName,
+      }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      let emailDelivered = false;
+      if (loan?.borrowerEmail) {
+        const lenderName = brandSettings?.companyName ?? tenant?.name ?? "Your Lender";
+        const borrowerName = `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() || "Borrower";
+        const portalUrl = `${input.origin}/borrower/login?loan=${encodeURIComponent(loan.loanNumber ?? "")}`;
+        const { subject, html } = buildSupportReplyEmail({
+          borrowerName,
+          lenderName,
+          loanNumber: loan.loanNumber ?? "",
+          replyBody: input.body,
+          subject: req.subject,
+          portalUrl,
+        });
+        const result = await sendEmail({ to: loan.borrowerEmail, subject, html });
+        emailDelivered = result.sent;
+        // Update emailDelivered flag on the reply row
+        if (emailDelivered) {
+          await db.update(borrowerSupportReplies)
+            .set({ emailDelivered: true })
+            .where(and(
+              eq(borrowerSupportReplies.requestId, input.requestId),
+              eq(borrowerSupportReplies.tenantId, tenantId),
+              eq(borrowerSupportReplies.sentAt, now),
+            ));
+        }
+      }
+      return { success: true, emailDelivered };
+    }),
+
+  getSupportReplies: protectedProcedure
+    .input(z.object({ requestId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const tenantId = ctx.user.tenantId;
+      return db.select().from(borrowerSupportReplies)
+        .where(and(
+          eq(borrowerSupportReplies.requestId, input.requestId),
+          eq(borrowerSupportReplies.tenantId, tenantId),
+        ))
+        .orderBy(asc(borrowerSupportReplies.sentAt));
     }),
 });
