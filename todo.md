@@ -4601,3 +4601,16 @@
 - [ ] B28-15: Wire — doc expiry alert emails respect borrower_notification_prefs.docExpiryAlerts
 - [ ] B28-16: Wire — support reply emails respect borrower_notification_prefs.supportReplies
 - [ ] B28-17: Tests — Batch 28 test file (27 tests)
+
+## Batch 29
+
+- [ ] Schema: lenderNote + reviewedAt + reviewedBy columns on borrower_payment_requests
+- [ ] Schema: borrower_reengagement_log table
+- [ ] Server: getPaymentRequests admin procedure
+- [ ] Server: reviewPaymentRequest (approve/decline + lenderNote) procedure
+- [ ] Server: sendReEngagementEmail procedure + branded email template
+- [ ] Server: weekly notification preference digest cron job
+- [ ] Frontend: Payment Requests tab in loan detail drawer
+- [ ] Frontend: Approve/decline action drawer with lenderNote field
+- [ ] Frontend: Send Re-engagement Email button on Dark Borrowers table
+- [ ] Batch 29 tests

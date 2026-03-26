@@ -5920,3 +5920,19 @@ export const borrowerNotificationPrefs = mysqlTable("borrower_notification_prefs
 ]);
 export type BorrowerNotificationPref = typeof borrowerNotificationPrefs.$inferSelect;
 export type InsertBorrowerNotificationPref = typeof borrowerNotificationPrefs.$inferInsert;
+
+// ─── Batch 29: Borrower Re-engagement Log ─────────────────────────────────────
+export const borrowerReengagementLog = mysqlTable("borrower_reengagement_log", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull(),
+  loanId: int("loanId").notNull(),
+  borrowerEmail: varchar("borrowerEmail", { length: 320 }).notNull(),
+  sentByUserId: int("sentByUserId").notNull(),
+  sentAt: bigint("sentAt", { mode: "number" }).notNull().$defaultFn(() => Date.now()),
+  emailDelivered: tinyint("emailDelivered").notNull().default(0),
+}, (t) => [
+  index("idx_brl_loanId").on(t.loanId),
+  index("idx_brl_tenantId").on(t.tenantId),
+]);
+export type BorrowerReengagementLog = typeof borrowerReengagementLog.$inferSelect;
+export type InsertBorrowerReengagementLog = typeof borrowerReengagementLog.$inferInsert;

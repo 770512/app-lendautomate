@@ -44,6 +44,7 @@ import { startAgentCostReportCron } from "../collections-agent-cost-report-cron"
 import { startSupportDigestCron } from "../support-digest-cron";
 import { startBorrowerDocExpiryCron } from "../borrower-doc-expiry-cron";
 import { startSupportAutoCloseCron } from "../support-auto-close-cron";
+import { startNotifPrefDigestCron } from "../notif-pref-digest-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -193,6 +194,7 @@ startAgentCostReportCron();
 startSupportDigestCron();
 startBorrowerDocExpiryCron();
 startSupportAutoCloseCron();
+startNotifPrefDigestCron();
 
 // Export server for testing
 export { startServer };

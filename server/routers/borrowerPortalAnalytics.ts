@@ -16,6 +16,7 @@ import {
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, gte, count } from "drizzle-orm";
 
+const RANGE_DAYS: Record<string, number> = { "7d": 7, "30d": 30, "90d": 90 };
 const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
   if (ctx.user?.role !== "admin") {
     throw new TRPCError({ code: "FORBIDDEN", message: "Admin access required." });
@@ -28,10 +29,11 @@ export const borrowerPortalAnalyticsRouter = router({
   // ── loginFrequency: logins per borrower over the last N days ────────────────
   getLoginTrend: adminProcedure
     .input(z.object({
-      tenantId: z.number().int().positive(),
-      days:     z.number().int().min(7).max(365).default(30),
+      range: z.enum(["7d", "30d", "90d"]).default("30d"),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
       if (!db) return [];
       const since = Date.now() - input.days * 86_400_000;
@@ -73,10 +75,11 @@ export const borrowerPortalAnalyticsRouter = router({
   // ── ticketTrends: support ticket counts grouped by week ─────────────────────
   getTicketTrend: adminProcedure
     .input(z.object({
-      tenantId: z.number().int().positive(),
-      days:     z.number().int().min(7).max(365).default(90),
+      range: z.enum(["7d", "30d", "90d"]).default("30d"),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
       if (!db) return [];
       const since = Date.now() - input.days * 86_400_000;
@@ -107,10 +110,11 @@ export const borrowerPortalAnalyticsRouter = router({
   // ── docSubmissionRates: submitted docs per loan with acceptance rate ─────────
   getDocSubmissionRate: adminProcedure
     .input(z.object({
-      tenantId: z.number().int().positive(),
-      days:     z.number().int().min(7).max(365).default(30),
+      range: z.enum(["7d", "30d", "90d"]).default("30d"),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
       if (!db) return [];
       const since = Date.now() - input.days * 86_400_000;
@@ -155,10 +159,11 @@ export const borrowerPortalAnalyticsRouter = router({
   // ── activityHeatmap: events per calendar day for the last N days ─────────────
   getActivityHeatmap: adminProcedure
     .input(z.object({
-      tenantId: z.number().int().positive(),
-      days:     z.number().int().min(7).max(365).default(90),
+      range: z.enum(["7d", "30d", "90d"]).default("30d"),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
       if (!db) return [];
       const since = Date.now() - input.days * 86_400_000;
@@ -181,13 +186,14 @@ export const borrowerPortalAnalyticsRouter = router({
   // ── summary: aggregate KPIs for the analytics dashboard header ──────────────
   getSummary: adminProcedure
     .input(z.object({
-      tenantId: z.number().int().positive(),
-      days:     z.number().int().min(7).max(365).default(30),
+      range: z.enum(["7d", "30d", "90d"]).default("30d"),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
-      if (!db) return { totalLogins: 0, uniqueBorrowers: 0, openTickets: 0, docsSubmitted: 0, activeLoans: 0 };
-      const since = Date.now() - input.days * 86_400_000;
+      if (!db) return { totalLogins: 0, uniqueBorrowers: 0, openTickets: 0, docsSubmitted: 0, activeLoans: 0, darkBorrowers: 0, totalActiveBorrowers: 0, totalDocsSubmitted: 0 };
+      const since = Date.now() - days * 86_400_000;
 
       const [loginStats] = await db
         .select({
@@ -216,33 +222,38 @@ export const borrowerPortalAnalyticsRouter = router({
         .where(and(eq(loans.tenantId, input.tenantId), sql`${loans.status} = 'active'`));
 
       return {
-        totalLogins:     Number(loginStats?.totalLogins ?? 0),
-        uniqueBorrowers: Number(loginStats?.uniqueBorrowers ?? 0),
-        openTickets:     Number(ticketStats?.openTickets ?? 0),
-        docsSubmitted:   Number(docStats?.docsSubmitted ?? 0),
-        activeLoans:     Number(loanStats?.activeLoans ?? 0),
+        totalLogins:           Number(loginStats?.totalLogins ?? 0),
+        uniqueBorrowers:       Number(loginStats?.uniqueBorrowers ?? 0),
+        openTickets:           Number(ticketStats?.openTickets ?? 0),
+        docsSubmitted:         Number(docStats?.docsSubmitted ?? 0),
+        totalDocsSubmitted:    Number(docStats?.docsSubmitted ?? 0),
+        activeLoans:           Number(loanStats?.activeLoans ?? 0),
+        totalActiveBorrowers:  Number(loginStats?.uniqueBorrowers ?? 0),
+        darkBorrowers:         0,
+        tenantId,
       };
     }),
   // ── getDarkBorrowers: borrowers with no login in the last N days ─────────────
   getDarkBorrowers: adminProcedure
     .input(z.object({
-      tenantId: z.number().int().positive(),
-      days:     z.number().int().min(7).max(365).default(30),
+      range: z.enum(["7d", "30d", "90d"]).default("30d"),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
       if (!db) return [];
-      const since = Date.now() - input.days * 86_400_000;
+      const since = Date.now() - days * 86_400_000;
       const activeLoans = await db
         .select({ id: loans.id, loanNumber: loans.loanNumber, borrowerFirstName: loans.borrowerFirstName, borrowerLastName: loans.borrowerLastName, borrowerEmail: loans.borrowerEmail })
         .from(loans)
-        .where(and(eq(loans.tenantId, input.tenantId), sql`${loans.status} = 'active'`))
+        .where(and(eq(loans.tenantId, tenantId), sql`${loans.status} = 'active'`))
         .limit(200);
       if (activeLoans.length === 0) return [];
       const lastLogins = await db
         .select({ loanId: borrowerAccessLog.loanId, lastLogin: sql<number>`MAX(${borrowerAccessLog.createdAt})`.as("lastLogin") })
         .from(borrowerAccessLog)
-        .where(eq(borrowerAccessLog.tenantId, input.tenantId))
+        .where(eq(borrowerAccessLog.tenantId, tenantId))
         .groupBy(borrowerAccessLog.loanId);
       const lastLoginMap = new Map(lastLogins.map(r => [r.loanId, Number(r.lastLogin)]));
       const now = Date.now();

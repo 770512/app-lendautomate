@@ -1,0 +1,9 @@
+{
+  "query": "\nCREATE TABLE IF NOT EXISTS borrower_reengagement_log (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  tenantId INT NOT NULL,\n  loanId INT NOT NULL,\n  borrowerEmail VARCHAR(320) NOT NULL,\n  sentByUserId INT NOT NULL,\n  sentAt BIGINT NOT NULL,\n  emailDelivered TINYINT NOT NULL DEFAULT 0,\n  INDEX idx_brl_loanId (loanId),\n  INDEX idx_brl_tenantId (tenantId)\n);\n\nALTER TABLE borrower_payment_requests\n  ADD COLUMN IF NOT EXISTS reviewedByUserId INT NULL,\n  ADD COLUMN IF NOT EXISTS reviewedAt BIGINT NULL;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nCREATE TABLE IF NOT EXISTS borrower_reengagement_log (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  tenantId INT NOT NULL,\n  loanId INT NOT NULL,\n  borrowerEmail VARCHAR(320) NOT NULL,\n  sentByUserId INT NOT NULL,\n  sentAt BIGINT NOT NULL,\n  emailDelivered TINYINT NOT NULL DEFAULT 0,\n  INDEX idx_brl_loanId (loanId),\n  INDEX idx_brl_tenantId (tenantId)\n);\n\nALTER TABLE borrower_payment_requests\n  ADD COLUMN IF NOT EXISTS reviewedByUserId INT NULL,\n  ADD COLUMN IF NOT EXISTS reviewedAt BIGINT NULL;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2235
+}
