@@ -1,5 +1,5 @@
 /**
- * Task Priority Escalation Cron  (Batch 41)
+ * Task Priority Escalation Cron  (Batch 41 — updated Batch 42)
  *
  * Runs daily at 09:00. For each tenant, reads `taskEscalationOverdueDays`
  * from tenantSettings (default 2 days) and:
@@ -9,6 +9,8 @@
  *      - dueDate < (now - taskEscalationOverdueDays)
  *   2. Updates their priority to 'high'
  *   3. Inserts a task_assigned-style notification so the assignee is alerted
+ *   4. [Batch 42] Writes an audit_log row (entityType: "deal_task", action: "priority_escalated")
+ *      so lenders can review which tasks were auto-promoted and when.
  *
  * Deduplication: a task is only escalated once — after escalation its
  * priority becomes 'high' so it will not match the medium filter again.
@@ -17,7 +19,7 @@
 import cron from "node-cron";
 import { and, eq, lt, isNotNull, ne } from "drizzle-orm";
 import { getDb } from "./db";
-import { dealTasks, borrowerNotifications, tenantSettings } from "../drizzle/schema";
+import { dealTasks, borrowerNotifications, tenantSettings, auditLog } from "../drizzle/schema";
 
 export function startTaskPriorityEscalationCron() {
   // Run every day at 09:00 server time
@@ -76,7 +78,7 @@ export async function runTaskPriorityEscalation(): Promise<{ escalated: number }
 
   if (candidateTasks.length === 0) return { escalated: 0 };
 
-  // ── 3. Escalate and notify ────────────────────────────────────────────────
+  // ── 3. Escalate, notify, and audit ───────────────────────────────────────
   let escalated = 0;
   for (const task of candidateTasks) {
     if (!task.dueDate || task.tenantId == null) continue;
@@ -93,10 +95,11 @@ export async function runTaskPriorityEscalation(): Promise<{ escalated: number }
         .set({ priority: "high", updatedAt: now })
         .where(eq(dealTasks.id, task.id));
 
+      const overdueMs = now.getTime() - task.dueDate.getTime();
+      const overdueDays = Math.floor(overdueMs / (24 * 60 * 60 * 1000));
+
       // Insert notification for assignee (if assigned)
       if (task.assignedTo) {
-        const overdueMs = now.getTime() - task.dueDate.getTime();
-        const overdueDays = Math.floor(overdueMs / (24 * 60 * 60 * 1000));
         await db.insert(borrowerNotifications).values({
           loanId: task.dealId,
           tenantId: task.tenantId,
@@ -105,6 +108,30 @@ export async function runTaskPriorityEscalation(): Promise<{ escalated: number }
           body: `"${task.title}" has been automatically escalated to High priority — it is ${overdueDays} day${overdueDays !== 1 ? "s" : ""} overdue.`,
           isRead: false,
         } as any);
+      }
+
+      // [Batch 42] Write audit trail entry
+      try {
+        await db.insert(auditLog).values({
+          tenantId: task.tenantId,
+          userId: null,           // system action — no user actor
+          userEmail: "system",
+          entityType: "deal_task",
+          entityId: String(task.id),
+          action: "priority_escalated",
+          before: { priority: "medium" },
+          after: { priority: "high" },
+          metadata: {
+            dealId: task.dealId,
+            taskTitle: task.title,
+            overdueDays,
+            thresholdDays,
+            escalatedAt: now.toISOString(),
+          },
+        } as any);
+      } catch (auditErr) {
+        // Non-fatal: escalation still counts even if audit write fails
+        console.error(`[TaskEscalation] Audit log write failed for task ${task.id}:`, auditErr);
       }
 
       escalated++;

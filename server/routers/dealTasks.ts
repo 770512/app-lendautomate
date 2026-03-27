@@ -255,7 +255,7 @@ export const dealTasksRouter = router({
   bulkUpdateTasks: protectedProcedure
     .input(z.object({
       taskIds: z.array(z.number().int().positive()).min(1).max(100),
-      action: z.enum(["mark_complete", "reassign", "change_priority"]),
+      action: z.enum(["mark_complete", "reassign", "change_priority", "reset_to_medium"]),
       // For reassign
       assignedTo: z.number().int().positive().optional(),
       // For change_priority
@@ -318,6 +318,13 @@ export const dealTasksRouter = router({
         await db
           .update(dealTasks)
           .set({ priority: input.priority } as any)
+          .where(inArray(dealTasks.id, ownedIds));
+
+      } else if (input.action === "reset_to_medium") {
+        // De-escalate auto-promoted tasks back to medium priority
+        await db
+          .update(dealTasks)
+          .set({ priority: "medium" } as any)
           .where(inArray(dealTasks.id, ownedIds));
       }
 

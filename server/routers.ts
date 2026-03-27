@@ -777,6 +777,8 @@ const tenantsRouter = router({
       paymentRequestSlaDays: z.number().int().min(1).max(365).optional(),
       // Batch 41: Configurable task due-date reminder window (hours; 1-720)
       taskReminderHours: z.number().int().min(1).max(720).optional(),
+      // Batch 42: Per-source override for screening tasks (0 = use taskReminderHours)
+      screeningTaskReminderHours: z.number().int().min(0).max(720).optional(),
       // Batch 41: Task priority escalation overdue threshold (days; 1-90)
       taskEscalationOverdueDays: z.number().int().min(1).max(90).optional(),
     }))
@@ -831,6 +833,8 @@ const tenantsRouter = router({
         ...(input.ptpOverdueAlertThreshold !== undefined ? { ptpOverdueAlertThreshold: input.ptpOverdueAlertThreshold } : {}),
         // Batch 41: Task reminder window + escalation threshold
         ...(input.taskReminderHours !== undefined ? { taskReminderHours: input.taskReminderHours } : {}),
+        // Batch 42: Per-source screening override
+        ...(input.screeningTaskReminderHours !== undefined ? { screeningTaskReminderHours: input.screeningTaskReminderHours } : {}),
         ...(input.taskEscalationOverdueDays !== undefined ? { taskEscalationOverdueDays: input.taskEscalationOverdueDays } : {}),
       };
       await upsertTenantSettings(tenantId, data);

@@ -85,7 +85,7 @@ export function DealTasksTab({ dealId }: DealTasksTabProps) {
 
   // ── Bulk selection state ─────────────────────────────────────────────────
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const [bulkAction, setBulkAction] = useState<"mark_complete" | "reassign" | "change_priority" | null>(null);
+  const [bulkAction, setBulkAction] = useState<"mark_complete" | "reassign" | "change_priority" | "reset_to_medium" | null>(null);
   const [bulkPriority, setBulkPriority] = useState<"low" | "medium" | "high" | "critical">("medium");
 
   const { data: tasks = [], isLoading } = trpc.tasks.getDealTasks.useQuery({ dealId });
@@ -405,6 +405,24 @@ export function DealTasksTab({ dealId }: DealTasksTabProps) {
                   </>
                 )}
               </div>
+
+              {/* Reset to medium */}
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs gap-1 border-amber-500/40 text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/30"
+                onClick={() => {
+                  setBulkAction("reset_to_medium");
+                  bulkMutation.mutate({
+                    taskIds: Array.from(selectedIds),
+                    action: "reset_to_medium",
+                  });
+                }}
+                disabled={bulkMutation.isPending}
+              >
+                <Flag className="h-3.5 w-3.5" />
+                Reset to Medium
+              </Button>
 
               {/* Reassign */}
               <Button

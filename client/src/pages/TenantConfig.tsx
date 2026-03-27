@@ -508,7 +508,7 @@ export default function TenantConfig() {
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
-  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5", paymentRequestSlaDays: "3", taskReminderHours: "24", taskEscalationOverdueDays: "2" });
+  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5", paymentRequestSlaDays: "3", taskReminderHours: "24", screeningTaskReminderHours: "0", taskEscalationOverdueDays: "2" });
   const [supportSlaForm, setSupportSlaForm] = useState({ slaWarnHours: "24", slaEscalateHours: "72", supportAutoCloseDays: "7" });
   const supportSlaFormInitialised = useRef(false);
   const slaFormInitialised = useRef(false);
@@ -582,6 +582,7 @@ export default function TenantConfig() {
         modExpiryOther: (settings as any).modExpiryOther != null ? String((settings as any).modExpiryOther) : "30",
         syndicationReminderDays: (settings as any).syndicationReminderDays != null ? String((settings as any).syndicationReminderDays) : "5",
         taskReminderHours: (settings as any).taskReminderHours != null ? String((settings as any).taskReminderHours) : "24",
+        screeningTaskReminderHours: (settings as any).screeningTaskReminderHours != null ? String((settings as any).screeningTaskReminderHours) : "0",
         taskEscalationOverdueDays: (settings as any).taskEscalationOverdueDays != null ? String((settings as any).taskEscalationOverdueDays) : "2",
       });
     }
@@ -726,6 +727,7 @@ export default function TenantConfig() {
       capitalCallDeadlineReminderDays: slaForm.capitalCallLeadTimeDays !== "" ? Number(slaForm.capitalCallLeadTimeDays) : undefined,
       ptpOverdueAlertThreshold: slaForm.ptpOverdueAlertThreshold !== "" ? Number(slaForm.ptpOverdueAlertThreshold) : undefined,
       taskReminderHours: slaForm.taskReminderHours !== "" ? Number(slaForm.taskReminderHours) : undefined,
+      screeningTaskReminderHours: slaForm.screeningTaskReminderHours !== "" ? Number(slaForm.screeningTaskReminderHours) : undefined,
       taskEscalationOverdueDays: slaForm.taskEscalationOverdueDays !== "" ? Number(slaForm.taskEscalationOverdueDays) : undefined,
     });
   };
@@ -2367,6 +2369,15 @@ export default function TenantConfig() {
                       type="number" min={1} max={720} step={1} placeholder="e.g. 24" className="max-w-[160px]"
                       value={slaForm.taskReminderHours}
                       onChange={e => setSlaForm(f => ({ ...f, taskReminderHours: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Screening Task Reminder Override (hours)</Label>
+                    <p className="text-xs text-muted-foreground">Reminder window specifically for AI-screening tasks. Set to 0 to use the default window above. Useful when screening tasks have tighter SLAs than manual tasks.</p>
+                    <Input
+                      type="number" min={0} max={720} step={1} placeholder="0 = use default" className="max-w-[160px]"
+                      value={slaForm.screeningTaskReminderHours}
+                      onChange={e => setSlaForm(f => ({ ...f, screeningTaskReminderHours: e.target.value }))}
                     />
                   </div>
                   <div className="space-y-1.5">

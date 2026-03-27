@@ -417,6 +417,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   paymentRequestSlaDays: int("paymentRequestSlaDays").default(3).notNull(),
   // Batch 41: Configurable task due-date reminder window (hours before due date; default 24)
   taskReminderHours: int("taskReminderHours").default(24).notNull(),
+  // Batch 42: Per-source override — screening tasks get a shorter reminder window (0 = use taskReminderHours)
+  screeningTaskReminderHours: int("screeningTaskReminderHours").default(0).notNull(),
   // Batch 41: Task priority escalation — auto-escalate medium→high after N overdue days (default 2)
   taskEscalationOverdueDays: int("taskEscalationOverdueDays").default(2).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
