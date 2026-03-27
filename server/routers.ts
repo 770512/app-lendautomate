@@ -781,6 +781,8 @@ const tenantsRouter = router({
       screeningTaskReminderHours: z.number().int().min(0).max(720).optional(),
       // Batch 41: Task priority escalation overdue threshold (days; 1-90)
       taskEscalationOverdueDays: z.number().int().min(1).max(90).optional(),
+      // Batch 45: Scheduled escalation digest email (daily / weekly / off)
+      scheduleEscalationDigest: z.enum(["daily", "weekly", "off"]).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, suggestionDebounceMs, ...rest } = input;
@@ -836,6 +838,8 @@ const tenantsRouter = router({
         // Batch 42: Per-source screening override
         ...(input.screeningTaskReminderHours !== undefined ? { screeningTaskReminderHours: input.screeningTaskReminderHours } : {}),
         ...(input.taskEscalationOverdueDays !== undefined ? { taskEscalationOverdueDays: input.taskEscalationOverdueDays } : {}),
+        // Batch 45: Escalation digest schedule
+        ...(input.scheduleEscalationDigest !== undefined ? { scheduleEscalationDigest: input.scheduleEscalationDigest } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });

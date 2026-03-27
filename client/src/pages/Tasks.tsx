@@ -1,12 +1,13 @@
 /**
- * Tasks Page — Batch 44
+ * Tasks Page — Batch 45
  *
  * Two tabs:
  *  1. My Tasks — open tasks assigned to the current user across all deals
+ *     + priority filter chips (All / High / Critical)
  *  2. Escalation History — audit_log entries for action = "priority_escalated"
+ *     + checkbox column + bulk "Reset to medium" action
  */
-
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -14,9 +15,11 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Loader2, RefreshCw, ClipboardList, TrendingUp, Eye, AlertTriangle } from "lucide-react";
+import { Loader2, RefreshCw, ClipboardList, TrendingUp, Eye, AlertTriangle, TrendingDown } from "lucide-react";
 import { useLocation } from "wouter";
+import { toast } from "sonner";
 
 // ── Priority badge colours ────────────────────────────────────────────────────
 const PRIORITY_COLORS: Record<string, string> = {
@@ -25,7 +28,6 @@ const PRIORITY_COLORS: Record<string, string> = {
   medium: "bg-amber-100 text-amber-800 border-amber-200",
   low: "bg-gray-100 text-gray-600 border-gray-200",
 };
-
 const STATUS_COLORS: Record<string, string> = {
   pending: "bg-blue-100 text-blue-800 border-blue-200",
   in_progress: "bg-indigo-100 text-indigo-800 border-indigo-200",
@@ -33,10 +35,25 @@ const STATUS_COLORS: Record<string, string> = {
   cancelled: "bg-gray-100 text-gray-600 border-gray-200",
 };
 
+// ── Priority filter chips ─────────────────────────────────────────────────────
+type PriorityFilter = "all" | "high" | "critical";
+const PRIORITY_CHIPS: { value: PriorityFilter; label: string; className: string }[] = [
+  { value: "all", label: "All", className: "bg-muted text-muted-foreground hover:bg-muted/80" },
+  { value: "high", label: "High", className: "bg-orange-100 text-orange-800 border border-orange-200 hover:bg-orange-200" },
+  { value: "critical", label: "Critical", className: "bg-red-100 text-red-800 border border-red-200 hover:bg-red-200" },
+];
+
 // ── My Tasks tab ─────────────────────────────────────────────────────────────
 function MyTasksTab() {
   const { data: tasks, isLoading, refetch } = trpc.tasks.getMyTasks.useQuery(undefined);
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
   const [, navigate] = useLocation();
+
+  const filteredTasks = useMemo(() => {
+    if (!tasks) return [];
+    if (priorityFilter === "all") return tasks;
+    return tasks.filter((t) => t.priority === priorityFilter);
+  }, [tasks, priorityFilter]);
 
   if (isLoading) {
     return (
@@ -46,87 +63,120 @@ function MyTasksTab() {
     );
   }
 
-  if (!tasks || tasks.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center py-16 text-center">
-        <ClipboardList className="w-10 h-10 text-muted-foreground/40 mb-3" />
-        <p className="font-medium text-muted-foreground">No open tasks assigned to you</p>
-        <p className="text-sm text-muted-foreground/70 mt-1">Tasks from deals will appear here once assigned</p>
-      </div>
-    );
-  }
-
   const now = new Date();
 
   return (
     <div className="space-y-4">
+      {/* Header row */}
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">{tasks.length} open task{tasks.length !== 1 ? "s" : ""} assigned to you</p>
+        <p className="text-sm text-muted-foreground">
+          {filteredTasks.length} task{filteredTasks.length !== 1 ? "s" : ""}
+          {priorityFilter !== "all" ? ` with ${priorityFilter} priority` : " assigned to you"}
+        </p>
         <Button variant="ghost" size="sm" onClick={() => refetch()}>
           <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refresh
         </Button>
       </div>
-      <Card className="border shadow-sm">
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Task</TableHead>
-                <TableHead>Deal</TableHead>
-                <TableHead>Priority</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Due Date</TableHead>
-                <TableHead>Source</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {tasks.map((task) => {
-                const isOverdue = task.dueDate && new Date(task.dueDate) < now;
-                return (
-                  <TableRow
-                    key={task.id}
-                    className="cursor-pointer hover:bg-muted/50"
-                    onClick={() => navigate(`/deals/${task.dealId}`)}
-                  >
-                    <TableCell>
-                      <p className="text-sm font-medium">{task.title}</p>
-                      {task.description && (
-                        <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{task.description}</p>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <p className="text-sm text-muted-foreground">{task.dealTitle ?? `Deal #${task.dealId}`}</p>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className={`text-xs capitalize ${PRIORITY_COLORS[task.priority] ?? ""}`}>
-                        {task.priority}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className={`text-xs capitalize ${STATUS_COLORS[task.status] ?? ""}`}>
-                        {task.status.replace(/_/g, " ")}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      {task.dueDate ? (
-                        <span className={`text-xs ${isOverdue ? "text-red-600 font-semibold" : "text-muted-foreground"}`}>
-                          {isOverdue && <AlertTriangle className="w-3 h-3 inline mr-1" />}
-                          {new Date(task.dueDate).toLocaleDateString()}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <span className="text-xs capitalize text-muted-foreground">{task.source}</span>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+
+      {/* Priority filter chips */}
+      <div className="flex items-center gap-2">
+        <span className="text-xs text-muted-foreground font-medium mr-1">Priority:</span>
+        {PRIORITY_CHIPS.map((chip) => (
+          <button
+            key={chip.value}
+            onClick={() => setPriorityFilter(chip.value)}
+            className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${chip.className} ${
+              priorityFilter === chip.value
+                ? "ring-2 ring-offset-1 ring-current opacity-100"
+                : "opacity-70"
+            }`}
+          >
+            {chip.label}
+            {chip.value !== "all" && tasks && (
+              <span className="ml-1 opacity-60">
+                ({tasks.filter((t) => t.priority === chip.value).length})
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* Table or empty state */}
+      {filteredTasks.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-16 text-center">
+          <ClipboardList className="w-10 h-10 text-muted-foreground/40 mb-3" />
+          <p className="font-medium text-muted-foreground">
+            {priorityFilter === "all" ? "No open tasks assigned to you" : `No ${priorityFilter}-priority tasks`}
+          </p>
+          <p className="text-sm text-muted-foreground/70 mt-1">
+            {priorityFilter === "all"
+              ? "Tasks from deals will appear here once assigned"
+              : "Try selecting a different priority filter above"}
+          </p>
+        </div>
+      ) : (
+        <Card className="border shadow-sm">
+          <CardContent className="p-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Task</TableHead>
+                  <TableHead>Deal</TableHead>
+                  <TableHead>Priority</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Due Date</TableHead>
+                  <TableHead>Source</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredTasks.map((task) => {
+                  const isOverdue = task.dueDate && new Date(task.dueDate) < now;
+                  return (
+                    <TableRow
+                      key={task.id}
+                      className="cursor-pointer hover:bg-muted/50"
+                      onClick={() => navigate(`/deals/${task.dealId}`)}
+                    >
+                      <TableCell>
+                        <p className="text-sm font-medium">{task.title}</p>
+                        {task.description && (
+                          <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{task.description}</p>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <p className="text-sm text-muted-foreground">{task.dealTitle ?? `Deal #${task.dealId}`}</p>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className={`text-xs capitalize ${PRIORITY_COLORS[task.priority] ?? ""}`}>
+                          {task.priority}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className={`text-xs capitalize ${STATUS_COLORS[task.status] ?? ""}`}>
+                          {task.status.replace(/_/g, " ")}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        {task.dueDate ? (
+                          <span className={`text-xs ${isOverdue ? "text-red-600 font-semibold" : "text-muted-foreground"}`}>
+                            {isOverdue && <AlertTriangle className="w-3 h-3 inline mr-1" />}
+                            {new Date(task.dueDate).toLocaleDateString()}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <span className="text-xs capitalize text-muted-foreground">{task.source}</span>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
@@ -135,8 +185,11 @@ function MyTasksTab() {
 function EscalationHistoryTab() {
   const { localUser } = useLocalAuth();
   const tenantId = localUser?.tenantId ?? 1;
+  const utils = trpc.useUtils();
+
   const [page, setPage] = useState(1);
   const [selectedLog, setSelectedLog] = useState<Record<string, unknown> | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
   const { data, isLoading, refetch } = trpc.audit.list.useQuery({
     tenantId,
@@ -149,13 +202,80 @@ function EscalationHistoryTab() {
   const logs = data?.data ?? [];
   const total = data?.total ?? 0;
 
+  // Bulk reset-to-medium mutation
+  const bulkReset = trpc.tasks.bulkUpdateTasks.useMutation({
+    onSuccess: (result) => {
+      toast.success(`${result.updated} task${result.updated !== 1 ? "s" : ""} reset to medium priority.`);
+      setSelectedIds(new Set());
+      void refetch();
+      void utils.tasks.getMyOpenTaskCount.invalidate();
+      void utils.tasks.getMyTasks.invalidate();
+    },
+    onError: (err) => {
+      toast.error(err.message);
+    },
+  });
+
+  // Derive task IDs from selected audit log entity IDs
+  const selectedTaskIds = useMemo(() => {
+    return Array.from(selectedIds)
+      .map((logId) => {
+        const log = logs.find((l) => l.id === logId);
+        return log ? Number(log.entityId) : null;
+      })
+      .filter((id): id is number => id !== null && !isNaN(id));
+  }, [selectedIds, logs]);
+
+  const allOnPageSelected = logs.length > 0 && logs.every((l) => selectedIds.has(l.id));
+
+  function toggleSelectAll() {
+    if (allOnPageSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(logs.map((l) => l.id)));
+    }
+  }
+
+  function toggleRow(id: number) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function handleBulkReset() {
+    if (selectedTaskIds.length === 0) return;
+    bulkReset.mutate({ taskIds: selectedTaskIds, action: "reset_to_medium" });
+  }
+
   return (
     <div className="space-y-4">
+      {/* Header row */}
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">{total} escalation event{total !== 1 ? "s" : ""} recorded</p>
-        <Button variant="ghost" size="sm" onClick={() => refetch()}>
-          <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          {selectedIds.size > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-amber-300 text-amber-700 hover:bg-amber-50"
+              onClick={handleBulkReset}
+              disabled={bulkReset.isPending}
+            >
+              {bulkReset.isPending ? (
+                <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+              ) : (
+                <TrendingDown className="w-3.5 h-3.5 mr-1.5" />
+              )}
+              Reset {selectedIds.size} to Medium
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => refetch()}>
+            <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refresh
+          </Button>
+        </div>
       </div>
 
       <Card className="border shadow-sm">
@@ -176,6 +296,13 @@ function EscalationHistoryTab() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-10">
+                    <Checkbox
+                      checked={allOnPageSelected}
+                      onCheckedChange={toggleSelectAll}
+                      aria-label="Select all on page"
+                    />
+                  </TableHead>
                   <TableHead>Timestamp</TableHead>
                   <TableHead>Task</TableHead>
                   <TableHead>Before → After</TableHead>
@@ -189,8 +316,16 @@ function EscalationHistoryTab() {
                   const meta = (log.metadata ?? {}) as Record<string, unknown>;
                   const before = (log.before ?? {}) as Record<string, unknown>;
                   const after = (log.after ?? {}) as Record<string, unknown>;
+                  const isSelected = selectedIds.has(log.id);
                   return (
-                    <TableRow key={log.id}>
+                    <TableRow key={log.id} className={isSelected ? "bg-amber-50/60" : undefined}>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={isSelected}
+                          onCheckedChange={() => toggleRow(log.id)}
+                          aria-label={`Select escalation ${log.id}`}
+                        />
+                      </TableCell>
                       <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                         {new Date(log.createdAt).toLocaleString()}
                       </TableCell>

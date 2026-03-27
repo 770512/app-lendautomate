@@ -421,6 +421,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   screeningTaskReminderHours: int("screeningTaskReminderHours").default(0).notNull(),
   // Batch 41: Task priority escalation — auto-escalate medium→high after N overdue days (default 2)
   taskEscalationOverdueDays: int("taskEscalationOverdueDays").default(2).notNull(),
+  // Batch 45: Scheduled escalation digest email — daily / weekly / off (default off)
+  scheduleEscalationDigest: varchar("scheduleEscalationDigest", { length: 16 }).default("off").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

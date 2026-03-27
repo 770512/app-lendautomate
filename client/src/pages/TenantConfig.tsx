@@ -513,7 +513,7 @@ export default function TenantConfig() {
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
-  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5", paymentRequestSlaDays: "3", taskReminderHours: "24", screeningTaskReminderHours: "0", taskEscalationOverdueDays: "2" });
+  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5", paymentRequestSlaDays: "3", taskReminderHours: "24", screeningTaskReminderHours: "0", taskEscalationOverdueDays: "2", scheduleEscalationDigest: "off" });
   const [supportSlaForm, setSupportSlaForm] = useState({ slaWarnHours: "24", slaEscalateHours: "72", supportAutoCloseDays: "7" });
   const supportSlaFormInitialised = useRef(false);
   const slaFormInitialised = useRef(false);
@@ -589,6 +589,7 @@ export default function TenantConfig() {
         taskReminderHours: (settings as any).taskReminderHours != null ? String((settings as any).taskReminderHours) : "24",
         screeningTaskReminderHours: (settings as any).screeningTaskReminderHours != null ? String((settings as any).screeningTaskReminderHours) : "0",
         taskEscalationOverdueDays: (settings as any).taskEscalationOverdueDays != null ? String((settings as any).taskEscalationOverdueDays) : "2",
+        scheduleEscalationDigest: (settings as any).scheduleEscalationDigest ?? "off",
       });
     }
     if (settings && !feeReminderTemplateInitialised.current) {
@@ -734,6 +735,7 @@ export default function TenantConfig() {
       taskReminderHours: slaForm.taskReminderHours !== "" ? Number(slaForm.taskReminderHours) : undefined,
       screeningTaskReminderHours: slaForm.screeningTaskReminderHours !== "" ? Number(slaForm.screeningTaskReminderHours) : undefined,
       taskEscalationOverdueDays: slaForm.taskEscalationOverdueDays !== "" ? Number(slaForm.taskEscalationOverdueDays) : undefined,
+      scheduleEscalationDigest: slaForm.scheduleEscalationDigest as "daily" | "weekly" | "off",
     });
   };
   const saveModificationExpirySettings = () => {
@@ -2384,6 +2386,19 @@ export default function TenantConfig() {
                       value={slaForm.screeningTaskReminderHours}
                       onChange={e => setSlaForm(f => ({ ...f, screeningTaskReminderHours: e.target.value }))}
                     />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Escalation Digest Email Schedule</Label>
+                    <p className="text-xs text-muted-foreground">Automatically email all tenant admins a summary of would-be escalations on this schedule. Set to Off to disable recurring digests.</p>
+                    <select
+                      className="border rounded px-3 py-1.5 text-sm bg-background text-foreground max-w-[200px]"
+                      value={slaForm.scheduleEscalationDigest}
+                      onChange={e => setSlaForm(f => ({ ...f, scheduleEscalationDigest: e.target.value }))}
+                    >
+                      <option value="off">Off</option>
+                      <option value="daily">Daily (09:00)</option>
+                      <option value="weekly">Weekly (Mon 09:00)</option>
+                    </select>
                   </div>
                   <div className="space-y-1.5">
                     <Label>Priority Escalation Threshold (days overdue)</Label>

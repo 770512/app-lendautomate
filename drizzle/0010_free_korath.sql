@@ -1,0 +1,1 @@
+ALTER TABLE `tenant_settings` ADD `scheduleEscalationDigest` varchar(16) DEFAULT 'off' NOT NULL;
