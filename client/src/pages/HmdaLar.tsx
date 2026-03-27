@@ -1,0 +1,1017 @@
+/**
+ * HmdaLar.tsx — HMDA / LAR Data Collection Module
+ *
+ * Provides:
+ *  - Dashboard with stats (total, by status, avg completeness, ready to export)
+ *  - Paginated list of LAR records with filters
+ *  - Multi-step data entry form (6 sections)
+ *  - LAR export (FFIEC pipe-delimited CSV)
+ */
+import { useState, useCallback } from "react";
+import { trpc } from "@/lib/trpc";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
+import {
+  Card, CardContent, CardHeader, CardTitle, CardDescription,
+} from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Tabs, TabsContent, TabsList, TabsTrigger,
+} from "@/components/ui/tabs";
+import {
+  ClipboardList, Download, Plus, Search, RefreshCw, CheckCircle2,
+  AlertCircle, FileText, TrendingUp, ChevronLeft, ChevronRight, Trash2,
+  Send, Eye,
+} from "lucide-react";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+type HmdaRecord = {
+  id: number;
+  uli?: string | null;
+  filingYear: number;
+  status: "draft" | "submitted" | "exported";
+  actionTaken?: string | null;
+  loanAmount?: string | null;
+  propertyState?: string | null;
+  loanPurpose?: string | null;
+  completeness: number;
+  updatedAt: Date;
+};
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const ACTION_TAKEN_LABELS: Record<string, string> = {
+  originated: "Originated",
+  approved_not_accepted: "Approved, Not Accepted",
+  denied: "Denied",
+  withdrawn: "Withdrawn",
+  closed_for_incompleteness: "Closed for Incompleteness",
+  purchased_loan: "Purchased Loan",
+  preapproval_denied: "Preapproval Denied",
+  preapproval_approved_not_accepted: "Preapproval Approved, Not Accepted",
+};
+
+const LOAN_PURPOSE_LABELS: Record<string, string> = {
+  home_purchase: "Home Purchase",
+  home_improvement: "Home Improvement",
+  refinancing: "Refinancing",
+  cash_out_refinancing: "Cash-Out Refinancing",
+  other: "Other",
+};
+
+const CURRENT_YEAR = new Date().getFullYear();
+
+// ─── Completeness Badge ───────────────────────────────────────────────────────
+
+function CompletenessBadge({ pct }: { pct: number }) {
+  const color = pct >= 90 ? "bg-emerald-100 text-emerald-800" : pct >= 60 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800";
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${color}`}>
+      {pct}%
+    </span>
+  );
+}
+
+// ─── Status Badge ─────────────────────────────────────────────────────────────
+
+function StatusBadge({ status }: { status: string }) {
+  const map: Record<string, string> = {
+    draft: "bg-slate-100 text-slate-700",
+    submitted: "bg-blue-100 text-blue-800",
+    exported: "bg-emerald-100 text-emerald-800",
+  };
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${map[status] ?? "bg-slate-100"}`}>
+      {status.charAt(0).toUpperCase() + status.slice(1)}
+    </span>
+  );
+}
+
+// ─── Stats Row ────────────────────────────────────────────────────────────────
+
+function StatsRow({ filingYear }: { filingYear: number | undefined }) {
+  const { data: stats, isLoading } = trpc.hmda.getStats.useQuery({ filingYear });
+
+  if (isLoading) {
+    return (
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        {[...Array(4)].map((_, i) => (
+          <Card key={i} className="animate-pulse">
+            <CardContent className="pt-6">
+              <div className="h-8 bg-muted rounded w-1/2 mb-2" />
+              <div className="h-4 bg-muted rounded w-3/4" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    );
+  }
+
+  const s = stats ?? { total: 0, byStatus: {}, byAction: {}, avgCompleteness: 0, readyToExport: 0 };
+
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <Card>
+        <CardContent className="pt-6">
+          <div className="flex items-center gap-2">
+            <FileText className="h-5 w-5 text-muted-foreground" />
+            <div>
+              <p className="text-2xl font-bold">{s.total}</p>
+              <p className="text-xs text-muted-foreground">Total Records</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent className="pt-6">
+          <div className="flex items-center gap-2">
+            <Send className="h-5 w-5 text-blue-500" />
+            <div>
+              <p className="text-2xl font-bold">{s.readyToExport}</p>
+              <p className="text-xs text-muted-foreground">Ready to Export</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent className="pt-6">
+          <div className="flex items-center gap-2">
+            <TrendingUp className="h-5 w-5 text-emerald-500" />
+            <div>
+              <p className="text-2xl font-bold">{s.avgCompleteness}%</p>
+              <p className="text-xs text-muted-foreground">Avg Completeness</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent className="pt-6">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+            <div>
+              <p className="text-2xl font-bold">{s.byStatus?.exported ?? 0}</p>
+              <p className="text-xs text-muted-foreground">Exported</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ─── LAR Form (multi-section) ─────────────────────────────────────────────────
+
+type FormData = Record<string, unknown>;
+
+function LarForm({
+  initialData,
+  onSave,
+  onClose,
+}: {
+  initialData?: FormData;
+  onSave: (data: FormData) => void;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState("loan");
+  const [form, setForm] = useState<FormData>({
+    filingYear: CURRENT_YEAR,
+    status: "draft",
+    lienStatus: "first_lien",
+    constructionMethod: "site_built",
+    hoepaStatus: "not_high_cost",
+    ...initialData,
+  });
+
+  const set = (key: string, value: unknown) => setForm(prev => ({ ...prev, [key]: value }));
+
+  const TABS = [
+    { id: "loan", label: "Loan Info" },
+    { id: "property", label: "Property" },
+    { id: "applicant", label: "Applicant" },
+    { id: "pricing", label: "Pricing" },
+    { id: "features", label: "Features" },
+    { id: "origination", label: "Origination" },
+  ];
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="flex flex-wrap h-auto gap-1">
+          {TABS.map(t => (
+            <TabsTrigger key={t.id} value={t.id} className="text-xs">
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+
+        {/* ── Loan Info ── */}
+        <TabsContent value="loan" className="space-y-4 pt-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>Filing Year *</Label>
+              <Input type="number" value={String(form.filingYear ?? CURRENT_YEAR)}
+                onChange={e => set("filingYear", parseInt(e.target.value))} />
+            </div>
+            <div>
+              <Label>ULI / Loan Identifier</Label>
+              <Input value={String(form.uli ?? "")} onChange={e => set("uli", e.target.value)}
+                placeholder="e.g. 10BX939C5543TQA1144M" />
+            </div>
+            <div>
+              <Label>LEI</Label>
+              <Input value={String(form.lei ?? "")} onChange={e => set("lei", e.target.value)}
+                placeholder="Legal Entity Identifier" />
+            </div>
+            <div>
+              <Label>Application Date</Label>
+              <Input type="date" value={String(form.applicationDate ?? "")}
+                onChange={e => set("applicationDate", e.target.value)} />
+            </div>
+            <div>
+              <Label>Loan Type</Label>
+              <Select value={String(form.loanType ?? "")} onValueChange={v => set("loanType", v)}>
+                <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="conventional">Conventional</SelectItem>
+                  <SelectItem value="fha">FHA</SelectItem>
+                  <SelectItem value="va">VA</SelectItem>
+                  <SelectItem value="usda_rhs">USDA/RHS</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Loan Purpose</Label>
+              <Select value={String(form.loanPurpose ?? "")} onValueChange={v => set("loanPurpose", v)}>
+                <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                <SelectContent>
+                  {Object.entries(LOAN_PURPOSE_LABELS).map(([k, v]) => (
+                    <SelectItem key={k} value={k}>{v}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Loan Amount ($)</Label>
+              <Input type="number" value={String(form.loanAmount ?? "")}
+                onChange={e => set("loanAmount", e.target.value)} placeholder="e.g. 250000" />
+            </div>
+            <div>
+              <Label>Occupancy Type</Label>
+              <Select value={String(form.occupancyType ?? "")} onValueChange={v => set("occupancyType", v)}>
+                <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="principal_residence">Principal Residence</SelectItem>
+                  <SelectItem value="second_residence">Second Residence</SelectItem>
+                  <SelectItem value="investment_property">Investment Property</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Action Taken *</Label>
+              <Select value={String(form.actionTaken ?? "")} onValueChange={v => set("actionTaken", v)}>
+                <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                <SelectContent>
+                  {Object.entries(ACTION_TAKEN_LABELS).map(([k, v]) => (
+                    <SelectItem key={k} value={k}>{v}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Action Taken Date *</Label>
+              <Input type="date" value={String(form.actionTakenDate ?? "")}
+                onChange={e => set("actionTakenDate", e.target.value)} />
+            </div>
+            <div>
+              <Label>Preapproval</Label>
+              <Select value={String(form.preapproval ?? "")} onValueChange={v => set("preapproval", v)}>
+                <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="requested">Requested</SelectItem>
+                  <SelectItem value="not_requested">Not Requested</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Construction Method</Label>
+              <Select value={String(form.constructionMethod ?? "site_built")} onValueChange={v => set("constructionMethod", v)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="site_built">Site-Built</SelectItem>
+                  <SelectItem value="manufactured_home">Manufactured Home</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* ── Property ── */}
+        <TabsContent value="property" className="space-y-4 pt-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="col-span-2">
+              <Label>Street Address</Label>
+              <Input value={String(form.propertyStreet ?? "")} onChange={e => set("propertyStreet", e.target.value)} />
+            </div>
+            <div>
+              <Label>City</Label>
+              <Input value={String(form.propertyCity ?? "")} onChange={e => set("propertyCity", e.target.value)} />
+            </div>
+            <div>
+              <Label>State (2-letter) *</Label>
+              <Input value={String(form.propertyState ?? "")} onChange={e => set("propertyState", e.target.value.toUpperCase().slice(0, 2))}
+                placeholder="CA" maxLength={2} />
+            </div>
+            <div>
+              <Label>ZIP Code</Label>
+              <Input value={String(form.propertyZip ?? "")} onChange={e => set("propertyZip", e.target.value)} />
+            </div>
+            <div>
+              <Label>County *</Label>
+              <Input value={String(form.propertyCounty ?? "")} onChange={e => set("propertyCounty", e.target.value)} />
+            </div>
+            <div>
+              <Label>Census Tract *</Label>
+              <Input value={String(form.censusTract ?? "")} onChange={e => set("censusTract", e.target.value)}
+                placeholder="e.g. 06037264000" />
+            </div>
+            <div>
+              <Label>Property Value ($)</Label>
+              <Input type="number" value={String(form.propertyValue ?? "")} onChange={e => set("propertyValue", e.target.value)} />
+            </div>
+            <div>
+              <Label>Total Units</Label>
+              <Input type="number" value={String(form.totalUnits ?? "")} onChange={e => set("totalUnits", parseInt(e.target.value) || null)} />
+            </div>
+            <div>
+              <Label>Multifamily Affordable Units</Label>
+              <Input type="number" value={String(form.multifamilyAffordableUnits ?? "")}
+                onChange={e => set("multifamilyAffordableUnits", parseInt(e.target.value) || null)} />
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* ── Applicant ── */}
+        <TabsContent value="applicant" className="space-y-4 pt-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>Applicant Sex *</Label>
+              <Select value={String(form.applicantSex ?? "")} onValueChange={v => set("applicantSex", v)}>
+                <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="male">Male</SelectItem>
+                  <SelectItem value="female">Female</SelectItem>
+                  <SelectItem value="not_provided">Not Provided</SelectItem>
+                  <SelectItem value="not_applicable">Not Applicable</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Co-Applicant Sex</Label>
+              <Select value={String(form.coapplicantSex ?? "")} onValueChange={v => set("coapplicantSex", v)}>
+                <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="male">Male</SelectItem>
+                  <SelectItem value="female">Female</SelectItem>
+                  <SelectItem value="not_provided">Not Provided</SelectItem>
+                  <SelectItem value="not_applicable">Not Applicable</SelectItem>
+                  <SelectItem value="no_coapplicant">No Co-Applicant</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Applicant Age</Label>
+              <Input type="number" value={String(form.applicantAge ?? "")}
+                onChange={e => set("applicantAge", parseInt(e.target.value) || null)} />
+            </div>
+            <div>
+              <Label>Co-Applicant Age</Label>
+              <Input type="number" value={String(form.coapplicantAge ?? "")}
+                onChange={e => set("coapplicantAge", parseInt(e.target.value) || null)} />
+            </div>
+            <div>
+              <Label>Annual Income ($000s)</Label>
+              <Input type="number" value={String(form.applicantIncome ?? "")}
+                onChange={e => set("applicantIncome", parseInt(e.target.value) || null)}
+                placeholder="e.g. 85 for $85,000" />
+            </div>
+            <div>
+              <Label>Credit Score (Applicant)</Label>
+              <Input type="number" value={String(form.creditScoreApplicant ?? "")}
+                onChange={e => set("creditScoreApplicant", parseInt(e.target.value) || null)} />
+            </div>
+            <div>
+              <Label>Credit Score (Co-Applicant)</Label>
+              <Input type="number" value={String(form.creditScoreCoapplicant ?? "")}
+                onChange={e => set("creditScoreCoapplicant", parseInt(e.target.value) || null)} />
+            </div>
+            <div>
+              <Label>Credit Score Model</Label>
+              <Select value={String(form.creditScoreModel ?? "")} onValueChange={v => set("creditScoreModel", v)}>
+                <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="equifax_beacon_5">Equifax Beacon 5.0</SelectItem>
+                  <SelectItem value="experian_fair_isaac">Experian Fair Isaac</SelectItem>
+                  <SelectItem value="fico_classic_04">FICO Classic 04</SelectItem>
+                  <SelectItem value="fico_classic_98">FICO Classic 98</SelectItem>
+                  <SelectItem value="vantagescore_2">VantageScore 2.0</SelectItem>
+                  <SelectItem value="vantagescore_3">VantageScore 3.0</SelectItem>
+                  <SelectItem value="more_than_one_model">More Than One Model</SelectItem>
+                  <SelectItem value="other">Other</SelectItem>
+                  <SelectItem value="not_applicable">Not Applicable</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div>
+            <Label className="mb-2 block">Applicant Ethnicity (select all that apply)</Label>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                ["hispanic_or_latino", "Hispanic or Latino"],
+                ["not_hispanic_or_latino", "Not Hispanic or Latino"],
+                ["info_not_provided", "Info Not Provided"],
+                ["not_applicable", "Not Applicable"],
+              ].map(([val, label]) => (
+                <label key={val} className="flex items-center gap-2 text-sm cursor-pointer">
+                  <Checkbox
+                    checked={Array.isArray(form.applicantEthnicity) && (form.applicantEthnicity as string[]).includes(val)}
+                    onCheckedChange={(checked) => {
+                      const cur = (form.applicantEthnicity as string[]) ?? [];
+                      set("applicantEthnicity", checked ? [...cur, val] : cur.filter(v => v !== val));
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </div>
+          <div>
+            <Label className="mb-2 block">Applicant Race (select all that apply)</Label>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                ["american_indian_alaska_native", "American Indian / Alaska Native"],
+                ["asian", "Asian"],
+                ["black_african_american", "Black / African American"],
+                ["native_hawaiian_pacific_islander", "Native Hawaiian / Pacific Islander"],
+                ["white", "White"],
+                ["info_not_provided", "Info Not Provided"],
+                ["not_applicable", "Not Applicable"],
+              ].map(([val, label]) => (
+                <label key={val} className="flex items-center gap-2 text-sm cursor-pointer">
+                  <Checkbox
+                    checked={Array.isArray(form.applicantRace) && (form.applicantRace as string[]).includes(val)}
+                    onCheckedChange={(checked) => {
+                      const cur = (form.applicantRace as string[]) ?? [];
+                      set("applicantRace", checked ? [...cur, val] : cur.filter(v => v !== val));
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* ── Pricing ── */}
+        <TabsContent value="pricing" className="space-y-4 pt-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>Interest Rate (%)</Label>
+              <Input type="number" step="0.0001" value={String(form.interestRate ?? "")}
+                onChange={e => set("interestRate", e.target.value)} placeholder="e.g. 7.2500" />
+            </div>
+            <div>
+              <Label>Rate Spread</Label>
+              <Input type="number" step="0.001" value={String(form.rateSpread ?? "")}
+                onChange={e => set("rateSpread", e.target.value)} />
+            </div>
+            <div>
+              <Label>Total Loan Costs ($)</Label>
+              <Input type="number" value={String(form.totalLoanCosts ?? "")}
+                onChange={e => set("totalLoanCosts", e.target.value)} />
+            </div>
+            <div>
+              <Label>Origination Charges ($)</Label>
+              <Input type="number" value={String(form.originationCharges ?? "")}
+                onChange={e => set("originationCharges", e.target.value)} />
+            </div>
+            <div>
+              <Label>Discount Points (%)</Label>
+              <Input type="number" step="0.001" value={String(form.discountPoints ?? "")}
+                onChange={e => set("discountPoints", e.target.value)} />
+            </div>
+            <div>
+              <Label>Lender Credits ($)</Label>
+              <Input type="number" value={String(form.lenderCredits ?? "")}
+                onChange={e => set("lenderCredits", e.target.value)} />
+            </div>
+            <div>
+              <Label>DTI Ratio (%)</Label>
+              <Input type="number" step="0.01" value={String(form.dtiRatio ?? "")}
+                onChange={e => set("dtiRatio", e.target.value)} />
+            </div>
+            <div>
+              <Label>CLTV Ratio (%)</Label>
+              <Input type="number" step="0.01" value={String(form.cltvRatio ?? "")}
+                onChange={e => set("cltvRatio", e.target.value)} />
+            </div>
+            <div>
+              <Label>HOEPA Status</Label>
+              <Select value={String(form.hoepaStatus ?? "not_high_cost")} onValueChange={v => set("hoepaStatus", v)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="high_cost">High-Cost Mortgage</SelectItem>
+                  <SelectItem value="not_high_cost">Not a High-Cost Mortgage</SelectItem>
+                  <SelectItem value="not_applicable">Not Applicable</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Lien Status *</Label>
+              <Select value={String(form.lienStatus ?? "first_lien")} onValueChange={v => set("lienStatus", v)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="first_lien">First Lien</SelectItem>
+                  <SelectItem value="second_lien">Second Lien</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Type of Purchaser</Label>
+              <Select value={String(form.purchaserType ?? "")} onValueChange={v => set("purchaserType", v)}>
+                <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="not_sold">Not Sold</SelectItem>
+                  <SelectItem value="fannie_mae">Fannie Mae</SelectItem>
+                  <SelectItem value="ginnie_mae">Ginnie Mae</SelectItem>
+                  <SelectItem value="freddie_mac">Freddie Mac</SelectItem>
+                  <SelectItem value="farmer_mac">Farmer Mac</SelectItem>
+                  <SelectItem value="private_securitization">Private Securitization</SelectItem>
+                  <SelectItem value="commercial_bank">Commercial Bank / Savings Institution</SelectItem>
+                  <SelectItem value="life_insurance">Life Insurance Company</SelectItem>
+                  <SelectItem value="affiliate">Affiliate Institution</SelectItem>
+                  <SelectItem value="other">Other</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* ── Features ── */}
+        <TabsContent value="features" className="space-y-4 pt-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>Loan Term (months)</Label>
+              <Input type="number" value={String(form.loanTerm ?? "")}
+                onChange={e => set("loanTerm", parseInt(e.target.value) || null)} />
+            </div>
+            <div>
+              <Label>Introductory Rate Period (months)</Label>
+              <Input type="number" value={String(form.introductoryRatePeriod ?? "")}
+                onChange={e => set("introductoryRatePeriod", parseInt(e.target.value) || null)} />
+            </div>
+            <div>
+              <Label>Prepayment Penalty Term (months)</Label>
+              <Input type="number" value={String(form.prepaymentPenaltyTerm ?? "")}
+                onChange={e => set("prepaymentPenaltyTerm", parseInt(e.target.value) || null)} />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              ["balloonPayment", "Balloon Payment"],
+              ["interestOnly", "Interest-Only Payments"],
+              ["negativeAmortization", "Negative Amortization"],
+              ["otherNonAmortizing", "Other Non-Amortizing Features"],
+              ["reverseMortgage", "Reverse Mortgage"],
+              ["openEndLoc", "Open-End Line of Credit"],
+              ["businessOrCommercialPurpose", "Business or Commercial Purpose"],
+            ].map(([key, label]) => (
+              <label key={key} className="flex items-center gap-2 text-sm cursor-pointer">
+                <Checkbox
+                  checked={Boolean(form[key])}
+                  onCheckedChange={(checked) => set(key, checked)}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          <div>
+            <Label className="mb-2 block">Denial Reasons (up to 4)</Label>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                ["dti", "Debt-to-Income Ratio"],
+                ["employment_history", "Employment History"],
+                ["credit_history", "Credit History"],
+                ["collateral", "Collateral"],
+                ["insufficient_cash", "Insufficient Cash"],
+                ["unverifiable_info", "Unverifiable Information"],
+                ["credit_app_incomplete", "Credit Application Incomplete"],
+                ["mortgage_insurance_denied", "Mortgage Insurance Denied"],
+                ["other", "Other"],
+              ].map(([val, label]) => (
+                <label key={val} className="flex items-center gap-2 text-sm cursor-pointer">
+                  <Checkbox
+                    checked={Array.isArray(form.denialReasons) && (form.denialReasons as string[]).includes(val)}
+                    onCheckedChange={(checked) => {
+                      const cur = (form.denialReasons as string[]) ?? [];
+                      if (checked && cur.length >= 4) { toast.warning("Maximum 4 denial reasons"); return; }
+                      set("denialReasons", checked ? [...cur, val] : cur.filter(v => v !== val));
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* ── Origination ── */}
+        <TabsContent value="origination" className="space-y-4 pt-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>NMLS ID</Label>
+              <Input value={String(form.nmlsId ?? "")} onChange={e => set("nmlsId", e.target.value)} />
+            </div>
+            <div>
+              <Label>Submission of Application</Label>
+              <Select value={String(form.submissionOfApplication ?? "")} onValueChange={v => set("submissionOfApplication", v)}>
+                <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="directly_to_institution">Directly to Institution</SelectItem>
+                  <SelectItem value="not_directly">Not Directly</SelectItem>
+                  <SelectItem value="not_applicable">Not Applicable</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div>
+            <Label className="mb-2 block">AUS System (select all that apply)</Label>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                ["desktop_underwriter", "Desktop Underwriter (DU)"],
+                ["loan_prospector", "Loan Prospector (LP)"],
+                ["total_scorecard", "Total Scorecard"],
+                ["guaranteed_underwriting_system", "Guaranteed Underwriting System (GUS)"],
+                ["other", "Other"],
+              ].map(([val, label]) => (
+                <label key={val} className="flex items-center gap-2 text-sm cursor-pointer">
+                  <Checkbox
+                    checked={Array.isArray(form.ausSystem) && (form.ausSystem as string[]).includes(val)}
+                    onCheckedChange={(checked) => {
+                      const cur = (form.ausSystem as string[]) ?? [];
+                      set("ausSystem", checked ? [...cur, val] : cur.filter(v => v !== val));
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </div>
+          <div>
+            <Label>Internal Notes</Label>
+            <Textarea value={String(form.internalNotes ?? "")} onChange={e => set("internalNotes", e.target.value)}
+              rows={3} placeholder="For internal use only — not included in FFIEC export" />
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      <DialogFooter className="gap-2 pt-2">
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        <Button onClick={() => onSave(form)}>
+          Save Record
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}
+
+// ─── Export Dialog ────────────────────────────────────────────────────────────
+
+function ExportDialog({ onClose }: { onClose: () => void }) {
+  const [filingYear, setFilingYear] = useState(CURRENT_YEAR);
+  const [statusFilter, setStatusFilter] = useState<"submitted" | "all">("submitted");
+  const exportMutation = trpc.hmda.exportLar.useMutation({
+    onSuccess: (data) => {
+      const blob = new Blob([data.csv], { type: "text/plain" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `HMDA_LAR_${data.filingYear}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${data.recordCount} LAR records`);
+      onClose();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Generates an FFIEC pipe-delimited LAR file compatible with the HMDA Filing Platform.
+        Submitted records will be marked as "Exported" after download.
+      </p>
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <Label>Filing Year</Label>
+          <Input type="number" value={filingYear} onChange={e => setFilingYear(parseInt(e.target.value))} />
+        </div>
+        <div>
+          <Label>Include Records</Label>
+          <Select value={statusFilter} onValueChange={v => setStatusFilter(v as "submitted" | "all")}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="submitted">Submitted Only</SelectItem>
+              <SelectItem value="all">All Records</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        <Button onClick={() => exportMutation.mutate({ filingYear, statusFilter })}
+          disabled={exportMutation.isPending}>
+          <Download className="h-4 w-4 mr-2" />
+          {exportMutation.isPending ? "Generating..." : "Export LAR File"}
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}
+
+// ─── Main Page ────────────────────────────────────────────────────────────────
+
+export default function HmdaLar() {
+  const [page, setPage] = useState(1);
+  const [filingYear, setFilingYear] = useState<number | undefined>(CURRENT_YEAR);
+  const [statusFilter, setStatusFilter] = useState<string>("");
+  const [search, setSearch] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [editRecord, setEditRecord] = useState<FormData | undefined>(undefined);
+  const [showExport, setShowExport] = useState(false);
+
+  const utils = trpc.useUtils();
+
+  const { data, isLoading, refetch } = trpc.hmda.list.useQuery({
+    page,
+    pageSize: 20,
+    filingYear,
+    status: statusFilter as "draft" | "submitted" | "exported" | undefined || undefined,
+    search: search || undefined,
+  });
+
+  const upsertMutation = trpc.hmda.upsert.useMutation({
+    onSuccess: () => {
+      toast.success("LAR record saved");
+      setShowForm(false);
+      setEditRecord(undefined);
+      utils.hmda.list.invalidate();
+      utils.hmda.getStats.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const submitMutation = trpc.hmda.submit.useMutation({
+    onSuccess: () => {
+      toast.success("Record marked as submitted");
+      utils.hmda.list.invalidate();
+      utils.hmda.getStats.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const deleteMutation = trpc.hmda.delete.useMutation({
+    onSuccess: () => {
+      toast.success("Record deleted");
+      utils.hmda.list.invalidate();
+      utils.hmda.getStats.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const handleSave = useCallback((formData: FormData) => {
+    upsertMutation.mutate(formData as Parameters<typeof upsertMutation.mutate>[0]);
+  }, [upsertMutation]);
+
+  const totalPages = data ? Math.ceil(data.total / 20) : 1;
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <ClipboardList className="h-7 w-7 text-primary" />
+          <div>
+            <h1 className="text-2xl font-bold">HMDA / LAR Data Collection</h1>
+            <p className="text-sm text-muted-foreground">
+              Regulation C — Loan Application Register (2024 CFPB Requirements)
+            </p>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            <RefreshCw className="h-4 w-4 mr-1" /> Refresh
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setShowExport(true)}>
+            <Download className="h-4 w-4 mr-1" /> Export LAR
+          </Button>
+          <Button size="sm" onClick={() => { setEditRecord(undefined); setShowForm(true); }}>
+            <Plus className="h-4 w-4 mr-1" /> New Record
+          </Button>
+        </div>
+      </div>
+
+      {/* Stats */}
+      <StatsRow filingYear={filingYear} />
+
+      {/* Filters */}
+      <div className="flex flex-wrap gap-3 items-center">
+        <div className="relative">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input className="pl-8 w-48" placeholder="Search ULI..."
+            value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
+        </div>
+        <Select value={filingYear ? String(filingYear) : "all"}
+          onValueChange={v => { setFilingYear(v === "all" ? undefined : parseInt(v)); setPage(1); }}>
+          <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Years</SelectItem>
+            {[CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2].map(y => (
+              <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={statusFilter || "all"}
+          onValueChange={v => { setStatusFilter(v === "all" ? "" : v); setPage(1); }}>
+          <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Statuses</SelectItem>
+            <SelectItem value="draft">Draft</SelectItem>
+            <SelectItem value="submitted">Submitted</SelectItem>
+            <SelectItem value="exported">Exported</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Table */}
+      <Card>
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>ULI</TableHead>
+                <TableHead>Year</TableHead>
+                <TableHead>Action Taken</TableHead>
+                <TableHead>Purpose</TableHead>
+                <TableHead>State</TableHead>
+                <TableHead>Amount</TableHead>
+                <TableHead>Completeness</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                <TableRow>
+                  <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
+                    Loading records...
+                  </TableCell>
+                </TableRow>
+              ) : !data?.records.length ? (
+                <TableRow>
+                  <TableCell colSpan={9} className="text-center py-12">
+                    <div className="flex flex-col items-center gap-3">
+                      <ClipboardList className="h-10 w-10 text-muted-foreground/40" />
+                      <p className="text-muted-foreground">No LAR records found.</p>
+                      <Button size="sm" onClick={() => setShowForm(true)}>
+                        <Plus className="h-4 w-4 mr-1" /> Create First Record
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ) : (
+                data.records.map((r: HmdaRecord) => (
+                  <TableRow key={r.id} className="hover:bg-muted/30">
+                    <TableCell className="font-mono text-xs max-w-[140px] truncate">
+                      {r.uli ?? <span className="text-muted-foreground italic">—</span>}
+                    </TableCell>
+                    <TableCell>{r.filingYear}</TableCell>
+                    <TableCell className="text-xs">
+                      {r.actionTaken ? ACTION_TAKEN_LABELS[r.actionTaken] ?? r.actionTaken : "—"}
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      {r.loanPurpose ? LOAN_PURPOSE_LABELS[r.loanPurpose] ?? r.loanPurpose : "—"}
+                    </TableCell>
+                    <TableCell>{r.propertyState ?? "—"}</TableCell>
+                    <TableCell className="text-xs">
+                      {r.loanAmount ? `$${Number(r.loanAmount).toLocaleString()}` : "—"}
+                    </TableCell>
+                    <TableCell><CompletenessBadge pct={r.completeness} /></TableCell>
+                    <TableCell><StatusBadge status={r.status} /></TableCell>
+                    <TableCell>
+                      <div className="flex gap-1 justify-end">
+                        <Button variant="ghost" size="icon" className="h-7 w-7"
+                          onClick={() => { setEditRecord(r as unknown as FormData); setShowForm(true); }}>
+                          <Eye className="h-3.5 w-3.5" />
+                        </Button>
+                        {r.status === "draft" && (
+                          <>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-blue-600"
+                              onClick={() => submitMutation.mutate({ id: r.id })}>
+                              <Send className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive"
+                              onClick={() => {
+                                if (confirm("Delete this draft record?")) deleteMutation.mutate({ id: r.id });
+                              }}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-muted-foreground">
+            {data?.total ?? 0} records — Page {page} of {totalPages}
+          </p>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* HMDA Compliance Note */}
+      <Card className="border-amber-200 bg-amber-50 dark:bg-amber-950/20">
+        <CardContent className="pt-4 pb-4">
+          <div className="flex gap-3">
+            <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="text-sm">
+              <p className="font-medium text-amber-800 dark:text-amber-400">HMDA Filing Reminder</p>
+              <p className="text-amber-700 dark:text-amber-500 mt-1">
+                Annual LAR submissions are due to the CFPB by March 1 of the year following the collection year.
+                Ensure all records are marked "Submitted" before exporting the FFIEC pipe-delimited file for upload
+                to the <a href="https://ffiec.cfpb.gov" target="_blank" rel="noopener noreferrer" className="underline">HMDA Filing Platform</a>.
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Form Dialog */}
+      <Dialog open={showForm} onOpenChange={setShowForm}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {editRecord?.id ? "Edit LAR Record" : "New LAR Record"}
+            </DialogTitle>
+          </DialogHeader>
+          <LarForm
+            initialData={editRecord}
+            onSave={handleSave}
+            onClose={() => { setShowForm(false); setEditRecord(undefined); }}
+          />
+        </DialogContent>
+      </Dialog>
+
+      {/* Export Dialog */}
+      <Dialog open={showExport} onOpenChange={setShowExport}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Download className="h-5 w-5" /> Export LAR File
+            </DialogTitle>
+          </DialogHeader>
+          <ExportDialog onClose={() => setShowExport(false)} />
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

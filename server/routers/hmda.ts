@@ -1,0 +1,464 @@
+/**
+ * hmda.ts — HMDA Data Collection Router (Regulation C / LAR)
+ *
+ * Procedures:
+ *  hmda.list           — paginated list with filters
+ *  hmda.getById        — single record
+ *  hmda.upsert         — create or update a LAR record
+ *  hmda.delete         — soft-delete (status → 'exported' guard)
+ *  hmda.submit         — mark record as submitted
+ *  hmda.exportLar      — generate FFIEC-format CSV for a filing year
+ *  hmda.getStats       — aggregate stats (counts by action, completeness %)
+ *  hmda.prefillFromDeal — auto-populate fields from an existing deal/loan
+ */
+import { z } from "zod";
+import { eq, and, desc, asc, gte, lte, like, sql } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
+import { router, protectedProcedure } from "../_core/trpc";
+import { getDb } from "../db";
+import { hmdaData, deals, loans, tenants } from "../../drizzle/schema";
+
+// ─── Zod Schemas ─────────────────────────────────────────────────────────────
+
+const ethnicityEnum = z.enum([
+  "hispanic_or_latino",
+  "mexican",
+  "puerto_rican",
+  "cuban",
+  "other_hispanic",
+  "not_hispanic_or_latino",
+  "info_not_provided",
+  "not_applicable",
+]);
+
+const raceEnum = z.enum([
+  "american_indian_alaska_native",
+  "asian",
+  "asian_indian",
+  "chinese",
+  "filipino",
+  "japanese",
+  "korean",
+  "vietnamese",
+  "other_asian",
+  "black_african_american",
+  "native_hawaiian_pacific_islander",
+  "native_hawaiian",
+  "guamanian_chamorro",
+  "samoan",
+  "other_pacific_islander",
+  "white",
+  "info_not_provided",
+  "not_applicable",
+]);
+
+const hmdaUpsertSchema = z.object({
+  id: z.number().optional(),
+  loanId: z.number().nullable().optional(),
+  dealId: z.number().nullable().optional(),
+  filingYear: z.number().int().min(2018).max(2030),
+  lei: z.string().max(40).nullable().optional(),
+  uli: z.string().max(45).nullable().optional(),
+  applicationDate: z.string().nullable().optional(),   // ISO date string
+  loanType: z.enum(["conventional", "fha", "va", "usda_rhs"]).nullable().optional(),
+  loanPurpose: z.enum(["home_purchase", "home_improvement", "refinancing", "cash_out_refinancing", "other"]).nullable().optional(),
+  preapproval: z.enum(["requested", "not_requested"]).nullable().optional(),
+  constructionMethod: z.enum(["site_built", "manufactured_home"]).nullable().optional(),
+  occupancyType: z.enum(["principal_residence", "second_residence", "investment_property"]).nullable().optional(),
+  loanAmount: z.string().nullable().optional(),
+  actionTaken: z.enum([
+    "originated", "approved_not_accepted", "denied", "withdrawn",
+    "closed_for_incompleteness", "purchased_loan",
+    "preapproval_denied", "preapproval_approved_not_accepted",
+  ]).nullable().optional(),
+  actionTakenDate: z.string().nullable().optional(),
+  propertyStreet: z.string().max(200).nullable().optional(),
+  propertyCity: z.string().max(100).nullable().optional(),
+  propertyState: z.string().length(2).nullable().optional(),
+  propertyZip: z.string().max(10).nullable().optional(),
+  propertyCounty: z.string().max(100).nullable().optional(),
+  censusTract: z.string().max(20).nullable().optional(),
+  propertyValue: z.string().nullable().optional(),
+  totalUnits: z.number().int().nullable().optional(),
+  multifamilyAffordableUnits: z.number().int().nullable().optional(),
+  applicantEthnicity: z.array(ethnicityEnum).nullable().optional(),
+  coapplicantEthnicity: z.array(ethnicityEnum).nullable().optional(),
+  applicantRace: z.array(raceEnum).nullable().optional(),
+  coapplicantRace: z.array(raceEnum).nullable().optional(),
+  applicantSex: z.enum(["male", "female", "not_provided", "not_applicable", "no_coapplicant"]).nullable().optional(),
+  coapplicantSex: z.enum(["male", "female", "not_provided", "not_applicable", "no_coapplicant"]).nullable().optional(),
+  applicantAge: z.number().int().nullable().optional(),
+  coapplicantAge: z.number().int().nullable().optional(),
+  applicantAgeAbove62: z.boolean().nullable().optional(),
+  coapplicantAgeAbove62: z.boolean().nullable().optional(),
+  applicantIncome: z.number().int().nullable().optional(),
+  purchaserType: z.enum([
+    "not_sold", "fannie_mae", "ginnie_mae", "freddie_mac", "farmer_mac",
+    "private_securitization", "commercial_bank", "life_insurance", "affiliate", "other",
+  ]).nullable().optional(),
+  rateSpread: z.string().nullable().optional(),
+  hoepaStatus: z.enum(["high_cost", "not_high_cost", "not_applicable"]).nullable().optional(),
+  lienStatus: z.enum(["first_lien", "second_lien"]).nullable().optional(),
+  creditScoreApplicant: z.number().int().nullable().optional(),
+  creditScoreCoapplicant: z.number().int().nullable().optional(),
+  creditScoreModel: z.enum([
+    "equifax_beacon_5", "experian_fair_isaac", "fico_classic_04", "fico_classic_98",
+    "vantagescore_2", "vantagescore_3", "more_than_one_model", "other", "not_applicable",
+  ]).nullable().optional(),
+  denialReasons: z.array(z.string()).max(4).nullable().optional(),
+  totalLoanCosts: z.string().nullable().optional(),
+  totalPointsFees: z.string().nullable().optional(),
+  originationCharges: z.string().nullable().optional(),
+  discountPoints: z.string().nullable().optional(),
+  lenderCredits: z.string().nullable().optional(),
+  interestRate: z.string().nullable().optional(),
+  prepaymentPenaltyTerm: z.number().int().nullable().optional(),
+  dtiRatio: z.string().nullable().optional(),
+  cltvRatio: z.string().nullable().optional(),
+  loanTerm: z.number().int().nullable().optional(),
+  introductoryRatePeriod: z.number().int().nullable().optional(),
+  balloonPayment: z.boolean().nullable().optional(),
+  interestOnly: z.boolean().nullable().optional(),
+  negativeAmortization: z.boolean().nullable().optional(),
+  otherNonAmortizing: z.boolean().nullable().optional(),
+  submissionOfApplication: z.enum(["directly_to_institution", "not_directly", "not_applicable"]).nullable().optional(),
+  initiallyPayableToInstitution: z.boolean().nullable().optional(),
+  nmlsId: z.string().max(20).nullable().optional(),
+  ausSystem: z.array(z.string()).nullable().optional(),
+  reverseMortgage: z.boolean().nullable().optional(),
+  openEndLoc: z.boolean().nullable().optional(),
+  businessOrCommercialPurpose: z.boolean().nullable().optional(),
+  manufacturedHomeSecuredPropertyType: z.enum(["manufactured_home_and_land", "manufactured_home_only", "not_applicable"]).nullable().optional(),
+  manufacturedHomeLandPropertyInterest: z.enum(["direct_ownership", "indirect_ownership", "paid_leasehold", "unpaid_leasehold", "not_applicable"]).nullable().optional(),
+  internalNotes: z.string().nullable().optional(),
+});
+
+// ─── Required LAR fields for completeness scoring ────────────────────────────
+const REQUIRED_FIELDS: (keyof typeof hmdaUpsertSchema.shape)[] = [
+  "applicationDate", "loanType", "loanPurpose", "occupancyType",
+  "loanAmount", "actionTaken", "actionTakenDate",
+  "propertyState", "propertyCounty", "censusTract",
+  "applicantEthnicity", "applicantRace", "applicantSex",
+  "lienStatus",
+];
+
+export function computeCompleteness(record: Record<string, unknown>): number {
+  const filled = REQUIRED_FIELDS.filter(f => {
+    const v = record[f];
+    if (v === null || v === undefined) return false;
+    if (Array.isArray(v)) return v.length > 0;
+    return String(v).trim() !== "";
+  }).length;
+  return Math.round((filled / REQUIRED_FIELDS.length) * 100);
+}
+
+// ─── LAR CSV Export ───────────────────────────────────────────────────────────
+export function buildLarCsv(records: Record<string, unknown>[]): string {
+  const HEADERS = [
+    "record_identifier", "lei", "uli", "application_date", "loan_type",
+    "loan_purpose", "preapproval", "construction_method", "occupancy_type",
+    "loan_amount", "action_taken", "action_taken_date",
+    "state_code", "county_code", "census_tract", "applicant_ethnicity_1",
+    "co_applicant_ethnicity_1", "applicant_race_1", "co_applicant_race_1",
+    "applicant_sex", "co_applicant_sex", "applicant_age", "co_applicant_age",
+    "income", "type_of_purchaser", "rate_spread", "hoepa_status", "lien_status",
+    "credit_score_applicant", "credit_score_co_applicant", "credit_scoring_model",
+    "denial_reason_1", "denial_reason_2", "denial_reason_3", "denial_reason_4",
+    "total_loan_costs", "total_points_fees", "origination_charges",
+    "discount_points", "lender_credits", "interest_rate",
+    "prepayment_penalty_term", "dti_ratio", "cltv_ratio", "loan_term",
+    "introductory_rate_period", "balloon_payment", "interest_only_payments",
+    "negative_amortization", "other_non_amortizing_features",
+    "property_value", "manufactured_home_secured_property_type",
+    "manufactured_home_land_property_interest", "total_units",
+    "multifamily_affordable_units", "submission_of_application",
+    "initially_payable_to_institution", "nmls_identifier",
+    "aus_1", "reverse_mortgage", "open_end_line_of_credit",
+    "business_or_commercial_purpose",
+  ];
+
+  const escape = (v: unknown): string => {
+    if (v === null || v === undefined) return "NA";
+    if (typeof v === "boolean") return v ? "1" : "2";
+    const s = String(v);
+    return /[,"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+
+  const rows = records.map((r) => {
+    const denial = (r.denialReasons as string[] | null) ?? [];
+    const aus = (r.ausSystem as string[] | null) ?? [];
+    const appEth = (r.applicantEthnicity as string[] | null) ?? [];
+    const coEth = (r.coapplicantEthnicity as string[] | null) ?? [];
+    const appRace = (r.applicantRace as string[] | null) ?? [];
+    const coRace = (r.coapplicantRace as string[] | null) ?? [];
+
+    return [
+      "2",                                    // record_identifier (2 = LAR)
+      r.lei, r.uli, r.applicationDate, r.loanType,
+      r.loanPurpose, r.preapproval, r.constructionMethod, r.occupancyType,
+      r.loanAmount, r.actionTaken, r.actionTakenDate,
+      r.propertyState, r.propertyCounty, r.censusTract,
+      appEth[0], coEth[0],
+      appRace[0], coRace[0],
+      r.applicantSex, r.coapplicantSex, r.applicantAge, r.coapplicantAge,
+      r.applicantIncome, r.purchaserType, r.rateSpread, r.hoepaStatus, r.lienStatus,
+      r.creditScoreApplicant, r.creditScoreCoapplicant, r.creditScoreModel,
+      denial[0], denial[1], denial[2], denial[3],
+      r.totalLoanCosts, r.totalPointsFees, r.originationCharges,
+      r.discountPoints, r.lenderCredits, r.interestRate,
+      r.prepaymentPenaltyTerm, r.dtiRatio, r.cltvRatio, r.loanTerm,
+      r.introductoryRatePeriod, r.balloonPayment, r.interestOnly,
+      r.negativeAmortization, r.otherNonAmortizing,
+      r.propertyValue, r.manufacturedHomeSecuredPropertyType,
+      r.manufacturedHomeLandPropertyInterest, r.totalUnits,
+      r.multifamilyAffordableUnits, r.submissionOfApplication,
+      r.initiallyPayableToInstitution, r.nmlsId,
+      aus[0], r.reverseMortgage, r.openEndLoc, r.businessOrCommercialPurpose,
+    ].map(escape).join("|");   // FFIEC uses pipe delimiter
+  });
+
+  return [HEADERS.join("|"), ...rows].join("\n");
+}
+
+// ─── Router ───────────────────────────────────────────────────────────────────
+export const hmdaRouter = router({
+  /** Paginated list with optional filters */
+  list: protectedProcedure
+    .input(z.object({
+      filingYear: z.number().optional(),
+      status: z.enum(["draft", "submitted", "exported"]).optional(),
+      actionTaken: z.string().optional(),
+      search: z.string().optional(),
+      page: z.number().int().min(1).default(1),
+      pageSize: z.number().int().min(1).max(100).default(20),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+      const offset = (input.page - 1) * input.pageSize;
+
+      const conditions = [eq(hmdaData.tenantId, tenantId)];
+      if (input.filingYear) conditions.push(eq(hmdaData.filingYear, input.filingYear));
+      if (input.status) conditions.push(eq(hmdaData.status, input.status));
+      if (input.actionTaken) conditions.push(eq(hmdaData.actionTaken, input.actionTaken as typeof hmdaData.actionTaken._.data));
+      if (input.search) conditions.push(like(hmdaData.uli, `%${input.search}%`));
+
+      const [rows, countResult] = await Promise.all([
+        db.select().from(hmdaData)
+          .where(and(...conditions))
+          .orderBy(desc(hmdaData.updatedAt))
+          .limit(input.pageSize)
+          .offset(offset),
+        db.select({ count: sql<number>`count(*)` }).from(hmdaData).where(and(...conditions)),
+      ]);
+
+      const total = Number(countResult[0]?.count ?? 0);
+      const enriched = rows.map(r => ({ ...r, completeness: computeCompleteness(r as Record<string, unknown>) }));
+
+      return { records: enriched, total, page: input.page, pageSize: input.pageSize };
+    }),
+
+  /** Single record by ID */
+  getById: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db.select().from(hmdaData)
+        .where(and(eq(hmdaData.id, input.id), eq(hmdaData.tenantId, ctx.user.tenantId as number)));
+      if (!rows.length) throw new TRPCError({ code: "NOT_FOUND" });
+      return { ...rows[0], completeness: computeCompleteness(rows[0] as Record<string, unknown>) };
+    }),
+
+  /** Create or update a LAR record */
+  upsert: protectedProcedure
+    .input(hmdaUpsertSchema)
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+      const { id, ...fields } = input;
+
+      const payload = {
+        ...fields,
+        tenantId,
+        applicantEthnicity: fields.applicantEthnicity ?? null,
+        coapplicantEthnicity: fields.coapplicantEthnicity ?? null,
+        applicantRace: fields.applicantRace ?? null,
+        coapplicantRace: fields.coapplicantRace ?? null,
+        denialReasons: fields.denialReasons ?? null,
+        ausSystem: fields.ausSystem ?? null,
+        applicationDate: fields.applicationDate ? new Date(fields.applicationDate) : null,
+        actionTakenDate: fields.actionTakenDate ? new Date(fields.actionTakenDate) : null,
+      };
+
+      if (id) {
+        // Verify ownership
+        const existing = await db.select({ id: hmdaData.id, status: hmdaData.status })
+          .from(hmdaData).where(and(eq(hmdaData.id, id), eq(hmdaData.tenantId, tenantId)));
+        if (!existing.length) throw new TRPCError({ code: "NOT_FOUND" });
+        if (existing[0].status === "exported") throw new TRPCError({ code: "FORBIDDEN", message: "Cannot edit an exported record" });
+        await db.update(hmdaData).set(payload).where(eq(hmdaData.id, id));
+        return { id };
+      } else {
+        const result = await db.insert(hmdaData).values(payload);
+        return { id: Number((result as { insertId?: number }).insertId ?? 0) };
+      }
+    }),
+
+  /** Delete a draft record */
+  delete: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+      const rows = await db.select({ status: hmdaData.status }).from(hmdaData)
+        .where(and(eq(hmdaData.id, input.id), eq(hmdaData.tenantId, tenantId)));
+      if (!rows.length) throw new TRPCError({ code: "NOT_FOUND" });
+      if (rows[0].status !== "draft") throw new TRPCError({ code: "FORBIDDEN", message: "Only draft records can be deleted" });
+      await db.delete(hmdaData).where(eq(hmdaData.id, input.id));
+      return { success: true };
+    }),
+
+  /** Mark a record as submitted */
+  submit: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+      const rows = await db.select({ status: hmdaData.status }).from(hmdaData)
+        .where(and(eq(hmdaData.id, input.id), eq(hmdaData.tenantId, tenantId)));
+      if (!rows.length) throw new TRPCError({ code: "NOT_FOUND" });
+      if (rows[0].status !== "draft") throw new TRPCError({ code: "BAD_REQUEST", message: "Record is not in draft status" });
+      await db.update(hmdaData).set({ status: "submitted" }).where(eq(hmdaData.id, input.id));
+      return { success: true };
+    }),
+
+  /** Export all submitted records for a filing year as FFIEC pipe-delimited CSV */
+  exportLar: protectedProcedure
+    .input(z.object({
+      filingYear: z.number().int(),
+      statusFilter: z.enum(["submitted", "all"]).default("submitted"),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+
+      const conditions = [
+        eq(hmdaData.tenantId, tenantId),
+        eq(hmdaData.filingYear, input.filingYear),
+      ];
+      if (input.statusFilter === "submitted") {
+        conditions.push(eq(hmdaData.status, "submitted"));
+      }
+
+      const rows = await db.select().from(hmdaData)
+        .where(and(...conditions))
+        .orderBy(asc(hmdaData.id));
+
+      if (!rows.length) throw new TRPCError({ code: "NOT_FOUND", message: "No records found for export" });
+
+      const csv = buildLarCsv(rows as Record<string, unknown>[]);
+
+      // Mark exported records
+      if (input.statusFilter === "submitted") {
+        const ids = rows.filter(r => r.status === "submitted").map(r => r.id);
+        if (ids.length > 0) {
+          for (const id of ids) {
+            await db.update(hmdaData).set({ status: "exported" }).where(eq(hmdaData.id, id));
+          }
+        }
+      }
+
+      return { csv, recordCount: rows.length, filingYear: input.filingYear };
+    }),
+
+  /** Aggregate stats for the LAR dashboard */
+  getStats: protectedProcedure
+    .input(z.object({ filingYear: z.number().int().optional() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+
+      const conditions = [eq(hmdaData.tenantId, tenantId)];
+      if (input.filingYear) conditions.push(eq(hmdaData.filingYear, input.filingYear));
+
+      const [rows, statusCounts, actionCounts] = await Promise.all([
+        db.select().from(hmdaData).where(and(...conditions)),
+        db.select({ status: hmdaData.status, count: sql<number>`count(*)` })
+          .from(hmdaData).where(and(...conditions))
+          .groupBy(hmdaData.status),
+        db.select({ actionTaken: hmdaData.actionTaken, count: sql<number>`count(*)` })
+          .from(hmdaData).where(and(...conditions))
+          .groupBy(hmdaData.actionTaken),
+      ]);
+
+      const avgCompleteness = rows.length
+        ? Math.round(rows.reduce((s, r) => s + computeCompleteness(r as Record<string, unknown>), 0) / rows.length)
+        : 0;
+
+      const byStatus: Record<string, number> = {};
+      for (const r of statusCounts) {
+        byStatus[r.status ?? "unknown"] = Number(r.count);
+      }
+
+      const byAction: Record<string, number> = {};
+      for (const r of actionCounts) {
+        byAction[r.actionTaken ?? "unknown"] = Number(r.count);
+      }
+
+      return {
+        total: rows.length,
+        byStatus,
+        byAction,
+        avgCompleteness,
+        readyToExport: byStatus["submitted"] ?? 0,
+      };
+    }),
+
+  /** Pre-fill HMDA fields from an existing deal/loan */
+  prefillFromDeal: protectedProcedure
+    .input(z.object({ dealId: z.number(), filingYear: z.number().int() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+
+      const dealRows = await db.select().from(deals)
+        .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId)));
+      if (!dealRows.length) throw new TRPCError({ code: "NOT_FOUND" });
+      const deal = dealRows[0];
+
+      const loanRows = await db.select().from(loans)
+        .where(and(eq(loans.dealId, input.dealId), eq(loans.tenantId, tenantId)));
+      const loan = loanRows[0] ?? null;
+
+      // Map deal/loan fields to HMDA fields
+      const prefill: Partial<typeof hmdaUpsertSchema._type> = {
+        dealId: deal.id,
+        loanId: loan?.id ?? null,
+        filingYear: input.filingYear,
+        loanAmount: (loan?.originalPrincipal ?? deal.loanAmount ?? null) as string | null,
+        propertyState: deal.propertyState ? deal.propertyState.slice(0, 2) : null,
+        propertyCity: deal.propertyCity ?? null,
+        propertyZip: deal.propertyZip ?? null,
+        propertyValue: (deal.propertyValue ?? null) as string | null,
+        constructionMethod: "site_built",
+        lienStatus: "first_lien",
+        actionTaken: loan?.status === "active" ? "originated" : null,
+        actionTakenDate: loan?.fundedDate ? (loan.fundedDate as Date).toISOString().slice(0, 10) : null,
+        applicationDate: deal.applicationDate ? (deal.applicationDate as Date).toISOString().slice(0, 10) : null,
+        interestRate: (loan?.interestRate ?? null) as string | null,
+        loanTerm: loan?.termMonths ?? null,
+        cltvRatio: (deal.ltv ?? null) as string | null,
+        nmlsId: deal.assignedLO ? String(deal.assignedLO) : null,
+      };
+
+      return prefill;
+    }),
+});

@@ -83,6 +83,7 @@ const NotificationSettings = lazy(() => import("@/pages/NotificationSettings"));
 const DocTemplates = lazy(() => import("@/pages/DocTemplates"));
 const Documents = lazy(() => import("@/pages/Documents"));
 const TaxForms = lazy(() => import("@/pages/TaxForms"));
+const HmdaLar = lazy(() => import("@/pages/HmdaLar"));
 const Collections = lazy(() => import("@/pages/Collections"));
 const InvestorReplacements = lazy(() => import("@/pages/InvestorReplacements"));
 const PowerOfSale = lazy(() => import("@/pages/PowerOfSale"));
@@ -274,6 +275,7 @@ function Router() {
       <Route path="/doc-templates" component={() => <ProtectedRoute component={DocTemplates} skeleton={<TableSkeleton />} />} />
       <Route path="/documents" component={() => <ProtectedRoute component={Documents} skeleton={<TableSkeleton />} />} />
       <Route path="/tax-forms" component={() => <ProtectedRoute component={TaxForms} skeleton={<TableSkeleton />} />} />
+      <Route path="/hmda" component={() => <ProtectedRoute component={HmdaLar} skeleton={<TableSkeleton />} />} />
       <Route path="/collections" component={() => <ProtectedRoute component={Collections} skeleton={<TableSkeleton />} />} />
       <Route path="/investor-replacements" component={() => <ProtectedRoute component={InvestorReplacements} skeleton={<TableSkeleton />} />} />
       <Route path="/power-of-sale" component={() => <ProtectedRoute component={PowerOfSale} skeleton={<TableSkeleton />} />} />

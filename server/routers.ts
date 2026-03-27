@@ -1443,6 +1443,7 @@ import { collectionsAgentRouter } from "./routers/collectionsAgent";
 import { dealScreeningRouter } from "./routers/dealScreening";
 import { dealTasksRouter } from "./routers/dealTasks";
 import { smsRouter } from "./routers/sms";
+import { hmdaRouter } from "./routers/hmda";
 // ─────────────────────────────────────────────
 export const appRouter = router({
   auth: authRouter,
@@ -1966,6 +1967,7 @@ export const appRouter = router({
   screening: dealScreeningRouter,
   tasks: dealTasksRouter,
   sms: smsRouter,
+  hmda: hmdaRouter,
 });
 
 export type AppRouter = typeof appRouter;

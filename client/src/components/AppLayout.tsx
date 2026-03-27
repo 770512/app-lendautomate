@@ -135,6 +135,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Notifications", href: "/notifications", icon: Bell, adminOnly: true },
       { label: "Doc Templates", href: "/doc-templates", icon: FileText, adminOnly: true },
       { label: "Tax Forms", href: "/tax-forms", icon: FileText, adminOnly: true, productKey: "taxForms" },
+      { label: "HMDA / LAR", href: "/hmda", icon: ClipboardList, adminOnly: true },
       { label: "Credit Decisioning", href: "/credit-decisioning", icon: Brain, adminOnly: true, productKey: "creditDecisioning" },
       { label: "Policy Builder", href: "/policy-builder", icon: ShieldCheck, adminOnly: true },
       { label: "Audit Log", href: "/audit", icon: Activity, adminOnly: true, productKey: "auditLog" },

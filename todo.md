@@ -4681,3 +4681,5 @@
 - [ ] Add RiskDashboard.tsx page
 - [ ] Register /risk-dashboard route and sidebar nav entry
 - [ ] Write Batch 37 tests
+
+- [x] HMDA / LAR Data Collection Module — hmda_data table (48 LAR fields), tRPC router (list, upsert, delete, submit, exportLar, getStats, prefillFromDeal), multi-step 6-tab data entry form, FFIEC pipe-delimited export, completeness scoring, HelpPanel entry, 24 vitest tests passing

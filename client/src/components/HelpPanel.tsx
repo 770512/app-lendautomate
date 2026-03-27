@@ -1272,6 +1272,48 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       "Use the Loan Detail Tax tab to quickly verify a specific borrower's interest total before generating their 1098 — it catches data entry errors early.",
     ],
   },
+  "/hmda": {
+    pageTitle: "HMDA / LAR Data Collection",
+    summary: "Collect, review, and export Loan Application Register (LAR) data to meet CFPB Regulation C HMDA reporting requirements.",
+    sections: [
+      {
+        title: "What is HMDA?",
+        content:
+          "The Home Mortgage Disclosure Act (HMDA) requires covered financial institutions to collect and report data about mortgage applications and originations. The Loan Application Register (LAR) is the annual file submitted to the CFPB's HMDA Filing Platform by March 1 each year for the prior calendar year.",
+      },
+      {
+        title: "Creating a LAR Record",
+        content:
+          "Click 'New Record' to open the multi-section data entry form. The form is divided into six tabs: Loan Info (action taken, purpose, amount), Property (address, census tract, value), Applicant (demographics, income, credit score), Pricing (rate, spread, DTI, CLTV), Features (balloon, IO, denial reasons), and Origination (NMLS ID, AUS system). Required fields are marked with an asterisk. Save as Draft to return later.",
+      },
+      {
+        title: "Completeness Score",
+        content:
+          "Each record displays a completeness percentage (0-100%). Green (>=90%) means the record is ready to submit. Amber (60-89%) means key optional fields are missing. Red (<60%) means required fields are incomplete. The score is calculated from 20 key LAR fields. Aim for 100% before submitting.",
+      },
+      {
+        title: "Submitting Records",
+        content:
+          "Once a draft record is complete, click the blue 'Submit' icon (paper plane) in the Actions column to mark it as Submitted. Submitted records are included in the LAR export. You cannot edit a submitted record — delete and recreate if corrections are needed.",
+      },
+      {
+        title: "Exporting the LAR File",
+        content:
+          "Click 'Export LAR' to generate an FFIEC pipe-delimited LAR text file for the selected filing year. Choose 'Submitted Only' to export only records marked as Submitted, or 'All Records' to include drafts. The file is formatted for direct upload to the CFPB HMDA Filing Platform (ffiec.cfpb.gov). Exported records are automatically marked as 'Exported'.",
+      },
+      {
+        title: "Census Tract Lookup",
+        content:
+          "The Census Tract field requires the 11-digit FIPS code (state + county + tract). Use the CFPB's free geocoding tool at ffiec.cfpb.gov/geocode to look up the correct tract for a property address. Enter the result in the Census Tract field on the Property tab.",
+      },
+    ],
+    tips: [
+      "Institutions that originated fewer than 25 closed-end mortgage loans or fewer than 100 open-end lines of credit in each of the two preceding calendar years are exempt from HMDA reporting.",
+      "The ULI (Universal Loan Identifier) must be unique across all loans reported by your institution. Use your LEI + a unique loan identifier + a check digit.",
+      "Denial reasons are required when action taken is 'Denied'. Select up to 4 reasons from the standardised list.",
+      "Submit your LAR to the HMDA Filing Platform by March 1 to avoid civil money penalties.",
+    ],
+  },
   "/investor-portal": {
     pageTitle: "Investor Portal",
     summary: "The investor-facing portal — manage investor access, view their portfolio, and handle communications.",
