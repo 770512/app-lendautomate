@@ -285,18 +285,40 @@ function CensusTractLookup({
 
 // ─── LAR Form (multi-section) ─────────────────────────────────────────────────
 
+// Map validation field labels to their form tab IDs
+const FIELD_LABEL_TO_TAB: Record<string, string> = {
+  "LEI": "loan", "ULI": "loan", "Application Date": "loan", "Loan Type": "loan",
+  "Loan Purpose": "loan", "Occupancy Type": "loan", "Loan Amount": "loan",
+  "Action Taken": "loan", "Action Taken Date": "loan", "Lien Status": "features",
+  "Property State": "property", "County": "property", "Census Tract": "property",
+  "Construction Method": "loan", "Property Value": "property", "Total Units": "property",
+  "HOEPA Status": "features",
+  "Applicant Ethnicity": "applicant", "Applicant Race": "applicant", "Applicant Sex": "applicant",
+};
+
 function LarForm({
   initialData,
   onSave,
   onClose,
   readOnly,
+  highlightFields = [],
 }: {
   initialData?: FormData;
   onSave: (data: FormData) => void;
   onClose: () => void;
   readOnly?: boolean;
+  highlightFields?: string[];
 }) {
-  const [tab, setTab] = useState("loan");
+  // Auto-navigate to the tab containing the first missing field
+  const defaultTab = highlightFields.length > 0
+    ? (FIELD_LABEL_TO_TAB[highlightFields[0]] ?? "loan")
+    : "loan";
+  const [tab, setTab] = useState(defaultTab);
+  // Helper: returns amber ring class if this label is in highlightFields
+  const hl = (label: string) =>
+    highlightFields.includes(label)
+      ? "ring-2 ring-amber-400 ring-offset-1 rounded"
+      : "";
   const [form, setForm] = useState<FormData>({
     filingYear: CURRENT_YEAR,
     status: "draft",
@@ -343,7 +365,7 @@ function LarForm({
               <Input type="number" value={String(form.filingYear ?? CURRENT_YEAR)}
                 onChange={e => set("filingYear", parseInt(e.target.value))} />
             </div>
-            <div>
+            <div className={hl("ULI")}>
               <Label>ULI / Loan Identifier</Label>
               <div className="flex gap-2">
                 <Input
@@ -377,17 +399,17 @@ function LarForm({
               </div>
               <p className="text-xs text-muted-foreground mt-1">Requires a valid 20-char LEI. Click Generate to auto-compute the FFIEC check digits.</p>
             </div>
-            <div>
+            <div className={hl("LEI")}>
               <Label>LEI</Label>
               <Input value={String(form.lei ?? "")} onChange={e => set("lei", e.target.value)}
                 placeholder="Legal Entity Identifier" />
             </div>
-            <div>
+            <div className={hl("Application Date")}>
               <Label>Application Date</Label>
               <Input type="date" value={String(form.applicationDate ?? "")}
                 onChange={e => set("applicationDate", e.target.value)} />
             </div>
-            <div>
+            <div className={hl("Loan Type")}>
               <Label>Loan Type</Label>
               <Select value={String(form.loanType ?? "")} onValueChange={v => set("loanType", v)}>
                 <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
@@ -399,7 +421,7 @@ function LarForm({
                 </SelectContent>
               </Select>
             </div>
-            <div>
+            <div className={hl("Loan Purpose")}>
               <Label>Loan Purpose</Label>
               <Select value={String(form.loanPurpose ?? "")} onValueChange={v => set("loanPurpose", v)}>
                 <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
@@ -410,12 +432,12 @@ function LarForm({
                 </SelectContent>
               </Select>
             </div>
-            <div>
+            <div className={hl("Loan Amount")}>
               <Label>Loan Amount ($)</Label>
               <Input type="number" value={String(form.loanAmount ?? "")}
                 onChange={e => set("loanAmount", e.target.value)} placeholder="e.g. 250000" />
             </div>
-            <div>
+            <div className={hl("Occupancy Type")}>
               <Label>Occupancy Type</Label>
               <Select value={String(form.occupancyType ?? "")} onValueChange={v => set("occupancyType", v)}>
                 <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
@@ -426,7 +448,7 @@ function LarForm({
                 </SelectContent>
               </Select>
             </div>
-            <div>
+            <div className={hl("Action Taken")}>
               <Label>Action Taken *</Label>
               <Select value={String(form.actionTaken ?? "")} onValueChange={v => set("actionTaken", v)}>
                 <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
@@ -437,7 +459,7 @@ function LarForm({
                 </SelectContent>
               </Select>
             </div>
-            <div>
+            <div className={hl("Action Taken Date")}>
               <Label>Action Taken Date *</Label>
               <Input type="date" value={String(form.actionTakenDate ?? "")}
                 onChange={e => set("actionTakenDate", e.target.value)} />
@@ -452,7 +474,7 @@ function LarForm({
                 </SelectContent>
               </Select>
             </div>
-            <div>
+            <div className={hl("Construction Method")}>
               <Label>Construction Method</Label>
               <Select value={String(form.constructionMethod ?? "site_built")} onValueChange={v => set("constructionMethod", v)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -488,7 +510,7 @@ function LarForm({
               <Label>City</Label>
               <Input value={String(form.propertyCity ?? "")} onChange={e => set("propertyCity", e.target.value)} />
             </div>
-            <div>
+            <div className={hl("Property State")}>
               <Label>State (2-letter) *</Label>
               <Input value={String(form.propertyState ?? "")} onChange={e => set("propertyState", e.target.value.toUpperCase().slice(0, 2))}
                 placeholder="CA" maxLength={2} />
@@ -497,20 +519,20 @@ function LarForm({
               <Label>ZIP Code</Label>
               <Input value={String(form.propertyZip ?? "")} onChange={e => set("propertyZip", e.target.value)} />
             </div>
-            <div>
+            <div className={hl("County")}>
               <Label>County *</Label>
               <Input value={String(form.propertyCounty ?? "")} onChange={e => set("propertyCounty", e.target.value)} />
             </div>
-            <div>
+            <div className={hl("Census Tract")}>
               <Label>Census Tract *</Label>
               <Input value={String(form.censusTract ?? "")} onChange={e => set("censusTract", e.target.value)}
                 placeholder="e.g. 06037264000" />
             </div>
-            <div>
+            <div className={hl("Property Value")}>
               <Label>Property Value ($)</Label>
               <Input type="number" value={String(form.propertyValue ?? "")} onChange={e => set("propertyValue", e.target.value)} />
             </div>
-            <div>
+            <div className={hl("Total Units")}>
               <Label>Total Units</Label>
               <Input type="number" value={String(form.totalUnits ?? "")} onChange={e => set("totalUnits", parseInt(e.target.value) || null)} />
             </div>
@@ -525,7 +547,7 @@ function LarForm({
         {/* ── Applicant ── */}
         <TabsContent value="applicant" className="space-y-4 pt-4">
           <div className="grid grid-cols-2 gap-4">
-            <div>
+            <div className={hl("Applicant Sex")}>
               <Label>Applicant Sex *</Label>
               <Select value={String(form.applicantSex ?? "")} onValueChange={v => set("applicantSex", v)}>
                 <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
@@ -594,7 +616,7 @@ function LarForm({
               </Select>
             </div>
           </div>
-          <div>
+          <div className={hl("Applicant Ethnicity")}>
             <Label className="mb-2 block">Applicant Ethnicity (select all that apply)</Label>
             <div className="grid grid-cols-2 gap-2">
               {[
@@ -616,7 +638,7 @@ function LarForm({
               ))}
             </div>
           </div>
-          <div>
+          <div className={hl("Applicant Race")}>
             <Label className="mb-2 block">Applicant Race (select all that apply)</Label>
             <div className="grid grid-cols-2 gap-2">
               {[
@@ -686,7 +708,7 @@ function LarForm({
               <Input type="number" step="0.01" value={String(form.cltvRatio ?? "")}
                 onChange={e => set("cltvRatio", e.target.value)} />
             </div>
-            <div>
+            <div className={hl("HOEPA Status")}>
               <Label>HOEPA Status</Label>
               <Select value={String(form.hoepaStatus ?? "not_high_cost")} onValueChange={v => set("hoepaStatus", v)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -697,7 +719,7 @@ function LarForm({
                 </SelectContent>
               </Select>
             </div>
-            <div>
+            <div className={hl("Lien Status")}>
               <Label>Lien Status *</Label>
               <Select value={String(form.lienStatus ?? "first_lien")} onValueChange={v => set("lienStatus", v)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -1059,16 +1081,52 @@ export default function HmdaLar() {
     URL.revokeObjectURL(url);
   };
 
-  // ── Fix deep-link: fetch full record then open edit form ──────────────────
+  // ── Fix deep-link + Bulk-fix queue ──────────────────────────────────────────
   const utils2 = trpc.useUtils();
-  const openFixForm = async (recordId: number) => {
+  // fixQueue: ordered list of {id, missingFields} for bulk-fix mode
+  const [fixQueue, setFixQueue] = useState<{ id: number; missingFields: string[] }[]>([]);
+  const [fixIndex, setFixIndex] = useState(0);
+  // fixMissingFields: fields to highlight amber in the form (set when opened via Fix)
+  const [fixMissingFields, setFixMissingFields] = useState<string[]>([]);
+
+  const openFixForm = async (recordId: number, missingFields: string[] = []) => {
     try {
       const full = await utils2.hmda.getById.fetch({ id: recordId });
       setEditRecord(full as unknown as FormData);
+      setFixMissingFields(missingFields);
       setShowForm(true);
     } catch {
       toast.error("Could not load record for editing");
     }
+  };
+
+  const startBulkFix = async () => {
+    if (!validationReport) return;
+    const errored = validationReport.records
+      .filter(r => r.errorCount > 0 && r.status !== "exported")
+      .map(r => ({ id: r.id, missingFields: [...r.errors, ...r.warnings] }));
+    if (errored.length === 0) {
+      toast.info("No records with errors to fix.");
+      return;
+    }
+    setFixQueue(errored);
+    setFixIndex(0);
+    await openFixForm(errored[0].id, errored[0].missingFields);
+  };
+
+  const advanceBulkFix = async () => {
+    const nextIndex = fixIndex + 1;
+    if (nextIndex >= fixQueue.length) {
+      // Queue exhausted
+      setFixQueue([]);
+      setFixIndex(0);
+      setFixMissingFields([]);
+      toast.success("All records reviewed! Refreshing validation report…");
+      void refetchValidation();
+      return;
+    }
+    setFixIndex(nextIndex);
+    await openFixForm(fixQueue[nextIndex].id, fixQueue[nextIndex].missingFields);
   };
 
   const { data, isLoading, refetch } = trpc.hmda.list.useQuery({
@@ -1162,8 +1220,16 @@ export default function HmdaLar() {
   });
 
   const handleSave = useCallback((formData: FormData) => {
-    upsertMutation.mutate(formData as Parameters<typeof upsertMutation.mutate>[0]);
-  }, [upsertMutation]);
+    upsertMutation.mutate(formData as Parameters<typeof upsertMutation.mutate>[0], {
+      onSuccess: () => {
+        // If in bulk-fix mode, auto-advance to the next record
+        if (fixQueue.length > 0) {
+          void advanceBulkFix();
+        }
+      },
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [upsertMutation, fixQueue, fixIndex]);
 
   const totalPages = data ? Math.ceil(data.total / 20) : 1;
 
@@ -1386,6 +1452,15 @@ export default function HmdaLar() {
             <Button variant="outline" size="sm" onClick={downloadValidationCsv} disabled={!validationReport || validationReport.totalRecords === 0}>
               <Download className="h-3.5 w-3.5 mr-1" /> Download CSV
             </Button>
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => void startBulkFix()}
+              disabled={!validationReport || validationReport.invalidRecords === 0}
+              title={`Open all ${validationReport?.invalidRecords ?? 0} records with errors one-by-one`}
+            >
+              <Pencil className="h-3.5 w-3.5 mr-1" /> Fix All Errors ({validationReport?.invalidRecords ?? 0})
+            </Button>
             {validationReport && (
               <span className="text-sm text-muted-foreground ml-auto">
                 {validationReport.totalRecords} records &mdash; {validationReport.validRecords} valid, {validationReport.invalidRecords} with errors
@@ -1497,7 +1572,7 @@ export default function HmdaLar() {
                               size="icon"
                               className="h-7 w-7 text-primary"
                               title="Open in editor"
-                              onClick={() => openFixForm(rec.id)}
+                              onClick={() => void openFixForm(rec.id, [...rec.errors, ...rec.warnings])}
                             >
                               <Pencil className="h-3.5 w-3.5" />
                             </Button>
@@ -1542,11 +1617,28 @@ export default function HmdaLar() {
                 : "New LAR Record"}
             </DialogTitle>
           </DialogHeader>
+          {/* Bulk-fix progress banner */}
+          {fixQueue.length > 0 && (
+            <div className="flex items-center justify-between rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 px-3 py-2 text-sm">
+              <span className="text-amber-800 dark:text-amber-300 font-medium">
+                Bulk Fix — Record {fixIndex + 1} of {fixQueue.length}
+              </span>
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => { setFixQueue([]); setFixIndex(0); setFixMissingFields([]); setShowForm(false); setEditRecord(undefined); }}>
+                  Stop
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => void advanceBulkFix()}>
+                  Skip →
+                </Button>
+              </div>
+            </div>
+          )}
           <LarForm
             initialData={editRecord}
             onSave={handleSave}
+            highlightFields={fixMissingFields}
             readOnly={editRecord?.status === "submitted" || editRecord?.status === "exported"}
-            onClose={() => { setShowForm(false); setEditRecord(undefined); }}
+            onClose={() => { setShowForm(false); setEditRecord(undefined); setFixMissingFields([]); if (fixQueue.length > 0) { setFixQueue([]); setFixIndex(0); } }}
           />
         </DialogContent>
       </Dialog>

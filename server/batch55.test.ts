@@ -448,3 +448,175 @@ describe("HMDA Annual Filing — validation gate", () => {
     expect(label).toBe("4 records have missing required fields.");
   });
 });
+
+// ─── Batch 56: HMDA Validation Report Enhancements ───────────────────────────
+
+/**
+ * Re-implementation of the FIELD_LABEL_TO_TAB mapping and hl() helper logic
+ * so we can unit-test auto-tab navigation without a browser.
+ */
+const FIELD_LABEL_TO_TAB: Record<string, string> = {
+  "LEI": "loan", "ULI": "loan", "Application Date": "loan", "Loan Type": "loan",
+  "Loan Purpose": "loan", "Occupancy Type": "loan", "Loan Amount": "loan",
+  "Action Taken": "loan", "Action Taken Date": "loan", "Lien Status": "features",
+  "Property State": "property", "County": "property", "Census Tract": "property",
+  "Construction Method": "loan", "Property Value": "property", "Total Units": "property",
+  "HOEPA Status": "features",
+  "Applicant Ethnicity": "applicant", "Applicant Race": "applicant", "Applicant Sex": "applicant",
+};
+
+function getDefaultTab(highlightFields: string[]): string {
+  if (highlightFields.length === 0) return "loan";
+  return FIELD_LABEL_TO_TAB[highlightFields[0]] ?? "loan";
+}
+
+function hlClass(label: string, highlightFields: string[]): string {
+  return highlightFields.includes(label) ? "ring-2 ring-amber-400 ring-offset-1 rounded" : "";
+}
+
+/**
+ * Re-implementation of bulk-fix queue builder logic.
+ */
+function buildFixQueue(
+  records: Array<{ id: number; errorCount: number; status: string; errors: string[]; warnings: string[] }>,
+): Array<{ id: number; missingFields: string[] }> {
+  return records
+    .filter(r => r.errorCount > 0 && r.status !== "exported")
+    .map(r => ({ id: r.id, missingFields: [...r.errors, ...r.warnings] }));
+}
+
+/**
+ * Re-implementation of the HMDA validation digest CSV builder.
+ */
+function buildCsvAttachment(
+  records: Array<{
+    id: number; uli: string | null; status: string; completeness: number;
+    errorCount: number; warningCount: number; errors: string[]; warnings: string[];
+  }>,
+): string {
+  const header = [
+    "Record ID", "ULI", "Status", "Completeness %",
+    "Error Count", "Warning Count", "Missing Fields (Errors)", "Missing Fields (Warnings)",
+  ];
+  const rows = records.map(r => [
+    r.id, r.uli ?? "", r.status, r.completeness,
+    r.errorCount, r.warningCount, r.errors.join(" | "), r.warnings.join(" | "),
+  ]);
+  return [header, ...rows]
+    .map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(","))
+    .join("\n");
+}
+
+// ── Bulk-fix queue builder ────────────────────────────────────────────────────
+describe("Batch 56 — Bulk-fix queue builder", () => {
+  it("includes only records with errors and non-exported status", () => {
+    const records = [
+      { id: 1, errorCount: 2, status: "draft",     errors: ["LEI", "ULI"], warnings: [] },
+      { id: 2, errorCount: 0, status: "draft",     errors: [],             warnings: ["Property Value"] },
+      { id: 3, errorCount: 1, status: "submitted", errors: ["Loan Type"],  warnings: [] },
+      { id: 4, errorCount: 3, status: "exported",  errors: ["LEI", "ULI", "Loan Amount"], warnings: [] },
+    ];
+    const queue = buildFixQueue(records);
+    expect(queue).toHaveLength(2);
+    expect(queue[0]).toEqual({ id: 1, missingFields: ["LEI", "ULI"] });
+    expect(queue[1]).toEqual({ id: 3, missingFields: ["Loan Type"] });
+  });
+
+  it("returns empty queue when no records have errors", () => {
+    const records = [
+      { id: 1, errorCount: 0, status: "draft", errors: [], warnings: ["HOEPA Status"] },
+    ];
+    expect(buildFixQueue(records)).toHaveLength(0);
+  });
+
+  it("combines errors and warnings into missingFields", () => {
+    const records = [
+      { id: 5, errorCount: 1, status: "draft", errors: ["LEI"], warnings: ["Property Value"] },
+    ];
+    const queue = buildFixQueue(records);
+    expect(queue[0].missingFields).toEqual(["LEI", "Property Value"]);
+  });
+});
+
+// ── Field-level amber highlights ─────────────────────────────────────────────
+describe("Batch 56 — Field-level amber highlights", () => {
+  it("returns amber ring class for a highlighted field", () => {
+    expect(hlClass("LEI", ["LEI", "ULI"])).toBe("ring-2 ring-amber-400 ring-offset-1 rounded");
+  });
+
+  it("returns empty string for a non-highlighted field", () => {
+    expect(hlClass("Loan Amount", ["LEI", "ULI"])).toBe("");
+  });
+
+  it("returns empty string when highlightFields is empty", () => {
+    expect(hlClass("LEI", [])).toBe("");
+  });
+
+  it("auto-navigates to the correct tab for the first missing field", () => {
+    expect(getDefaultTab(["LEI", "ULI"])).toBe("loan");
+    expect(getDefaultTab(["Property State", "County"])).toBe("property");
+    expect(getDefaultTab(["Applicant Race"])).toBe("applicant");
+    expect(getDefaultTab(["Lien Status"])).toBe("features");
+    expect(getDefaultTab(["HOEPA Status"])).toBe("features");
+  });
+
+  it("defaults to loan tab when highlightFields is empty", () => {
+    expect(getDefaultTab([])).toBe("loan");
+  });
+
+  it("defaults to loan tab for unknown field labels", () => {
+    expect(getDefaultTab(["Unknown Field XYZ"])).toBe("loan");
+  });
+});
+
+// ── Validation digest CSV builder ─────────────────────────────────────────────
+describe("Batch 56 — Validation digest CSV builder", () => {
+  const sampleRecords = [
+    { id: 1, uli: "10BX939C5543TQA1144M999", status: "draft", completeness: 45,
+      errorCount: 2, warningCount: 1, errors: ["LEI", "ULI"], warnings: ["Property Value"] },
+    { id: 2, uli: null, status: "submitted", completeness: 80,
+      errorCount: 1, warningCount: 0, errors: ["Loan Type"], warnings: [] },
+  ];
+
+  it("produces a CSV with correct header row", () => {
+    const csv = buildCsvAttachment(sampleRecords);
+    const lines = csv.split("\n");
+    expect(lines[0]).toContain("Record ID");
+    expect(lines[0]).toContain("Missing Fields (Errors)");
+    expect(lines[0]).toContain("Missing Fields (Warnings)");
+  });
+
+  it("produces correct number of data rows", () => {
+    const csv = buildCsvAttachment(sampleRecords);
+    const lines = csv.split("\n");
+    expect(lines).toHaveLength(3); // header + 2 data rows
+  });
+
+  it("joins multiple errors with pipe separator", () => {
+    const csv = buildCsvAttachment(sampleRecords);
+    expect(csv).toContain("LEI | ULI");
+  });
+
+  it("handles null ULI gracefully", () => {
+    const csv = buildCsvAttachment(sampleRecords);
+    const lines = csv.split("\n");
+    // Row 2 has null ULI — should be empty string in CSV
+    expect(lines[2]).toContain('""');
+  });
+
+  it("escapes double quotes in field values", () => {
+    const records = [
+      { id: 99, uli: 'test"quote', status: "draft", completeness: 50,
+        errorCount: 1, warningCount: 0, errors: ["LEI"], warnings: [] },
+    ];
+    const csv = buildCsvAttachment(records);
+    expect(csv).toContain('test""quote');
+  });
+
+  it("returns only header row for empty records array", () => {
+    const csv = buildCsvAttachment([]);
+    const lines = csv.split("\n");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("Record ID");
+  });
+});

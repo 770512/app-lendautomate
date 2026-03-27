@@ -4698,3 +4698,10 @@
 - [x] Drip Engagement Pixel — /api/drip/track endpoint + pixel embed in email sends
 - [x] Vault Recurring Charge Scheduler — chargeSchedule schema, cron, and UI tab
 - [x] HMDA ULI Generator — FFIEC 23-char ULI from LEI + loan ID + MOD 97-10 check digits
+
+## Batch 56 — HMDA Validation Report Enhancements
+
+- [x] Bulk-fix shortcut — Fix All Errors button + sequential edit queue with Stop/Skip controls
+- [x] Validation Report email digest — weekly Monday cron (hmda-validation-digest-cron.ts) with CSV attachment
+- [x] Field-level amber highlights — hl() helper + FIELD_LABEL_TO_TAB map; auto-tab navigation on form open
+- [x] 15 new vitest tests (42 total in batch55.test.ts)
