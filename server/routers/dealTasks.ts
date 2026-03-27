@@ -1,19 +1,48 @@
 /**
- * Deal Tasks Router
+ * Deal Tasks Router  (Batch 39 + 40)
  *
  * Procedures:
- *  - tasks.getDealTasks   — List all tasks for a deal (with assignee info)
- *  - tasks.createDealTask — Create a task manually or from automation
- *  - tasks.updateDealTask — Update status, priority, assignee, due date
- *  - tasks.deleteDealTask — Soft-delete (set status to cancelled)
+ *  - tasks.getDealTasks        — List all tasks for a deal (with assignee info)
+ *  - tasks.createDealTask      — Create a task; inserts task_assigned notification for assignee
+ *  - tasks.updateDealTask      — Update status, priority, assignee, due date
+ *  - tasks.deleteDealTask      — Soft-delete (set status to cancelled)
+ *  - tasks.bulkUpdateTasks     — Batch mark-complete / reassign / change priority
  */
 
 import { z } from "zod";
-import { eq, and, desc, asc } from "drizzle-orm";
+import { eq, and, desc, asc, inArray } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { dealTasks, deals, users } from "../../drizzle/schema";
+import { dealTasks, deals, users, borrowerNotifications } from "../../drizzle/schema";
 import { TRPCError } from "@trpc/server";
+
+// ── Helper: insert a task_assigned notification for the assignee ─────────────
+async function insertTaskAssignedNotification(
+  db: ReturnType<typeof getDb>,
+  opts: {
+    assignedTo: number;
+    tenantId: number;
+    dealId: number;
+    taskTitle: string;
+    dueDate?: Date | null;
+  }
+) {
+  try {
+    const duePart = opts.dueDate
+      ? ` — due ${opts.dueDate.toLocaleDateString()}`
+      : "";
+    await db.insert(borrowerNotifications).values({
+      loanId: opts.dealId,   // reuse loanId column as dealId reference
+      tenantId: opts.tenantId,
+      type: "task_assigned",
+      title: "New task assigned",
+      body: `"${opts.taskTitle}"${duePart} has been assigned to you.`,
+      isRead: false,
+    } as any);
+  } catch {
+    // Non-fatal — notification failure must not block task creation
+  }
+}
 
 export const dealTasksRouter = router({
   // ── List tasks for a deal ────────────────────────────────────────────────
@@ -101,7 +130,20 @@ export const dealTasksRouter = router({
         screeningId: input.screeningId ?? null,
       });
 
-      return { id: (result as any).insertId, success: true };
+      const newTaskId = (result as any).insertId as number;
+
+      // ── Batch 40: notify assignee via bell badge ─────────────────────────
+      if (input.assignedTo && input.assignedTo !== userId) {
+        await insertTaskAssignedNotification(db, {
+          assignedTo: input.assignedTo,
+          tenantId,
+          dealId: input.dealId,
+          taskTitle: input.title,
+          dueDate: input.dueDate ?? null,
+        });
+      }
+
+      return { id: newTaskId, success: true };
     }),
 
   // ── Update a task ────────────────────────────────────────────────────────
@@ -118,9 +160,10 @@ export const dealTasksRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = getDb();
       const tenantId = (ctx.user as any).tenantId;
+      const userId = (ctx.user as any).id;
 
       const [task] = await db
-        .select({ id: dealTasks.id })
+        .select({ id: dealTasks.id, dealId: dealTasks.dealId, title: dealTasks.title, assignedTo: dealTasks.assignedTo })
         .from(dealTasks)
         .where(and(eq(dealTasks.id, input.taskId), eq(dealTasks.tenantId, tenantId)))
         .limit(1);
@@ -143,6 +186,22 @@ export const dealTasksRouter = router({
           .update(dealTasks)
           .set(updates as any)
           .where(eq(dealTasks.id, input.taskId));
+      }
+
+      // ── Batch 40: notify new assignee if reassigned ──────────────────────
+      if (
+        input.assignedTo !== undefined &&
+        input.assignedTo !== null &&
+        input.assignedTo !== task.assignedTo &&
+        input.assignedTo !== userId
+      ) {
+        await insertTaskAssignedNotification(db, {
+          assignedTo: input.assignedTo,
+          tenantId,
+          dealId: task.dealId,
+          taskTitle: input.title ?? task.title,
+          dueDate: input.dueDate ?? null,
+        });
       }
 
       return { success: true };
@@ -168,5 +227,78 @@ export const dealTasksRouter = router({
         .where(eq(dealTasks.id, input.taskId));
 
       return { success: true };
+    }),
+
+  // ── Bulk update tasks (Batch 40) ─────────────────────────────────────────
+  bulkUpdateTasks: protectedProcedure
+    .input(z.object({
+      taskIds: z.array(z.number().int().positive()).min(1).max(100),
+      action: z.enum(["mark_complete", "reassign", "change_priority"]),
+      // For reassign
+      assignedTo: z.number().int().positive().optional(),
+      // For change_priority
+      priority: z.enum(["low", "medium", "high", "critical"]).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      const tenantId = (ctx.user as any).tenantId;
+      const userId = (ctx.user as any).id;
+
+      // Verify all tasks belong to this tenant
+      const ownedTasks = await db
+        .select({ id: dealTasks.id, dealId: dealTasks.dealId, title: dealTasks.title })
+        .from(dealTasks)
+        .where(and(
+          inArray(dealTasks.id, input.taskIds),
+          eq(dealTasks.tenantId, tenantId)
+        ));
+
+      if (ownedTasks.length === 0) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "No matching tasks found" });
+      }
+
+      const ownedIds = ownedTasks.map(t => t.id);
+
+      if (input.action === "mark_complete") {
+        await db
+          .update(dealTasks)
+          .set({ status: "completed", completedAt: new Date() } as any)
+          .where(inArray(dealTasks.id, ownedIds));
+
+      } else if (input.action === "reassign") {
+        if (!input.assignedTo) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "assignedTo is required for reassign" });
+        }
+        await db
+          .update(dealTasks)
+          .set({ assignedTo: input.assignedTo } as any)
+          .where(inArray(dealTasks.id, ownedIds));
+
+        // Notify new assignee once with a summary
+        if (input.assignedTo !== userId) {
+          try {
+            const dealIds = [...new Set(ownedTasks.map(t => t.dealId))];
+            await db.insert(borrowerNotifications).values({
+              loanId: dealIds[0],
+              tenantId,
+              type: "task_assigned",
+              title: `${ownedIds.length} task${ownedIds.length > 1 ? "s" : ""} assigned to you`,
+              body: `You have been assigned ${ownedIds.length} deal task${ownedIds.length > 1 ? "s" : ""}.`,
+              isRead: false,
+            } as any);
+          } catch { /* non-fatal */ }
+        }
+
+      } else if (input.action === "change_priority") {
+        if (!input.priority) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "priority is required for change_priority" });
+        }
+        await db
+          .update(dealTasks)
+          .set({ priority: input.priority } as any)
+          .where(inArray(dealTasks.id, ownedIds));
+      }
+
+      return { updated: ownedIds.length, success: true };
     }),
 });

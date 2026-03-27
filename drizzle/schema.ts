@@ -2415,7 +2415,9 @@ export const borrowerNotifications = mysqlTable("borrower_notifications", {
     "loan_status_change", "maturity_reminder", "general",
     "payment_request_reviewed",
     "document_request_created",  // Batch 36: lender created a new doc request
-    "payment_due_reminder"       // Batch 36: upcoming payment within N days
+    "payment_due_reminder",      // Batch 36: upcoming payment within N days
+    "task_assigned",              // Batch 40: deal task assigned to a user
+    "task_due_reminder"           // Batch 40: deal task due within 24 hours
   ]).notNull(),
   title: varchar("title", { length: 300 }).notNull(),
   body: text("body").notNull(),

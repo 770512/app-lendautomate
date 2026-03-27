@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import {
   CheckCircle2,
@@ -32,6 +33,10 @@ import {
   Bot,
   Pencil,
   CalendarDays,
+  ListChecks,
+  UserCog,
+  Flag,
+  X,
 } from "lucide-react";
 
 interface DealTasksTabProps {
@@ -78,6 +83,11 @@ export function DealTasksTab({ dealId }: DealTasksTabProps) {
   const [editTask, setEditTask] = useState<null | { id: number; form: TaskForm }>(null);
   const [form, setForm] = useState<TaskForm>(EMPTY_FORM);
 
+  // ── Bulk selection state ─────────────────────────────────────────────────
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [bulkAction, setBulkAction] = useState<"mark_complete" | "reassign" | "change_priority" | null>(null);
+  const [bulkPriority, setBulkPriority] = useState<"low" | "medium" | "high" | "critical">("medium");
+
   const { data: tasks = [], isLoading } = trpc.tasks.getDealTasks.useQuery({ dealId });
 
   const createMutation = trpc.tasks.createDealTask.useMutation({
@@ -107,12 +117,59 @@ export function DealTasksTab({ dealId }: DealTasksTabProps) {
     onError: (e) => toast.error(e.message),
   });
 
+  const bulkMutation = trpc.tasks.bulkUpdateTasks.useMutation({
+    onSuccess: (data) => {
+      utils.tasks.getDealTasks.invalidate({ dealId });
+      setSelectedIds(new Set());
+      setBulkAction(null);
+      toast.success(`${data.updated} task${data.updated !== 1 ? "s" : ""} updated`);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const handleStatusChange = (taskId: number, status: "pending" | "in_progress" | "completed" | "cancelled") => {
     updateMutation.mutate({ taskId, status });
   };
 
-  const pendingTasks = tasks.filter((t) => t.status === "pending" || t.status === "in_progress");
-  const doneTasks = tasks.filter((t) => t.status === "completed" || t.status === "cancelled");
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    const activePendingIds = pendingTasks.map((t) => t.id);
+    if (activePendingIds.every((id) => selectedIds.has(id))) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(activePendingIds));
+    }
+  };
+
+  const pendingTasks = useMemo(
+    () => tasks.filter((t) => t.status === "pending" || t.status === "in_progress"),
+    [tasks]
+  );
+  const doneTasks = useMemo(
+    () => tasks.filter((t) => t.status === "completed" || t.status === "cancelled"),
+    [tasks]
+  );
+
+  const allActiveSelected =
+    pendingTasks.length > 0 && pendingTasks.every((t) => selectedIds.has(t.id));
+  const someSelected = selectedIds.size > 0;
+
+  const executeBulkAction = () => {
+    if (!bulkAction || selectedIds.size === 0) return;
+    const taskIds = Array.from(selectedIds);
+    if (bulkAction === "mark_complete") {
+      bulkMutation.mutate({ taskIds, action: "mark_complete" });
+    } else if (bulkAction === "change_priority") {
+      bulkMutation.mutate({ taskIds, action: "change_priority", priority: bulkPriority });
+    }
+  };
 
   const renderTaskCard = (task: (typeof tasks)[0]) => {
     const isOverdue =
@@ -120,14 +177,25 @@ export function DealTasksTab({ dealId }: DealTasksTabProps) {
       task.status !== "completed" &&
       task.status !== "cancelled" &&
       new Date(task.dueDate) < new Date();
+    const isActive = task.status === "pending" || task.status === "in_progress";
 
     return (
       <div
         key={task.id}
         className={`flex items-start gap-3 p-3 rounded-lg border bg-card transition-opacity ${
           task.status === "cancelled" || task.status === "completed" ? "opacity-50" : ""
-        }`}
+        } ${selectedIds.has(task.id) ? "ring-2 ring-primary/40 border-primary/30" : ""}`}
       >
+        {/* Bulk checkbox (only for active tasks) */}
+        {isActive && (
+          <Checkbox
+            className="mt-0.5 flex-shrink-0"
+            checked={selectedIds.has(task.id)}
+            onCheckedChange={() => toggleSelect(task.id)}
+          />
+        )}
+        {!isActive && <div className="w-4 flex-shrink-0" />}
+
         {/* Status toggle */}
         <button
           className="mt-0.5 flex-shrink-0 hover:scale-110 transition-transform"
@@ -180,7 +248,7 @@ export function DealTasksTab({ dealId }: DealTasksTabProps) {
           </div>
         </div>
 
-        {/* Actions */}
+        {/* Per-row actions */}
         <div className="flex items-center gap-1 flex-shrink-0">
           <Button
             size="icon"
@@ -250,14 +318,116 @@ export function DealTasksTab({ dealId }: DealTasksTabProps) {
           {pendingTasks.length > 0 && (
             <Card>
               <CardHeader className="pb-2 pt-4 px-4">
-                <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
-                  Active ({pendingTasks.length})
-                </CardTitle>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      checked={allActiveSelected}
+                      onCheckedChange={toggleSelectAll}
+                      aria-label="Select all active tasks"
+                    />
+                    <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
+                      Active ({pendingTasks.length})
+                    </CardTitle>
+                  </div>
+                  {someSelected && (
+                    <span className="text-xs text-muted-foreground">
+                      {selectedIds.size} selected
+                    </span>
+                  )}
+                </div>
               </CardHeader>
               <CardContent className="px-4 pb-4 space-y-2">
                 {pendingTasks.map(renderTaskCard)}
               </CardContent>
             </Card>
+          )}
+
+          {/* ── Bulk Action Toolbar ──────────────────────────────────────── */}
+          {someSelected && (
+            <div className="flex items-center gap-2 p-3 rounded-lg border border-primary/30 bg-primary/5 flex-wrap">
+              <span className="text-sm font-medium text-primary mr-1">
+                {selectedIds.size} task{selectedIds.size !== 1 ? "s" : ""} selected
+              </span>
+
+              {/* Mark complete */}
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs gap-1"
+                onClick={() => {
+                  setBulkAction("mark_complete");
+                  bulkMutation.mutate({
+                    taskIds: Array.from(selectedIds),
+                    action: "mark_complete",
+                  });
+                }}
+                disabled={bulkMutation.isPending}
+              >
+                <ListChecks className="h-3.5 w-3.5" />
+                Mark Complete
+              </Button>
+
+              {/* Change priority */}
+              <div className="flex items-center gap-1">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs gap-1"
+                  onClick={() => setBulkAction(bulkAction === "change_priority" ? null : "change_priority")}
+                >
+                  <Flag className="h-3.5 w-3.5" />
+                  Set Priority
+                </Button>
+                {bulkAction === "change_priority" && (
+                  <>
+                    <Select
+                      value={bulkPriority}
+                      onValueChange={(v) => setBulkPriority(v as typeof bulkPriority)}
+                    >
+                      <SelectTrigger className="h-7 w-28 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="low">Low</SelectItem>
+                        <SelectItem value="medium">Medium</SelectItem>
+                        <SelectItem value="high">High</SelectItem>
+                        <SelectItem value="critical">Critical</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      size="sm"
+                      className="h-7 text-xs"
+                      onClick={executeBulkAction}
+                      disabled={bulkMutation.isPending}
+                    >
+                      Apply
+                    </Button>
+                  </>
+                )}
+              </div>
+
+              {/* Reassign */}
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs gap-1"
+                onClick={() => toast.info("Reassign: select a user from the Edit dialog for each task")}
+              >
+                <UserCog className="h-3.5 w-3.5" />
+                Reassign
+              </Button>
+
+              {/* Clear selection */}
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 text-xs ml-auto"
+                onClick={() => { setSelectedIds(new Set()); setBulkAction(null); }}
+              >
+                <X className="h-3.5 w-3.5 mr-1" />
+                Clear
+              </Button>
+            </div>
           )}
 
           {/* Done tasks */}
@@ -282,7 +452,7 @@ export function DealTasksTab({ dealId }: DealTasksTabProps) {
           <DialogHeader>
             <DialogTitle>New Task</DialogTitle>
           </DialogHeader>
-          <TaskForm form={form} onChange={setForm} />
+          <TaskFormFields form={form} onChange={setForm} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowCreate(false)}>
               Cancel
@@ -313,7 +483,7 @@ export function DealTasksTab({ dealId }: DealTasksTabProps) {
             <DialogTitle>Edit Task</DialogTitle>
           </DialogHeader>
           {editTask && (
-            <TaskForm form={editTask.form} onChange={(f) => setEditTask({ ...editTask, form: f })} />
+            <TaskFormFields form={editTask.form} onChange={(f) => setEditTask({ ...editTask, form: f })} />
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditTask(null)}>
@@ -341,7 +511,7 @@ export function DealTasksTab({ dealId }: DealTasksTabProps) {
   );
 }
 
-function TaskForm({
+function TaskFormFields({
   form,
   onChange,
 }: {

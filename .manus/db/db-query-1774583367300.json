@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `borrower_notifications` MODIFY COLUMN `type` enum('payment_due','payment_received','document_requested','document_approved','document_rejected','message_received','loan_status_change','maturity_reminder','general','payment_request_reviewed','document_request_created','payment_due_reminder','task_assigned','task_due_reminder') NOT NULL;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `borrower_notifications` MODIFY COLUMN `type` enum('payment_due','payment_received','document_requested','document_approved','document_rejected','message_received','loan_status_change','maturity_reminder','general','payment_request_reviewed','document_request_created','payment_due_reminder','task_assigned','task_due_reminder') NOT NULL;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1727
+}
