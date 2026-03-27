@@ -508,7 +508,7 @@ export default function TenantConfig() {
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
-  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5", paymentRequestSlaDays: "3" });
+  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5", paymentRequestSlaDays: "3", taskReminderHours: "24", taskEscalationOverdueDays: "2" });
   const [supportSlaForm, setSupportSlaForm] = useState({ slaWarnHours: "24", slaEscalateHours: "72", supportAutoCloseDays: "7" });
   const supportSlaFormInitialised = useRef(false);
   const slaFormInitialised = useRef(false);
@@ -581,6 +581,8 @@ export default function TenantConfig() {
         modExpiryForbearance: (settings as any).modExpiryForbearance != null ? String((settings as any).modExpiryForbearance) : "14",
         modExpiryOther: (settings as any).modExpiryOther != null ? String((settings as any).modExpiryOther) : "30",
         syndicationReminderDays: (settings as any).syndicationReminderDays != null ? String((settings as any).syndicationReminderDays) : "5",
+        taskReminderHours: (settings as any).taskReminderHours != null ? String((settings as any).taskReminderHours) : "24",
+        taskEscalationOverdueDays: (settings as any).taskEscalationOverdueDays != null ? String((settings as any).taskEscalationOverdueDays) : "2",
       });
     }
     if (settings && !feeReminderTemplateInitialised.current) {
@@ -723,6 +725,8 @@ export default function TenantConfig() {
       paymentRequestSlaDays: slaForm.paymentRequestSlaDays !== "" ? Number(slaForm.paymentRequestSlaDays) : undefined,
       capitalCallDeadlineReminderDays: slaForm.capitalCallLeadTimeDays !== "" ? Number(slaForm.capitalCallLeadTimeDays) : undefined,
       ptpOverdueAlertThreshold: slaForm.ptpOverdueAlertThreshold !== "" ? Number(slaForm.ptpOverdueAlertThreshold) : undefined,
+      taskReminderHours: slaForm.taskReminderHours !== "" ? Number(slaForm.taskReminderHours) : undefined,
+      taskEscalationOverdueDays: slaForm.taskEscalationOverdueDays !== "" ? Number(slaForm.taskEscalationOverdueDays) : undefined,
     });
   };
   const saveModificationExpirySettings = () => {
@@ -2337,6 +2341,43 @@ export default function TenantConfig() {
                     value={slaForm.paymentRequestSlaDays}
                     onChange={e => setSlaForm(f => ({ ...f, paymentRequestSlaDays: e.target.value }))}
                   />
+                </div>
+                <div className="flex justify-end pt-1">
+                  <Button onClick={saveSlaSettings} disabled={updateSettings.isPending} size="sm">
+                    {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save</>}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+            {/* ── Batch 41: Task Reminders & Escalation ─────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-amber-500" />
+                  Task Reminders &amp; Escalation
+                </CardTitle>
+                <CardDescription>Configure when due-date reminder notifications fire and how quickly overdue medium-priority tasks are automatically escalated to high priority.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  <div className="space-y-1.5">
+                    <Label>Due-Date Reminder Window (hours)</Label>
+                    <p className="text-xs text-muted-foreground">Assignees receive a bell notification this many hours before a task is due. Default is 24 h; larger teams may prefer 48 h.</p>
+                    <Input
+                      type="number" min={1} max={720} step={1} placeholder="e.g. 24" className="max-w-[160px]"
+                      value={slaForm.taskReminderHours}
+                      onChange={e => setSlaForm(f => ({ ...f, taskReminderHours: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Priority Escalation Threshold (days overdue)</Label>
+                    <p className="text-xs text-muted-foreground">Medium-priority tasks that are overdue by at least this many days are automatically escalated to high priority with an assignee notification. Default is 2 days.</p>
+                    <Input
+                      type="number" min={1} max={90} step={1} placeholder="e.g. 2" className="max-w-[160px]"
+                      value={slaForm.taskEscalationOverdueDays}
+                      onChange={e => setSlaForm(f => ({ ...f, taskEscalationOverdueDays: e.target.value }))}
+                    />
+                  </div>
                 </div>
                 <div className="flex justify-end pt-1">
                   <Button onClick={saveSlaSettings} disabled={updateSettings.isPending} size="sm">

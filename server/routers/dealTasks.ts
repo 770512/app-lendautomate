@@ -10,7 +10,7 @@
  */
 
 import { z } from "zod";
-import { eq, and, desc, asc, inArray } from "drizzle-orm";
+import { eq, and, desc, asc, inArray, ne, count } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { dealTasks, deals, users, borrowerNotifications } from "../../drizzle/schema";
@@ -45,7 +45,29 @@ async function insertTaskAssignedNotification(
 }
 
 export const dealTasksRouter = router({
-  // ── List tasks for a deal ────────────────────────────────────────────────
+  // ── Count open tasks assigned to the current user (Batch 41 sidebar badge) ───
+  getMyOpenTaskCount: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = getDb();
+      const userId = (ctx.user as any).id;
+      const tenantId = (ctx.user as any).tenantId;
+
+      const [row] = await db
+        .select({ total: count() })
+        .from(dealTasks)
+        .where(
+          and(
+            eq(dealTasks.assignedTo, userId),
+            eq(dealTasks.tenantId, tenantId),
+            ne(dealTasks.status, "completed"),
+            ne(dealTasks.status, "cancelled")
+          )
+        );
+
+      return { count: row?.total ?? 0 };
+    }),
+
+  // ── List tasks for a deal ───────────────────────────────────────
   getDealTasks: protectedProcedure
     .input(z.object({ dealId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {

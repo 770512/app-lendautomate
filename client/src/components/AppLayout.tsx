@@ -186,6 +186,8 @@ function SidebarGroup({
   suspiciousCount, // red badge on Loans link (Sprint 64)
   // Sprint 85: unreviewedSubmissionsCount — teal badge on Leads link when unreviewed intake form submissions exist
   unreviewedSubmissionsCount,
+  // Batch 41: open tasks assigned to current user
+  myOpenTaskCount,
   collapsed,
   onToggle,
   products,
@@ -209,6 +211,8 @@ function SidebarGroup({
   pinnedCount: number;
   suspiciousCount: number;
   unreviewedSubmissionsCount: number;
+  // Batch 41: open tasks assigned to current user
+  myOpenTaskCount: number;
   collapsed: boolean;
   onToggle: () => void;
   products?: Record<string, boolean>;
@@ -266,6 +270,8 @@ function SidebarGroup({
                 const isCopilotSearch = item.href === "/copilot-search"; // amber badge: pinnedCount > 0
                 // Sprint 85: isLeads badge — teal badge showing unreviewed intake form submissions
                 const isLeads = item.href === "/leads";
+                // Batch 41: open tasks assigned to current user
+                const isTasks = item.href === "/tasks";
 
                 return (
                   <button
@@ -397,7 +403,22 @@ function SidebarGroup({
                         {unreviewedSubmissionsCount > 99 ? "99+" : unreviewedSubmissionsCount}
                       </span>
                     )}
-                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && !isLoanModifications && !isSyndicationRooms && !isCopilotSearch && !isLeads && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                    {/* Batch 41: Amber badge — open tasks assigned to current user */}
+                    {isTasks && myOpenTaskCount > 0 && (
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white leading-none">
+                              {myOpenTaskCount > 99 ? "99+" : myOpenTaskCount}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="right">
+                            <p>{myOpenTaskCount} open task{myOpenTaskCount !== 1 ? "s" : ""} assigned to you</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    )}
+                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && !isLoanModifications && !isSyndicationRooms && !isCopilotSearch && !isLeads && !isTasks && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                     {/* (suspiciousCount badge for isLoans rendered above) */}
                   </button>
             );
@@ -610,6 +631,14 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
   });
   const unreviewedSubmissionsCount = unreviewedSubsData?.count ?? 0;
 
+  // Batch 41: open tasks assigned to current user — amber badge on Tasks sidebar link
+  const { data: myOpenTaskData } = trpc.tasks.getMyOpenTaskCount.useQuery(undefined, {
+    retry: false,
+    refetchInterval: 60_000,
+    enabled: !!localUser && !isSuperAdmin,
+  });
+  const myOpenTaskCount = myOpenTaskData?.count ?? 0;
+
   // Onboarding wizardd — show for tenant users who haven't completed setup
   const { data: onboardingStatus, refetch: refetchOnboarding } = trpc.onboarding.getStatus.useQuery(undefined, {
     retry: false,
@@ -711,6 +740,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               pinnedCount={pinnedCount}
               suspiciousCount={suspiciousCount}
               unreviewedSubmissionsCount={unreviewedSubmissionsCount}
+              myOpenTaskCount={myOpenTaskCount}
               collapsed={!!collapsed[group.id]}
               onToggle={() => toggleGroup(group.id)}
               products={myProducts as Record<string, boolean> | undefined}

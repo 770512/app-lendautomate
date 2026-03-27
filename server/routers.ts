@@ -775,6 +775,10 @@ const tenantsRouter = router({
       ptpOverdueAlertThreshold: z.number().int().min(1).max(100).optional(),
       // Batch 32: Payment Request SLA threshold
       paymentRequestSlaDays: z.number().int().min(1).max(365).optional(),
+      // Batch 41: Configurable task due-date reminder window (hours; 1-720)
+      taskReminderHours: z.number().int().min(1).max(720).optional(),
+      // Batch 41: Task priority escalation overdue threshold (days; 1-90)
+      taskEscalationOverdueDays: z.number().int().min(1).max(90).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, suggestionDebounceMs, ...rest } = input;
@@ -825,6 +829,9 @@ const tenantsRouter = router({
         ...(input.capitalCallDeadlineReminderDays !== undefined ? { capitalCallDeadlineReminderDays: input.capitalCallDeadlineReminderDays } : {}),
         // Feature AN: Collections overdue PTP escalation alert threshold
         ...(input.ptpOverdueAlertThreshold !== undefined ? { ptpOverdueAlertThreshold: input.ptpOverdueAlertThreshold } : {}),
+        // Batch 41: Task reminder window + escalation threshold
+        ...(input.taskReminderHours !== undefined ? { taskReminderHours: input.taskReminderHours } : {}),
+        ...(input.taskEscalationOverdueDays !== undefined ? { taskEscalationOverdueDays: input.taskEscalationOverdueDays } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });

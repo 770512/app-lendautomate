@@ -44,6 +44,7 @@ import { startAgentCostReportCron } from "../collections-agent-cost-report-cron"
 import { startSupportDigestCron } from "../support-digest-cron";
 import { startBorrowerDocExpiryCron } from "../borrower-doc-expiry-cron";
 import { startTaskDueReminderCron } from "../task-due-reminder-cron";
+import { startTaskPriorityEscalationCron } from "../task-priority-escalation-cron";
 import { startSupportAutoCloseCron } from "../support-auto-close-cron";
 import { startNotifPrefDigestCron } from "../notif-pref-digest-cron";
 import { runScheduledReengagementCron } from "../scheduled-reengagement-cron";
@@ -201,6 +202,7 @@ startBorrowerDocExpiryCron();
 startSupportAutoCloseCron();
 startNotifPrefDigestCron();
 startTaskDueReminderCron();
+startTaskPriorityEscalationCron();
 setInterval(() => runScheduledReengagementCron(), 15 * 60 * 1000);
 runScheduledReengagementCron();
 

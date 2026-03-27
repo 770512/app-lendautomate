@@ -1,9 +1,10 @@
 /**
- * Task Due-Date Reminder Cron  (Batch 40)
+ * Task Due-Date Reminder Cron  (Batch 40 — updated Batch 41)
  *
- * Runs daily. Finds all deal_tasks where:
+ * Runs daily at 08:00. For each tenant, reads `taskReminderHours` from
+ * tenantSettings (default 24 h) and finds all deal_tasks where:
  *   - status is 'pending' or 'in_progress'
- *   - dueDate is within the next 24 hours
+ *   - dueDate is within the next <taskReminderHours> hours
  *   - a task_due_reminder notification has NOT already been sent today
  *
  * Inserts a borrower_notifications row (type: task_due_reminder) for the
@@ -13,7 +14,7 @@
 import cron from "node-cron";
 import { and, eq, lte, gte, isNotNull, ne } from "drizzle-orm";
 import { getDb } from "./db";
-import { dealTasks, borrowerNotifications } from "../drizzle/schema";
+import { dealTasks, borrowerNotifications, tenantSettings } from "../drizzle/schema";
 
 export function startTaskDueReminderCron() {
   // Run every day at 08:00 server time
@@ -33,12 +34,28 @@ export async function runTaskDueReminders(): Promise<{ notified: number }> {
   if (!db) return { notified: 0 };
 
   const now = new Date();
-  const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
 
-  // Find tasks due within 24 hours that are still active and have an assignee
-  const dueSoonTasks = await db
+  // ── 1. Load per-tenant reminder windows ──────────────────────────────────
+  const settingsRows = await db
+    .select({ tenantId: tenantSettings.tenantId, taskReminderHours: tenantSettings.taskReminderHours })
+    .from(tenantSettings);
+
+  const tenantWindowMs = new Map<number, number>();
+  for (const row of settingsRows) {
+    if (row.tenantId != null) {
+      const hours = row.taskReminderHours ?? 24;
+      tenantWindowMs.set(row.tenantId, hours * 60 * 60 * 1000);
+    }
+  }
+  const defaultWindowMs = 24 * 60 * 60 * 1000;
+
+  // ── 2. Fetch candidates within the maximum window across all tenants ──────
+  const maxWindowMs = Math.max(defaultWindowMs, ...Array.from(tenantWindowMs.values()));
+  const maxFutureDate = new Date(now.getTime() + maxWindowMs);
+
+  const candidateTasks = await db
     .select({
       id: dealTasks.id,
       dealId: dealTasks.dealId,
@@ -52,16 +69,16 @@ export async function runTaskDueReminders(): Promise<{ notified: number }> {
       and(
         isNotNull(dealTasks.dueDate),
         isNotNull(dealTasks.assignedTo),
-        lte(dealTasks.dueDate, in24h),
+        lte(dealTasks.dueDate, maxFutureDate),
         gte(dealTasks.dueDate, now),
         ne(dealTasks.status, "completed"),
         ne(dealTasks.status, "cancelled")
       )
     );
 
-  if (dueSoonTasks.length === 0) return { notified: 0 };
+  if (candidateTasks.length === 0) return { notified: 0 };
 
-  // Check which assignees already received a reminder today for each task
+  // ── 3. Deduplicate: skip tasks already notified today ────────────────────
   const existingReminders = await db
     .select({
       loanId: borrowerNotifications.loanId,
@@ -79,9 +96,15 @@ export async function runTaskDueReminders(): Promise<{ notified: number }> {
     existingReminders.map(r => `${r.tenantId}:${r.loanId}`)
   );
 
+  // ── 4. Insert notifications ───────────────────────────────────────────────
   let notified = 0;
-  for (const task of dueSoonTasks) {
-    if (!task.assignedTo || !task.dueDate) continue;
+  for (const task of candidateTasks) {
+    if (!task.assignedTo || !task.dueDate || task.tenantId == null) continue;
+
+    // Apply per-tenant window filter
+    const windowMs = tenantWindowMs.get(task.tenantId) ?? defaultWindowMs;
+    const windowCutoff = new Date(now.getTime() + windowMs);
+    if (task.dueDate > windowCutoff) continue; // outside this tenant's window
 
     const key = `${task.tenantId}:${task.dealId}`;
     if (alreadyNotifiedKeys.has(key)) continue;
@@ -102,7 +125,6 @@ export async function runTaskDueReminders(): Promise<{ notified: number }> {
         body: `"${task.title}" is due ${dueStr}. Please complete it on time.`,
         isRead: false,
       } as any);
-
       alreadyNotifiedKeys.add(key);
       notified++;
     } catch (err) {
