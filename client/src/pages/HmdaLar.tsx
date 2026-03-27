@@ -34,7 +34,7 @@ import {
 import {
   ClipboardList, Download, Plus, Search, RefreshCw, CheckCircle2,
   AlertCircle, FileText, TrendingUp, ChevronLeft, ChevronRight, Trash2,
-  Send, Eye, RotateCcw, Lock, Upload, ShieldCheck, Wand2,
+  Send, Eye, RotateCcw, Lock, Upload, ShieldCheck, Wand2, Pencil, XCircle,
 } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -1035,6 +1035,42 @@ export default function HmdaLar() {
       { enabled: pageTab === "validation" }
     );
 
+  // ── CSV export helper (client-side, no extra round-trip) ──────────────────
+  const downloadValidationCsv = () => {
+    if (!validationReport) return;
+    const header = ["Record ID", "ULI", "Status", "Completeness %", "Error Count", "Warning Count", "Missing Fields (Errors)", "Missing Fields (Warnings)"];
+    const rows = validationReport.records.map(r => [
+      r.id,
+      r.uli ?? "",
+      r.status,
+      r.completeness,
+      r.errorCount,
+      r.warningCount,
+      r.errors.join(" | "),
+      r.warnings.join(" | "),
+    ]);
+    const csv = [header, ...rows].map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `hmda-validation-${filingYear ?? CURRENT_YEAR}-${valStatusFilter}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // ── Fix deep-link: fetch full record then open edit form ──────────────────
+  const utils2 = trpc.useUtils();
+  const openFixForm = async (recordId: number) => {
+    try {
+      const full = await utils2.hmda.getById.fetch({ id: recordId });
+      setEditRecord(full as unknown as FormData);
+      setShowForm(true);
+    } catch {
+      toast.error("Could not load record for editing");
+    }
+  };
+
   const { data, isLoading, refetch } = trpc.hmda.list.useQuery({
     page,
     pageSize: 20,
@@ -1347,6 +1383,9 @@ export default function HmdaLar() {
             <Button variant="outline" size="sm" onClick={() => refetchValidation()} disabled={validationLoading}>
               <RefreshCw className={`h-3.5 w-3.5 mr-1 ${validationLoading ? "animate-spin" : ""}`} /> Refresh
             </Button>
+            <Button variant="outline" size="sm" onClick={downloadValidationCsv} disabled={!validationReport || validationReport.totalRecords === 0}>
+              <Download className="h-3.5 w-3.5 mr-1" /> Download CSV
+            </Button>
             {validationReport && (
               <span className="text-sm text-muted-foreground ml-auto">
                 {validationReport.totalRecords} records &mdash; {validationReport.validRecords} valid, {validationReport.invalidRecords} with errors
@@ -1402,6 +1441,7 @@ export default function HmdaLar() {
                     <TableHead>Errors</TableHead>
                     <TableHead>Warnings</TableHead>
                     <TableHead>Missing Fields</TableHead>
+                    <TableHead className="w-16 text-right">Fix</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1448,6 +1488,19 @@ export default function HmdaLar() {
                                 <span key={w} className="rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 text-[10px] px-1.5 py-0.5">{w}</span>
                               ))}
                             </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {rec.status !== "exported" && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-primary"
+                              title="Open in editor"
+                              onClick={() => openFixForm(rec.id)}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
                           )}
                         </TableCell>
                       </TableRow>
@@ -1634,6 +1687,32 @@ export default function HmdaLar() {
                     <p className="text-sm text-green-700 dark:text-green-400 flex items-center gap-1">
                       <CheckCircle2 className="h-4 w-4" /> All records are complete and ready to export.
                     </p>
+                  )}
+                  {annualFilingDryRun.invalidCount > 0 && (
+                    <div className="rounded-md border border-red-300 bg-red-50 dark:bg-red-950/40 p-3 flex items-start gap-2">
+                      <XCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+                      <div className="text-sm">
+                        <p className="font-semibold text-red-700 dark:text-red-400">
+                          {annualFilingDryRun.invalidCount} record{annualFilingDryRun.invalidCount !== 1 ? "s" : ""} have missing required fields.
+                        </p>
+                        <p className="text-red-600 dark:text-red-500 mt-0.5">
+                          Uploading an incomplete LAR to the FFIEC portal may result in rejection.
+                          Fix the gaps before exporting, or proceed knowing those records will be flagged.
+                        </p>
+                        <button
+                          type="button"
+                          className="mt-1 text-xs underline text-red-700 dark:text-red-400 hover:text-red-900"
+                          onClick={() => {
+                            setShowAnnualFiling(false);
+                            setAnnualFilingDryRun(null);
+                            setAnnualFilingStep("checklist");
+                            setPageTab("validation");
+                          }}
+                        >
+                          View Validation Report →
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
                 <p className="text-sm text-muted-foreground">

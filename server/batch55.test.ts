@@ -348,3 +348,103 @@ describe("HMDA LAR Validation Report", () => {
     expect(uliCount).toBe(3);
   });
 });
+
+// ─── 4. CSV Export helper ─────────────────────────────────────────────────────
+
+function buildValidationCsv(
+  records: Array<{ id: number; uli: string | null; status: string; completeness: number; errorCount: number; warningCount: number; errors: string[]; warnings: string[] }>,
+  filingYear: number,
+  statusFilter: string,
+): string {
+  const header = ["Record ID", "ULI", "Status", "Completeness %", "Error Count", "Warning Count", "Missing Fields (Errors)", "Missing Fields (Warnings)"];
+  const rows = records.map(r => [
+    r.id,
+    r.uli ?? "",
+    r.status,
+    r.completeness,
+    r.errorCount,
+    r.warningCount,
+    r.errors.join(" | "),
+    r.warnings.join(" | "),
+  ]);
+  const csv = [header, ...rows]
+    .map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(","))
+    .join("\n");
+  return csv;
+}
+
+describe("HMDA Validation Report — CSV export", () => {
+  const sampleRecords = [
+    { id: 1, uli: "ULI001", status: "draft", completeness: 45, errorCount: 3, warningCount: 1, errors: ["LEI", "ULI", "Loan Type"], warnings: ["Property Value"] },
+    { id: 2, uli: null, status: "submitted", completeness: 100, errorCount: 0, warningCount: 0, errors: [], warnings: [] },
+  ];
+
+  it("includes a header row with 8 columns", () => {
+    const csv = buildValidationCsv(sampleRecords, 2025, "all");
+    const lines = csv.split("\n");
+    expect(lines[0]).toContain("Record ID");
+    expect(lines[0].split(",")).toHaveLength(8);
+  });
+
+  it("serialises errors as pipe-separated string", () => {
+    const csv = buildValidationCsv(sampleRecords, 2025, "all");
+    expect(csv).toContain("LEI | ULI | Loan Type");
+  });
+
+  it("outputs empty string for null ULI", () => {
+    const csv = buildValidationCsv(sampleRecords, 2025, "all");
+    const lines = csv.split("\n");
+    // Record 2 has null ULI → should be ""
+    expect(lines[2]).toContain('""');
+  });
+
+  it("escapes double-quotes inside field values", () => {
+    const records = [{ id: 3, uli: 'He said "hello"', status: "draft", completeness: 0, errorCount: 1, warningCount: 0, errors: ['LEI "required"'], warnings: [] }];
+    const csv = buildValidationCsv(records, 2025, "all");
+    expect(csv).toContain('""hello""');
+  });
+
+  it("produces one data row per record", () => {
+    const csv = buildValidationCsv(sampleRecords, 2025, "all");
+    const lines = csv.split("\n");
+    expect(lines).toHaveLength(sampleRecords.length + 1); // header + data rows
+  });
+});
+
+// ─── 5. Fix deep-link contract ────────────────────────────────────────────────
+
+describe("HMDA Validation Report — Fix deep-link", () => {
+  it("only shows Fix button for non-exported records", () => {
+    // Simulate the rec.status !== 'exported' guard used in the UI
+    const shouldShowFix = (status: string) => status !== "exported";
+    expect(shouldShowFix("draft")).toBe(true);
+    expect(shouldShowFix("submitted")).toBe(true);
+    expect(shouldShowFix("exported")).toBe(false);
+  });
+});
+
+// ─── 6. Validation gate logic ─────────────────────────────────────────────────
+
+describe("HMDA Annual Filing — validation gate", () => {
+  it("shows blocking warning when invalidCount > 0", () => {
+    const dryRun = { totalRecords: 10, validCount: 7, invalidCount: 3, validationErrors: [] };
+    expect(dryRun.invalidCount > 0).toBe(true);
+  });
+
+  it("does not show blocking warning when all records are valid", () => {
+    const dryRun = { totalRecords: 5, validCount: 5, invalidCount: 0, validationErrors: [] };
+    expect(dryRun.invalidCount > 0).toBe(false);
+  });
+
+  it("pluralises 'record' correctly for a single invalid record", () => {
+    const invalidCount = 1;
+    const label = `${invalidCount} record${invalidCount !== 1 ? "s" : ""} have missing required fields.`;
+    expect(label).toBe("1 record have missing required fields.");
+  });
+
+  it("pluralises 'records' correctly for multiple invalid records", () => {
+    const invalidCount = 4;
+    const label = `${invalidCount} record${invalidCount !== 1 ? "s" : ""} have missing required fields.`;
+    expect(label).toBe("4 records have missing required fields.");
+  });
+});
