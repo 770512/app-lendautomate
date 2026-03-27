@@ -1011,12 +1011,12 @@ function ExportDialogg({ onClose }: { onClose: () => void }) {
         </Button>
       </DialogFooter>
     </div>
-  );
+  )
 }
 
-// ─── Main Page ────────────────────────────────────────────────────────────────
-
+// ─── Main Page ──────────────────────────────────────────────────────────────────────────────────
 export default function HmdaLar() {
+  const [pageTab, setPageTab] = useState<"records" | "validation">("records");
   const [page, setPage] = useState(1);
   const [filingYear, setFilingYear] = useState<number | undefined>(CURRENT_YEAR);
   const [statusFilter, setStatusFilter] = useState<string>("");
@@ -1027,6 +1027,13 @@ export default function HmdaLar() {
   const [showBatchPrefill, setShowBatchPrefill] = useState(false);
   const [batchDryRun, setBatchDryRun] = useState<{ wouldCreate: number; skipped: number; deals: { id: number; loanNumber: string | null; propertyState: string | null; loanAmount: string | null }[] } | null>(null);
   const utils = trpc.useUtils();
+
+  const [valStatusFilter, setValStatusFilter] = useState<"all" | "draft" | "submitted">("all");
+  const { data: validationReport, isLoading: validationLoading, refetch: refetchValidation } =
+    trpc.hmda.larValidationReport.useQuery(
+      { filingYear: filingYear ?? CURRENT_YEAR, statusFilter: valStatusFilter },
+      { enabled: pageTab === "validation" }
+    );
 
   const { data, isLoading, refetch } = trpc.hmda.list.useQuery({
     page,
@@ -1159,34 +1166,54 @@ export default function HmdaLar() {
       {/* Stats */}
       <StatsRow filingYear={filingYear} />
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3 items-center">
-        <div className="relative">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-8 w-48" placeholder="Search ULI..."
-            value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
+      {/* Page-level tabs: Records | Validation Report */}
+      <Tabs value={pageTab} onValueChange={v => setPageTab(v as "records" | "validation")}>
+        <div className="flex items-center justify-between">
+          <TabsList>
+            <TabsTrigger value="records">Records</TabsTrigger>
+            <TabsTrigger value="validation" className="flex items-center gap-1">
+              Validation Report
+              {validationReport && validationReport.invalidRecords > 0 && (
+                <span className="ml-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold px-1.5 py-0.5">
+                  {validationReport.invalidRecords}
+                </span>
+              )}
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Year filter — shared across both tabs */}
+          <Select value={filingYear ? String(filingYear) : "all"}
+            onValueChange={v => { setFilingYear(v === "all" ? undefined : parseInt(v)); setPage(1); }}>
+            <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Years</SelectItem>
+              {[CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2].map(y => (
+                <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
-        <Select value={filingYear ? String(filingYear) : "all"}
-          onValueChange={v => { setFilingYear(v === "all" ? undefined : parseInt(v)); setPage(1); }}>
-          <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Years</SelectItem>
-            {[CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2].map(y => (
-              <SelectItem key={y} value={String(y)}>{y}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={statusFilter || "all"}
-          onValueChange={v => { setStatusFilter(v === "all" ? "" : v); setPage(1); }}>
-          <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Statuses</SelectItem>
-            <SelectItem value="draft">Draft</SelectItem>
-            <SelectItem value="submitted">Submitted</SelectItem>
-            <SelectItem value="exported">Exported</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+
+        {/* ── Records tab ─────────────────────────────────────────────── */}
+        <TabsContent value="records" className="space-y-4 pt-2">
+          {/* Filters */}
+          <div className="flex flex-wrap gap-3 items-center">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input className="pl-8 w-48" placeholder="Search ULI..."
+                value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
+            </div>
+            <Select value={statusFilter || "all"}
+              onValueChange={v => { setStatusFilter(v === "all" ? "" : v); setPage(1); }}>
+              <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="draft">Draft</SelectItem>
+                <SelectItem value="submitted">Submitted</SelectItem>
+                <SelectItem value="exported">Exported</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
       {/* Table */}
       <Card>
@@ -1302,6 +1329,136 @@ export default function HmdaLar() {
           </div>
         </div>
       )}
+
+        </TabsContent>
+
+        {/* ── Validation Report tab ───────────────────────────────────────── */}
+        <TabsContent value="validation" className="space-y-4 pt-2">
+          {/* Filter bar */}
+          <div className="flex items-center gap-3">
+            <Select value={valStatusFilter} onValueChange={v => setValStatusFilter(v as "all" | "draft" | "submitted")}>
+              <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Draft + Submitted</SelectItem>
+                <SelectItem value="draft">Draft only</SelectItem>
+                <SelectItem value="submitted">Submitted only</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button variant="outline" size="sm" onClick={() => refetchValidation()} disabled={validationLoading}>
+              <RefreshCw className={`h-3.5 w-3.5 mr-1 ${validationLoading ? "animate-spin" : ""}`} /> Refresh
+            </Button>
+            {validationReport && (
+              <span className="text-sm text-muted-foreground ml-auto">
+                {validationReport.totalRecords} records &mdash; {validationReport.validRecords} valid, {validationReport.invalidRecords} with errors
+              </span>
+            )}
+          </div>
+
+          {/* Summary stat cards */}
+          {validationReport && (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {[
+                { label: "Total Records", value: validationReport.totalRecords, color: "" },
+                { label: "Valid", value: validationReport.validRecords, color: "text-green-600" },
+                { label: "With Errors", value: validationReport.invalidRecords, color: validationReport.invalidRecords > 0 ? "text-destructive" : "text-green-600" },
+                { label: "Total Field Gaps", value: validationReport.totalErrors + validationReport.totalWarnings, color: "text-amber-600" },
+              ].map(c => (
+                <div key={c.label} className="border rounded-lg p-3 space-y-1">
+                  <p className="text-xs text-muted-foreground">{c.label}</p>
+                  <p className={`text-2xl font-bold ${c.color}`}>{c.value}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Top missing fields */}
+          {validationReport && validationReport.topMissingFields.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2 pt-4 px-4">
+                <CardTitle className="text-sm">Most Common Missing Fields</CardTitle>
+              </CardHeader>
+              <CardContent className="px-4 pb-4">
+                <div className="flex flex-wrap gap-2">
+                  {validationReport.topMissingFields.map(f => (
+                    <span key={f.field} className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium">
+                      {f.field} <span className="text-muted-foreground">({f.count})</span>
+                    </span>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Per-record table */}
+          <Card>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-12">#</TableHead>
+                    <TableHead>ULI</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Completeness</TableHead>
+                    <TableHead>Errors</TableHead>
+                    <TableHead>Warnings</TableHead>
+                    <TableHead>Missing Fields</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {validationLoading ? (
+                    <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+                  ) : !validationReport?.records.length ? (
+                    <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No draft or submitted records for {filingYear ?? CURRENT_YEAR}.</TableCell></TableRow>
+                  ) : (
+                    validationReport.records.map(rec => (
+                      <TableRow key={rec.id} className={rec.isValid ? "" : "bg-red-50/40 dark:bg-red-950/20"}>
+                        <TableCell className="font-mono text-xs">{rec.id}</TableCell>
+                        <TableCell className="font-mono text-xs max-w-[140px] truncate">
+                          {rec.uli ?? <span className="text-muted-foreground italic">no ULI</span>}
+                        </TableCell>
+                        <TableCell><StatusBadge status={rec.status as "draft" | "submitted" | "exported"} /></TableCell>
+                        <TableCell><CompletenessBadge pct={rec.completeness} /></TableCell>
+                        <TableCell>
+                          {rec.errorCount > 0
+                            ? <span className="font-semibold text-destructive">{rec.errorCount}</span>
+                            : <span className="text-green-600">0</span>}
+                        </TableCell>
+                        <TableCell>
+                          {rec.warningCount > 0
+                            ? <span className="font-semibold text-amber-600">{rec.warningCount}</span>
+                            : <span className="text-muted-foreground">0</span>}
+                        </TableCell>
+                        <TableCell className="max-w-xs">
+                          {rec.errors.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {rec.errors.map(e => (
+                                <span key={e} className="rounded bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 text-[10px] px-1.5 py-0.5">{e}</span>
+                              ))}
+                              {rec.warnings.map(w => (
+                                <span key={w} className="rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 text-[10px] px-1.5 py-0.5">{w}</span>
+                              ))}
+                            </div>
+                          )}
+                          {rec.errors.length === 0 && rec.warnings.length === 0 && (
+                            <span className="text-xs text-green-600 flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> Complete</span>
+                          )}
+                          {rec.errors.length === 0 && rec.warnings.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {rec.warnings.map(w => (
+                                <span key={w} className="rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 text-[10px] px-1.5 py-0.5">{w}</span>
+                              ))}
+                            </div>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
 
       {/* HMDA Compliance Note */}
       <Card className="border-amber-200 bg-amber-50 dark:bg-amber-950/20">

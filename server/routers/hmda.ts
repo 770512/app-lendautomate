@@ -782,7 +782,121 @@ export const hmdaRouter = router({
       };
     }),
 
-  // ─── ULI Generator ───────────────────────────────────────────────
+  // ─── LAR Validation Report ───────────────────────────────────────────────
+
+  /**
+   * larValidationReport — per-record field gap analysis for draft and submitted
+   * records in a given filing year. Returns a table of records with their
+   * missing/invalid fields so lenders can fix issues before submitting.
+   */
+  larValidationReport: protectedProcedure
+    .input(z.object({
+      filingYear: z.number().int().min(2018).max(2030),
+      statusFilter: z.enum(["all", "draft", "submitted"]).default("all"),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+
+      const conditions = [eq(hmdaData.tenantId, tenantId), eq(hmdaData.filingYear, input.filingYear)];
+      if (input.statusFilter !== "all") {
+        conditions.push(eq(hmdaData.status, input.statusFilter as "draft" | "submitted"));
+      } else {
+        // Only include draft and submitted (not exported) in the validation report
+        conditions.push(sql`${hmdaData.status} IN ('draft', 'submitted')`);
+      }
+
+      const rows = await db
+        .select()
+        .from(hmdaData)
+        .where(and(...conditions))
+        .orderBy(asc(hmdaData.id));
+
+      // All fields that must be present for a complete LAR submission
+      const VALIDATION_FIELDS: { field: string; label: string; severity: "error" | "warning" }[] = [
+        { field: "lei",               label: "LEI",                   severity: "error" },
+        { field: "uli",               label: "ULI",                   severity: "error" },
+        { field: "applicationDate",   label: "Application Date",      severity: "error" },
+        { field: "loanType",          label: "Loan Type",             severity: "error" },
+        { field: "loanPurpose",       label: "Loan Purpose",          severity: "error" },
+        { field: "occupancyType",     label: "Occupancy Type",        severity: "error" },
+        { field: "loanAmount",        label: "Loan Amount",           severity: "error" },
+        { field: "actionTaken",       label: "Action Taken",          severity: "error" },
+        { field: "actionTakenDate",   label: "Action Taken Date",     severity: "error" },
+        { field: "propertyState",     label: "Property State",        severity: "error" },
+        { field: "propertyCounty",    label: "County",                severity: "error" },
+        { field: "censusTract",       label: "Census Tract",          severity: "error" },
+        { field: "applicantEthnicity",label: "Applicant Ethnicity",   severity: "error" },
+        { field: "applicantRace",     label: "Applicant Race",        severity: "error" },
+        { field: "applicantSex",      label: "Applicant Sex",         severity: "error" },
+        { field: "lienStatus",        label: "Lien Status",           severity: "error" },
+        { field: "constructionMethod",label: "Construction Method",   severity: "warning" },
+        { field: "propertyValue",     label: "Property Value",        severity: "warning" },
+        { field: "totalUnits",        label: "Total Units",           severity: "warning" },
+        { field: "hoepaStatus",       label: "HOEPA Status",          severity: "warning" },
+      ];
+
+      const isMissing = (v: unknown): boolean => {
+        if (v === null || v === undefined) return true;
+        if (Array.isArray(v)) return v.length === 0;
+        return String(v).trim() === "";
+      };
+
+      const records = rows.map((row) => {
+        const r = row as Record<string, unknown>;
+        const errors: string[] = [];
+        const warnings: string[] = [];
+        for (const { field, label, severity } of VALIDATION_FIELDS) {
+          if (isMissing(r[field])) {
+            if (severity === "error") errors.push(label);
+            else warnings.push(label);
+          }
+        }
+        return {
+          id: row.id,
+          uli: (row.uli as string | null) ?? null,
+          status: row.status,
+          completeness: row.completeness ?? 0,
+          errorCount: errors.length,
+          warningCount: warnings.length,
+          errors,
+          warnings,
+          isValid: errors.length === 0,
+        };
+      });
+
+      const totalRecords = records.length;
+      const validRecords = records.filter(r => r.isValid).length;
+      const invalidRecords = totalRecords - validRecords;
+      const totalErrors = records.reduce((s, r) => s + r.errorCount, 0);
+      const totalWarnings = records.reduce((s, r) => s + r.warningCount, 0);
+
+      // Top missing fields (most common across all records)
+      const fieldCounts: Record<string, number> = {};
+      for (const rec of records) {
+        for (const f of [...rec.errors, ...rec.warnings]) {
+          fieldCounts[f] = (fieldCounts[f] ?? 0) + 1;
+        }
+      }
+      const topMissingFields = Object.entries(fieldCounts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10)
+        .map(([field, count]) => ({ field, count }));
+
+      return {
+        filingYear: input.filingYear,
+        totalRecords,
+        validRecords,
+        invalidRecords,
+        totalErrors,
+        totalWarnings,
+        topMissingFields,
+        records,
+      };
+    }),
+
+  // ─── ULI Generator ───────────────────────────────────────────────────
 
   /**
    * Generate a FFIEC-compliant Universal Loan Identifier (ULI).

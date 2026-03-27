@@ -33,6 +33,7 @@ const TenantConfig = lazy(() => import("./pages/TenantConfig"));
 const AuditLog = lazy(() => import("./pages/AuditLog"));
 const Tasks = lazy(() => import("./pages/Tasks"));
 const TasksUnsubscribe = lazy(() => import("./pages/TasksUnsubscribe"));
+const DripUnsubscribe = lazy(() => import("./pages/DripUnsubscribe"));
 const TasksResubscribe = lazy(() => import("./pages/TasksResubscribe"));
 const Leads = lazy(() => import("./pages/Leads"));
 const LeadIntake = lazy(() => import("./pages/LeadIntake"));
@@ -245,6 +246,8 @@ function Router() {
       <Route path="/ack/:token" component={AckDisclosure} />
       {/* Unsubscribe — public one-click digest unsubscribe, no auth required */}
       <Route path="/unsubscribe" component={() => <Suspense fallback={<PageSpinner />}><Unsubscribe /></Suspense>} />
+      {/* Drip campaign unsubscribe — public, no auth required */}
+      <Route path="/drip-unsubscribe/:token" component={() => <Suspense fallback={<PageSpinner />}><DripUnsubscribe /></Suspense>} />
       <Route path="/intake-forms/:formId" component={() => <ProtectedRoute component={IntakeFormBuilder} skeleton={<FormSkeleton />} />} />
       <Route path="/intake-forms" component={() => <ProtectedRoute component={IntakeFormBuilder} skeleton={<FormSkeleton />} />} />
       <Route path="/borrower-messages" component={() => <ProtectedRoute component={BorrowerMessages} skeleton={<TableSkeleton />} />} />

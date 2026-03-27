@@ -61,6 +61,62 @@ import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/ui/tabs";
 
+// ─── Schedule Dashboard Stat Cards ─────────────────────────────────────────
+function ScheduleStatCards() {
+  const { data: stats } = trpc.vault.scheduleStats.useQuery(undefined, { refetchInterval: 60_000 });
+
+  const fmt = (cents: number) =>
+    new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100);
+
+  const cards = [
+    {
+      label: "Active Schedules",
+      value: stats ? String(stats.totalActiveSchedules) : "—",
+      icon: <CalendarClock className="h-4 w-4 text-blue-500" />,
+      sub: stats ? `${stats.pausedCount} paused` : "",
+    },
+    {
+      label: "Revenue This Month",
+      value: stats ? fmt(stats.scheduledRevenueThisMonthCents) : "—",
+      icon: <DollarSign className="h-4 w-4 text-green-500" />,
+      sub: "scheduled active charges",
+    },
+    {
+      label: "Next 7-Day Forecast",
+      value: stats ? fmt(stats.next7DayForecastCents) : "—",
+      icon: <Clock className="h-4 w-4 text-amber-500" />,
+      sub: "due within 7 days",
+    },
+    {
+      label: "Failed Last Run",
+      value: stats ? String(stats.failedLastRunCount) : "—",
+      icon: <XCircle className="h-4 w-4 text-destructive" />,
+      sub: stats && stats.failedLastRunCount > 0 ? "action required" : "all clear",
+      highlight: stats && stats.failedLastRunCount > 0,
+    },
+  ];
+
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      {cards.map(c => (
+        <div
+          key={c.label}
+          className={`border rounded-lg p-4 space-y-1 ${
+            (c as any).highlight ? "border-destructive/50 bg-destructive/5" : ""
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-muted-foreground">{c.label}</p>
+            {c.icon}
+          </div>
+          <p className="text-xl font-bold">{c.value}</p>
+          <p className="text-xs text-muted-foreground">{c.sub}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ─── Stripe Elements card form ────────────────────────────────────────────────
 function CardSetupForm({
   clientSecret,
@@ -533,6 +589,8 @@ export default function PaymentVault() {
 
         {/* Recurring Schedules tab */}
         <TabsContent value="schedules" className="pt-4 space-y-4">
+          {/* Schedule Dashboard Stats */}
+          <ScheduleStatCards />
           <div className="flex justify-between items-center">
             <p className="text-sm text-muted-foreground">Recurring charge schedules auto-run hourly. Select a payment method to create or manage its schedules.</p>
           </div>

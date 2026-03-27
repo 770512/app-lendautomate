@@ -15,7 +15,7 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { paymentVault, vaultChargeLog, vaultChargeSchedule } from "../../drizzle/schema";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, inArray } from "drizzle-orm";
 import Stripe from "stripe";
 
 // ─── Stripe client ────────────────────────────────────────────────────────────
@@ -442,4 +442,70 @@ export const paymentVaultRouter = router({
         .where(and(eq(vaultChargeSchedule.id, input.scheduleId), eq(vaultChargeSchedule.tenantId, tenantId)));
       return { success: true };
     }),
+
+  /**
+   * Aggregate stats for the Schedules Dashboard tab.
+   * Returns:
+   *  - totalActiveSchedules: count of active schedules
+   *  - scheduledRevenueThisMonthCents: sum of amountCents due in current calendar month
+   *  - next7DayForecastCents: sum of amountCents due in next 7 days
+   *  - failedLastRunCount: count of schedules whose lastChargeStatus = 'failed'
+   *  - pausedCount: count of paused schedules
+   */
+  scheduleStats: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = ctx.user.tenantId as number;
+    if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+    const next7 = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+    const allSchedules = await db
+      .select({
+        amountCents: vaultChargeSchedule.amountCents,
+        nextChargeAt: vaultChargeSchedule.nextChargeAt,
+        lastChargeStatus: vaultChargeSchedule.lastChargeStatus,
+        status: vaultChargeSchedule.status,
+      })
+      .from(vaultChargeSchedule)
+      .where(and(
+        eq(vaultChargeSchedule.tenantId, tenantId),
+        inArray(vaultChargeSchedule.status, ["active", "paused"]),
+      ));
+
+    let totalActiveSchedules = 0;
+    let scheduledRevenueThisMonthCents = 0;
+    let next7DayForecastCents = 0;
+    let failedLastRunCount = 0;
+    let pausedCount = 0;
+
+    for (const s of allSchedules) {
+      if (s.status === "active") {
+        totalActiveSchedules++;
+        const due = s.nextChargeAt ? new Date(s.nextChargeAt) : null;
+        if (due && due >= monthStart && due <= monthEnd) {
+          scheduledRevenueThisMonthCents += s.amountCents;
+        }
+        if (due && due >= now && due <= next7) {
+          next7DayForecastCents += s.amountCents;
+        }
+      } else if (s.status === "paused") {
+        pausedCount++;
+      }
+      if (s.lastChargeStatus === "failed") {
+        failedLastRunCount++;
+      }
+    }
+
+    return {
+      totalActiveSchedules,
+      scheduledRevenueThisMonthCents,
+      next7DayForecastCents,
+      failedLastRunCount,
+      pausedCount,
+    };
+  }),
 });
