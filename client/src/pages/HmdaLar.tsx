@@ -7,7 +7,7 @@
  *  - Multi-step data entry form (6 sections)
  *  - LAR export (FFIEC pipe-delimited CSV)
  */
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ import {
 import {
   ClipboardList, Download, Plus, Search, RefreshCw, CheckCircle2,
   AlertCircle, FileText, TrendingUp, ChevronLeft, ChevronRight, Trash2,
-  Send, Eye,
+  Send, Eye, RotateCcw, Lock,
 } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -172,19 +172,129 @@ function StatsRow({ filingYear }: { filingYear: number | undefined }) {
     </div>
   );
 }
+// ─── Census Tract Auto-Lookup ───────────────────────────────────────────────
+
+type CensusTractResult = {
+  tract: string;
+  county: string;
+  state: string;
+  matchedAddress: string;
+};
+
+function CensusTractLookup({
+  street, city, state, zip, onResult,
+}: {
+  street: string;
+  city: string;
+  state: string;
+  zip: string;
+  onResult: (tract: string, county: string, state: string) => void;
+}) {
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<CensusTractResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const lookup = useCallback(async () => {
+    if (!street) { setError("Enter a street address first."); return; }
+    setLoading(true);
+    setError(null);
+    setResult(null);
+    if (abortRef.current) abortRef.current.abort();
+    abortRef.current = new AbortController();
+    try {
+      const params = new URLSearchParams({
+        street,
+        ...(city ? { city } : {}),
+        ...(state ? { state } : {}),
+        ...(zip ? { zip } : {}),
+        benchmark: "Public_AR_Current",
+        vintage: "Current_Current",
+        format: "json",
+      });
+      const res = await fetch(
+        `https://geocoding.geo.census.gov/geocoder/geographies/address?${params.toString()}`,
+        { signal: abortRef.current.signal }
+      );
+      if (!res.ok) throw new Error(`Census API error: ${res.status}`);
+      const data = await res.json();
+      const match = data?.result?.addressMatches?.[0];
+      if (!match) { setError("No matching address found. Try adding more address details."); setLoading(false); return; }
+      const tractGeo = match.geographies?.["Census Tracts"]?.[0];
+      const countyGeo = match.geographies?.["Counties"]?.[0];
+      const stateGeo = match.geographies?.["States"]?.[0];
+      if (!tractGeo) { setError("Census tract not found for this address."); setLoading(false); return; }
+      const tractResult: CensusTractResult = {
+        tract: tractGeo.GEOID ?? "",
+        county: countyGeo?.NAME ?? "",
+        state: stateGeo?.STUSAB ?? "",
+        matchedAddress: match.matchedAddress ?? "",
+      };
+      setResult(tractResult);
+    } catch (e: unknown) {
+      if ((e as Error).name !== "AbortError") {
+        setError("Lookup failed. Check your internet connection or try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [street, city, state, zip]);
+
+  const apply = () => {
+    if (!result) return;
+    onResult(result.tract, result.county, result.state);
+    toast.success(`Census tract ${result.tract} applied`);
+    setResult(null);
+  };
+
+  return (
+    <div className="rounded-md border border-dashed border-primary/30 bg-primary/5 p-3 space-y-2">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-1.5 text-sm font-medium text-primary">
+          <Search className="h-4 w-4" />
+          Census Tract Auto-Lookup
+        </div>
+        <Button size="sm" variant="outline" onClick={lookup} disabled={loading}>
+          {loading ? <><RefreshCw className="h-3.5 w-3.5 mr-1 animate-spin" /> Looking up...</> : <><Search className="h-3.5 w-3.5 mr-1" /> Look Up Tract</>}
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Fill in the address fields below, then click "Look Up Tract" to auto-populate Census Tract, County, and State from the CFPB FFIEC geocoding service.
+      </p>
+      {error && (
+        <div className="flex items-center gap-1.5 text-xs text-destructive">
+          <AlertCircle className="h-3.5 w-3.5" />{error}
+        </div>
+      )}
+      {result && (
+        <div className="rounded bg-green-50 border border-green-200 p-2 space-y-1">
+          <p className="text-xs font-medium text-green-800">Match found: {result.matchedAddress}</p>
+          <div className="flex flex-wrap gap-2 text-xs text-green-700">
+            <span>Tract: <strong>{result.tract}</strong></span>
+            <span>County: <strong>{result.county}</strong></span>
+            <span>State: <strong>{result.state}</strong></span>
+          </div>
+          <Button size="sm" className="h-6 text-xs mt-1" onClick={apply}>
+            <CheckCircle2 className="h-3 w-3 mr-1" /> Apply to Record
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ─── LAR Form (multi-section) ─────────────────────────────────────────────────
-
-type FormData = Record<string, unknown>;
 
 function LarForm({
   initialData,
   onSave,
   onClose,
+  readOnly,
 }: {
   initialData?: FormData;
   onSave: (data: FormData) => void;
   onClose: () => void;
+  readOnly?: boolean;
 }) {
   const [tab, setTab] = useState("loan");
   const [form, setForm] = useState<FormData>({
@@ -321,6 +431,18 @@ function LarForm({
 
         {/* ── Property ── */}
         <TabsContent value="property" className="space-y-4 pt-4">
+          {/* Census Tract Auto-Lookup */}
+          <CensusTractLookup
+            street={String(form.propertyStreet ?? "")}
+            city={String(form.propertyCity ?? "")}
+            state={String(form.propertyState ?? "")}
+            zip={String(form.propertyZip ?? "")}
+            onResult={(tract, county, state) => {
+              set("censusTract", tract);
+              if (county) set("propertyCounty", county);
+              if (state) set("propertyState", state);
+            }}
+          />
           <div className="grid grid-cols-2 gap-4">
             <div className="col-span-2">
               <Label>Street Address</Label>
@@ -688,11 +810,19 @@ function LarForm({
         </TabsContent>
       </Tabs>
 
+      {readOnly && (
+        <div className="flex items-center gap-2 px-1 py-2 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+          <Lock className="h-4 w-4 shrink-0" />
+          <span><strong>Submitted — read only.</strong> Revert to Draft to make changes.</span>
+        </div>
+      )}
       <DialogFooter className="gap-2 pt-2">
-        <Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button onClick={() => onSave(form)}>
-          Save Record
-        </Button>
+        <Button variant="outline" onClick={onClose}>{readOnly ? "Close" : "Cancel"}</Button>
+        {!readOnly && (
+          <Button onClick={() => onSave(form)}>
+            Save Record
+          </Button>
+        )}
       </DialogFooter>
     </div>
   );
@@ -793,6 +923,14 @@ export default function HmdaLar() {
     onError: (err) => toast.error(err.message),
   });
 
+  const revertToDraftMutation = trpc.hmda.revertToDraft.useMutation({
+    onSuccess: () => {
+      toast.success("Record reverted to draft");
+      utils.hmda.list.invalidate();
+      utils.hmda.getStats.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
   const deleteMutation = trpc.hmda.delete.useMutation({
     onSuccess: () => {
       toast.success("Record deleted");
@@ -930,16 +1068,29 @@ export default function HmdaLar() {
                         {r.status === "draft" && (
                           <>
                             <Button variant="ghost" size="icon" className="h-7 w-7 text-blue-600"
+                              title="Submit record"
                               onClick={() => submitMutation.mutate({ id: r.id })}>
                               <Send className="h-3.5 w-3.5" />
                             </Button>
                             <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive"
+                              title="Delete draft"
                               onClick={() => {
                                 if (confirm("Delete this draft record?")) deleteMutation.mutate({ id: r.id });
                               }}>
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
                           </>
+                        )}
+                        {(r.status === "submitted" || r.status === "exported") && (
+                          <Button variant="ghost" size="icon" className="h-7 w-7 text-amber-600"
+                            title="Revert to Draft"
+                            onClick={() => {
+                              if (confirm(`Revert this ${r.status} record back to Draft? This will allow editing but remove it from the next export.`)) {
+                                revertToDraftMutation.mutate({ id: r.id });
+                              }
+                            }}>
+                            <RotateCcw className="h-3.5 w-3.5" />
+                          </Button>
                         )}
                       </div>
                     </TableCell>
@@ -989,13 +1140,18 @@ export default function HmdaLar() {
       <Dialog open={showForm} onOpenChange={setShowForm}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>
-              {editRecord?.id ? "Edit LAR Record" : "New LAR Record"}
+            <DialogTitle className="flex items-center gap-2">
+              {editRecord?.id
+                ? (editRecord.status === "submitted" || editRecord.status === "exported")
+                  ? <><Lock className="h-4 w-4 text-amber-500" /> View LAR Record (Read Only)</>
+                  : "Edit LAR Record"
+                : "New LAR Record"}
             </DialogTitle>
           </DialogHeader>
           <LarForm
             initialData={editRecord}
             onSave={handleSave}
+            readOnly={editRecord?.status === "submitted" || editRecord?.status === "exported"}
             onClose={() => { setShowForm(false); setEditRecord(undefined); }}
           />
         </DialogContent>

@@ -120,6 +120,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Reports", href: "/reports", icon: BarChart2, productKey: "reports" },
       { label: "Risk Dashboard", href: "/risk-dashboard", icon: ShieldAlert },
       { label: "Automation", href: "/automation", icon: Zap, productKey: "automation" },
+      { label: "Drip Campaigns", href: "/drip-campaigns", icon: Share2, productKey: "automation" },
       { label: "Workflow Builder", href: "/workflow-builder", icon: GitBranch, productKey: "workflowBuilder" },
     ],
   },

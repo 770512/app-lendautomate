@@ -1314,6 +1314,42 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       "Submit your LAR to the HMDA Filing Platform by March 1 to avoid civil money penalties.",
     ],
   },
+  "/drip-campaigns": {
+    pageTitle: "Drip Campaign Builder",
+    summary: "Build multi-step automated outreach sequences with A/B subject lines and stop-on-reply logic to nurture leads and borrowers.",
+    sections: [
+      {
+        title: "What is a Drip Campaign?",
+        content:
+          "A drip campaign is a sequence of pre-written messages (email, SMS, or in-app notifications) sent to a contact over time based on a trigger event — such as a deal moving to a new stage or a loan being funded. Each step has a configurable delay so messages arrive at the right moment in the borrower journey.",
+      },
+      {
+        title: "Creating a Campaign",
+        content:
+          "Click 'New Campaign', choose a trigger type (e.g. Deal Stage Change or Loan Funded), set your stop conditions, and save. The campaign starts in Draft status — you can build all your steps before activating it. Once activated, new enrollments will begin flowing through the sequence automatically.",
+      },
+      {
+        title: "Building the Step Sequence",
+        content:
+          "Open a campaign and go to the 'Sequence Steps' tab. Add steps with the '+' button. Each step specifies the channel (Email, SMS, or In-App), the delay from the previous step (days + hours), and the message content. For email steps you can optionally add a Variant B subject line and body to run an A/B test.",
+      },
+      {
+        title: "Stop Conditions",
+        content:
+          "'Stop on Reply' halts the sequence as soon as the recipient replies to any message in the campaign, preventing over-messaging. 'Stop on Conversion' stops the sequence when the underlying entity reaches a converted state. Both are enabled by default.",
+      },
+      {
+        title: "Manual Enrollment",
+        content:
+          "For campaigns with the 'Manual Enrollment' trigger, open the campaign detail, go to the Enrollments tab, and click 'Enroll'. Specify the entity type (Deal, Loan, or Contact) and the entity ID. You can stop any active enrollment from the same tab.",
+      },
+    ],
+    tips: [
+      "Keep SMS steps under 160 characters to avoid multi-part messages and higher Twilio costs.",
+      "Use a 1-3 day delay on the first step so the message arrives after the borrower has had time to process the trigger event.",
+      "A/B test subject lines on your highest-volume campaigns first — even a 5% lift in open rate compounds over hundreds of enrollments.",
+    ],
+  },
   "/investor-portal": {
     pageTitle: "Investor Portal",
     summary: "The investor-facing portal — manage investor access, view their portfolio, and handle communications.",

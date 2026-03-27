@@ -9,7 +9,8 @@
  *  hmda.submit         — mark record as submitted
  *  hmda.exportLar      — generate FFIEC-format CSV for a filing year
  *  hmda.getStats       — aggregate stats (counts by action, completeness %)
- *  hmda.prefillFromDeal — auto-populate fields from an existing deal/loan
+ *  hmda.prefillFromDeal  — auto-populate fields from an existing deal/loan
+ *  hmda.revertToDraft    — revert a submitted/exported record back to draft
  */
 import { z } from "zod";
 import { eq, and, desc, asc, gte, lte, like, sql } from "drizzle-orm";
@@ -337,6 +338,22 @@ export const hmdaRouter = router({
       return { success: true };
     }),
 
+  /** Revert a submitted or exported record back to draft status (admin action) */
+  revertToDraft: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+      const rows = await db.select({ status: hmdaData.status }).from(hmdaData)
+        .where(and(eq(hmdaData.id, input.id), eq(hmdaData.tenantId, tenantId)));
+      if (!rows.length) throw new TRPCError({ code: "NOT_FOUND" });
+      if (rows[0].status === "draft") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Record is already in draft status" });
+      }
+      await db.update(hmdaData).set({ status: "draft" }).where(eq(hmdaData.id, input.id));
+      return { success: true };
+    }),
   /** Export all submitted records for a filing year as FFIEC pipe-delimited CSV */
   exportLar: protectedProcedure
     .input(z.object({

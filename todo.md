@@ -4683,3 +4683,6 @@
 - [ ] Write Batch 37 tests
 
 - [x] HMDA / LAR Data Collection Module — hmda_data table (48 LAR fields), tRPC router (list, upsert, delete, submit, exportLar, getStats, prefillFromDeal), multi-step 6-tab data entry form, FFIEC pipe-delimited export, completeness scoring, HelpPanel entry, 24 vitest tests passing
+- [x] HMDA Edit Lock — read-only banner + Revert to Draft for submitted/exported records
+- [x] Census Tract Auto-Lookup — CFPB FFIEC geocoding API wired into HMDA Property tab
+- [x] Drip Campaign Builder — 4 DB tables, tRPC router (14 procedures), sequence editor UI with A/B subjects and stop-on-reply

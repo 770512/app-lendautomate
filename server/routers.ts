@@ -1444,6 +1444,7 @@ import { dealScreeningRouter } from "./routers/dealScreening";
 import { dealTasksRouter } from "./routers/dealTasks";
 import { smsRouter } from "./routers/sms";
 import { hmdaRouter } from "./routers/hmda";
+import { dripCampaignsRouter } from "./routers/dripCampaigns";
 // ─────────────────────────────────────────────
 export const appRouter = router({
   auth: authRouter,
@@ -1968,6 +1969,7 @@ export const appRouter = router({
   tasks: dealTasksRouter,
   sms: smsRouter,
   hmda: hmdaRouter,
+  drip: dripCampaignsRouter,
 });
 
 export type AppRouter = typeof appRouter;

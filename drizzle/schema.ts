@@ -6186,3 +6186,104 @@ export const hmdaData = mysqlTable("hmda_data", {
 ]);
 export type HmdaData = typeof hmdaData.$inferSelect;
 export type InsertHmdaData = typeof hmdaData.$inferInsert;
+
+// ─────────────────────────────────────────────
+// DRIP CAMPAIGNS
+// ─────────────────────────────────────────────
+export const dripCampaigns = mysqlTable("drip_campaigns", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  status: mysqlEnum("status", ["draft", "active", "paused", "archived"]).default("draft").notNull(),
+  triggerType: mysqlEnum("triggerType", [
+    "deal_stage_change",
+    "loan_funded",
+    "loan_maturity_alert",
+    "manual_enroll",
+    "contact_tag_added",
+  ]).notNull(),
+  triggerConfig: json("triggerConfig"),        // e.g. { stage: "approved" }
+  stopOnReply: boolean("stopOnReply").default(true).notNull(),
+  stopOnConversion: boolean("stopOnConversion").default(true).notNull(),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_drip_campaigns_tenantId").on(t.tenantId),
+  index("idx_drip_campaigns_status").on(t.status),
+]);
+export type DripCampaign = typeof dripCampaigns.$inferSelect;
+export type InsertDripCampaign = typeof dripCampaigns.$inferInsert;
+
+// ─────────────────────────────────────────────
+// DRIP CAMPAIGN STEPS
+// ─────────────────────────────────────────────
+export const dripCampaignSteps = mysqlTable("drip_campaign_steps", {
+  id: int("id").autoincrement().primaryKey(),
+  campaignId: int("campaignId").notNull().references(() => dripCampaigns.id, { onDelete: "cascade" }),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  stepOrder: int("stepOrder").notNull(),          // 1-based ordering
+  delayDays: int("delayDays").notNull().default(0),
+  delayHours: int("delayHours").notNull().default(0),
+  channelType: mysqlEnum("channelType", ["email", "sms", "in_app"]).notNull(),
+  subjectA: varchar("subjectA", { length: 255 }),  // A/B subject line A
+  subjectB: varchar("subjectB", { length: 255 }),  // A/B subject line B (optional)
+  bodyA: text("bodyA"),                             // Body / template A
+  bodyB: text("bodyB"),                             // Body / template B (optional)
+  smsText: text("smsText"),                         // Used when channelType = sms
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_drip_steps_campaignId").on(t.campaignId),
+  index("idx_drip_steps_tenantId").on(t.tenantId),
+]);
+export type DripCampaignStep = typeof dripCampaignSteps.$inferSelect;
+export type InsertDripCampaignStep = typeof dripCampaignSteps.$inferInsert;
+
+// ─────────────────────────────────────────────
+// DRIP CAMPAIGN ENROLLMENTS
+// ─────────────────────────────────────────────
+export const dripEnrollments = mysqlTable("drip_enrollments", {
+  id: int("id").autoincrement().primaryKey(),
+  campaignId: int("campaignId").notNull().references(() => dripCampaigns.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  entityType: mysqlEnum("entityType", ["deal", "loan", "contact"]).notNull(),
+  entityId: int("entityId").notNull(),
+  currentStep: int("currentStep").notNull().default(1),
+  status: mysqlEnum("status", ["active", "completed", "stopped", "paused"]).default("active").notNull(),
+  stopReason: varchar("stopReason", { length: 100 }),
+  enrolledAt: timestamp("enrolledAt").defaultNow().notNull(),
+  nextSendAt: timestamp("nextSendAt"),
+  completedAt: timestamp("completedAt"),
+}, (t) => [
+  index("idx_drip_enrollments_campaignId").on(t.campaignId),
+  index("idx_drip_enrollments_tenantId").on(t.tenantId),
+  index("idx_drip_enrollments_nextSendAt").on(t.nextSendAt),
+  index("idx_drip_enrollments_status").on(t.status),
+]);
+export type DripEnrollment = typeof dripEnrollments.$inferSelect;
+export type InsertDripEnrollment = typeof dripEnrollments.$inferInsert;
+
+// ─────────────────────────────────────────────
+// DRIP CAMPAIGN SEND LOG
+// ─────────────────────────────────────────────
+export const dripSendLog = mysqlTable("drip_send_log", {
+  id: int("id").autoincrement().primaryKey(),
+  enrollmentId: int("enrollmentId").notNull().references(() => dripEnrollments.id),
+  campaignId: int("campaignId").notNull().references(() => dripCampaigns.id),
+  stepId: int("stepId").notNull().references(() => dripCampaignSteps.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  channelType: mysqlEnum("channelType", ["email", "sms", "in_app"]).notNull(),
+  subjectUsed: varchar("subjectUsed", { length: 255 }),
+  variant: mysqlEnum("variant", ["A", "B"]).default("A").notNull(),
+  status: mysqlEnum("status", ["sent", "failed", "skipped"]).default("sent").notNull(),
+  errorMessage: text("errorMessage"),
+  sentAt: timestamp("sentAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_drip_send_log_enrollmentId").on(t.enrollmentId),
+  index("idx_drip_send_log_campaignId").on(t.campaignId),
+  index("idx_drip_send_log_tenantId").on(t.tenantId),
+]);
+export type DripSendLog = typeof dripSendLog.$inferSelect;
+export type InsertDripSendLog = typeof dripSendLog.$inferInsert;
