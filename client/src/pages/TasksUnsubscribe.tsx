@@ -38,7 +38,7 @@ export default function TasksUnsubscribe() {
       return;
     }
     setStatus("loading");
-    unsubscribe.mutate({ tenantId, token });
+    unsubscribe.mutate({ tenantId, token, origin: window.location.origin });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

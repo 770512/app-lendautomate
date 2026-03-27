@@ -68,8 +68,12 @@ function MyTasksTab() {
     let result = priorityFilter === "all" ? tasks : tasks.filter((t) => t.priority === priorityFilter);
     if (dueSortDir !== "none") {
       result = [...result].sort((a, b) => {
-        const da = a.dueDate ? new Date(a.dueDate).getTime() : Infinity;
-        const db = b.dueDate ? new Date(b.dueDate).getTime() : Infinity;
+        // Null-last in both directions:
+        //   asc  → missing due date = Infinity  (sinks to bottom)
+        //   desc → missing due date = -Infinity (sinks to bottom)
+        const sentinel = dueSortDir === "asc" ? Infinity : -Infinity;
+        const da = a.dueDate ? new Date(a.dueDate).getTime() : sentinel;
+        const db = b.dueDate ? new Date(b.dueDate).getTime() : sentinel;
         return dueSortDir === "asc" ? da - db : db - da;
       });
     }
@@ -241,6 +245,30 @@ function MyTasksTab() {
   );
 }
 
+// ── Date range preset helpers ────────────────────────────────────────────────
+type DatePreset = "7d" | "30d" | "90d" | "custom" | "all";
+const DATE_PRESETS: { value: DatePreset; label: string }[] = [
+  { value: "all",    label: "All time" },
+  { value: "7d",    label: "Last 7 days" },
+  { value: "30d",   label: "Last 30 days" },
+  { value: "90d",   label: "Last 90 days" },
+  { value: "custom", label: "Custom" },
+];
+
+function presetToDates(preset: DatePreset, customFrom: string, customTo: string): { from: Date | null; to: Date | null } {
+  const now = new Date();
+  if (preset === "7d")  return { from: new Date(now.getTime() - 7  * 86400000), to: now };
+  if (preset === "30d") return { from: new Date(now.getTime() - 30 * 86400000), to: now };
+  if (preset === "90d") return { from: new Date(now.getTime() - 90 * 86400000), to: now };
+  if (preset === "custom") {
+    return {
+      from: customFrom ? new Date(customFrom) : null,
+      to:   customTo   ? new Date(customTo + "T23:59:59") : null,
+    };
+  }
+  return { from: null, to: null }; // "all"
+}
+
 // ── Escalation History tab ────────────────────────────────────────────────────
 function EscalationHistoryTab() {
   const { localUser } = useLocalAuth();
@@ -251,6 +279,11 @@ function EscalationHistoryTab() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedLog, setSelectedLog] = useState<Record<string, unknown> | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+
+  // Date range filter state
+  const [datePreset, setDatePreset] = useState<DatePreset>("all");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo,   setCustomTo]   = useState("");
 
   const { data, isLoading, refetch } = trpc.audit.list.useQuery({
     tenantId,
@@ -263,16 +296,26 @@ function EscalationHistoryTab() {
   const logs = data?.data ?? [];
   const total = data?.total ?? 0;
 
-  // Client-side task-title search filter
+  // Date range filter + client-side task-title search
   const filteredLogs = useMemo(() => {
+    const { from, to } = presetToDates(datePreset, customFrom, customTo);
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return logs;
     return logs.filter((log) => {
-      const meta = (log.metadata ?? {}) as Record<string, unknown>;
-      const title = String(meta.taskTitle ?? `Task #${log.entityId}`).toLowerCase();
-      return title.includes(q);
+      // Date range
+      if (from || to) {
+        const ts = new Date(log.createdAt).getTime();
+        if (from && ts < from.getTime()) return false;
+        if (to   && ts > to.getTime())   return false;
+      }
+      // Title search
+      if (q) {
+        const meta = (log.metadata ?? {}) as Record<string, unknown>;
+        const title = String(meta.taskTitle ?? `Task #${log.entityId}`).toLowerCase();
+        if (!title.includes(q)) return false;
+      }
+      return true;
     });
-  }, [logs, searchQuery]);
+  }, [logs, searchQuery, datePreset, customFrom, customTo]);
 
   // Bulk reset-to-medium mutation
   const bulkReset = trpc.tasks.bulkUpdateTasks.useMutation({
@@ -329,6 +372,40 @@ function EscalationHistoryTab() {
 
   return (
     <div className="space-y-4">
+      {/* Date range filter chips */}
+      <div className="flex flex-wrap items-center gap-2">
+        {DATE_PRESETS.map((p) => (
+          <button
+            key={p.value}
+            onClick={() => { setDatePreset(p.value); setPage(1); setSelectedIds(new Set()); }}
+            className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+              datePreset === p.value
+                ? "bg-amber-100 border-amber-400 text-amber-800"
+                : "bg-muted border-border text-muted-foreground hover:bg-muted/80"
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
+        {datePreset === "custom" && (
+          <div className="flex items-center gap-1.5 ml-1">
+            <input
+              type="date"
+              value={customFrom}
+              onChange={(e) => { setCustomFrom(e.target.value); setPage(1); }}
+              className="h-7 text-xs border border-border rounded px-2 bg-background text-foreground"
+            />
+            <span className="text-xs text-muted-foreground">–</span>
+            <input
+              type="date"
+              value={customTo}
+              onChange={(e) => { setCustomTo(e.target.value); setPage(1); }}
+              className="h-7 text-xs border border-border rounded px-2 bg-background text-foreground"
+            />
+          </div>
+        )}
+      </div>
+
       {/* Header row */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 flex-1 min-w-0">

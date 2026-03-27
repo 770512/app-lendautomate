@@ -554,6 +554,8 @@ export const dealTasksRouter = router({
     .input(z.object({
       token: z.string().min(1),
       tenantId: z.number().int().positive(),
+      // Optional: caller's origin so we can build the re-subscribe URL
+      origin: z.string().url().optional(),
     }))
     .mutation(async ({ input }) => {
       const { createHmac } = await import("node:crypto");
@@ -568,6 +570,69 @@ export const dealTasksRouter = router({
       await db
         .update(tenantSettings)
         .set({ scheduleEscalationDigest: "off" })
+        .where(eq(tenantSettings.tenantId, input.tenantId));
+
+      // Build re-subscribe token (same HMAC with different prefix)
+      const resubToken = createHmac("sha256", secret)
+        .update(`resub:${input.tenantId}`)
+        .digest("hex");
+      const origin = input.origin ?? "https://app.example.com";
+      const resubUrl = `${origin}/tasks/resubscribe?tenantId=${input.tenantId}&token=${resubToken}`;
+
+      // Look up admin email(s) for this tenant to send confirmation
+      try {
+        const admins = await db
+          .select({ email: users.email, name: users.name })
+          .from(users)
+          .where(and(eq(users.tenantId, input.tenantId), eq(users.role, "admin")));
+        for (const admin of admins) {
+          if (!admin.email) continue;
+          await sendEmail({
+            to: admin.email,
+            subject: "You've been unsubscribed from escalation digests",
+            html: `
+              <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px">
+                <h2 style="margin:0 0 12px">Escalation digest unsubscribed</h2>
+                <p>Hi ${admin.name ?? "Admin"},</p>
+                <p>You (or someone using your email) has unsubscribed from the nightly escalation digest for your organisation. No further digest emails will be sent.</p>
+                <p>If this was a mistake, you can re-enable the digest with one click:</p>
+                <p style="text-align:center;margin:24px 0">
+                  <a href="${resubUrl}" style="background:#f59e0b;color:#fff;padding:10px 24px;border-radius:6px;text-decoration:none;font-weight:600">Re-subscribe to digest</a>
+                </p>
+                <p style="font-size:12px;color:#888">You can also change your digest preference at any time in Tenant Settings → Task Reminders.</p>
+              </div>
+            `,
+          });
+        }
+      } catch {
+        // Non-fatal — unsubscribe succeeded even if confirmation email fails
+      }
+
+      return { success: true };
+    }),
+
+  /**
+   * tasks.resubscribeDigest — public one-click re-subscribe
+   * Verifies a signed HMAC token and sets scheduleEscalationDigest = "daily"
+   */
+  resubscribeDigest: publicProcedure
+    .input(z.object({
+      token: z.string().min(1),
+      tenantId: z.number().int().positive(),
+    }))
+    .mutation(async ({ input }) => {
+      const { createHmac } = await import("node:crypto");
+      const secret = process.env.JWT_SECRET ?? "";
+      const expected = createHmac("sha256", secret)
+        .update(`resub:${input.tenantId}`)
+        .digest("hex");
+      if (input.token !== expected) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid or expired re-subscribe token." });
+      }
+      const db = getDb();
+      await db
+        .update(tenantSettings)
+        .set({ scheduleEscalationDigest: "daily" })
         .where(eq(tenantSettings.tenantId, input.tenantId));
       return { success: true };
     }),
