@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +16,7 @@ import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
 import { useLocation } from "wouter";
 import { PieChart as RechartsPie, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { MapView } from "@/components/Map";
 
 function formatCurrency(value: number) {
   if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
@@ -80,6 +81,247 @@ const ACTIVITY_CONFIG: Record<ActivityType, { icon: React.ElementType; iconBg: s
   loan_activated: { icon: DollarSign, iconBg: "bg-teal-100", iconColor: "text-teal-600" },
 };
 
+// ─── US State Abbreviation → Full Name ───────────────────────────────────────
+const STATE_NAMES: Record<string, string> = {
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California",
+  CO: "Colorado", CT: "Connecticut", DE: "Delaware", FL: "Florida", GA: "Georgia",
+  HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa",
+  KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
+  MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri",
+  MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey",
+  NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio",
+  OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina",
+  SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont",
+  VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
+  DC: "District of Columbia",
+};
+
+const RISK_COLORS: Record<string, string> = {
+  low: "#22c55e",
+  medium: "#f59e0b",
+  high: "#ef4444",
+  critical: "#7f1d1d",
+};
+
+type GeoSummaryState = {
+  state: string;
+  loanCount: number;
+  totalUpb: number;
+  avgLtv: number;
+  avgInterestRate: number;
+  avgDpd: number;
+  delinquentCount: number;
+  concentrationPct: number;
+  riskTier: "low" | "medium" | "high" | "critical";
+};
+
+type GeoSummaryData = {
+  states: GeoSummaryState[];
+  totalUpb: number;
+  totalLoanCount: number;
+  concentrationAlerts: Array<{ state: string; concentrationPct: number; threshold: number; severity: string; message: string }>;
+  generatedAt: Date | string;
+};
+
+function GeoHeatMapCard({ geoSummary, isLoading }: { geoSummary: GeoSummaryData | undefined; isLoading: boolean }) {
+  const mapRef = useRef<google.maps.Map | null>(null);
+  const polygonsRef = useRef<google.maps.Polygon[]>([]);
+  const infoWindowRef = useRef<google.maps.InfoWindow | null>(null);
+  const [viewMode, setViewMode] = useState<"loanCount" | "upb" | "risk">("upb");
+  const [hoveredState, setHoveredState] = useState<GeoSummaryState | null>(null);
+
+  const stateMap = useMemo(() => {
+    const m = new Map<string, GeoSummaryState>();
+    (geoSummary?.states ?? []).forEach((s) => m.set(s.state, s));
+    return m;
+  }, [geoSummary]);
+
+  const maxLoanCount = useMemo(() => Math.max(1, ...((geoSummary?.states ?? []).map(s => s.loanCount))), [geoSummary]);
+  const maxUpb = useMemo(() => Math.max(1, ...((geoSummary?.states ?? []).map(s => s.totalUpb))), [geoSummary]);
+
+  function getFillColor(stateAbbr: string): string {
+    const s = stateMap.get(stateAbbr);
+    if (!s) return "#e5e7eb"; // gray for no loans
+    if (viewMode === "risk") return RISK_COLORS[s.riskTier] ?? "#22c55e";
+    const ratio = viewMode === "loanCount" ? s.loanCount / maxLoanCount : s.totalUpb / maxUpb;
+    // Blue gradient: light → dark
+    const r = Math.round(219 - ratio * 180);
+    const g = Math.round(234 - ratio * 150);
+    const b = Math.round(254 - ratio * 100);
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function getFillOpacity(stateAbbr: string): number {
+    const s = stateMap.get(stateAbbr);
+    if (!s) return 0.15;
+    return 0.6 + 0.35 * (viewMode === "loanCount" ? s.loanCount / maxLoanCount : s.totalUpb / maxUpb);
+  }
+
+  const applyPolygonStyles = () => {
+    polygonsRef.current.forEach((poly) => {
+      const abbr = (poly as unknown as { _stateAbbr: string })._stateAbbr;
+      poly.setOptions({
+        fillColor: getFillColor(abbr),
+        fillOpacity: getFillOpacity(abbr),
+      });
+    });
+  };
+
+  useEffect(() => {
+    applyPolygonStyles();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, stateMap, maxLoanCount, maxUpb]);
+
+  const handleMapReady = async (map: google.maps.Map) => {
+    mapRef.current = map;
+    infoWindowRef.current = new google.maps.InfoWindow();
+    // Load US state boundaries from Google Maps Data layer
+    const dataLayer = map.data;
+    dataLayer.loadGeoJson(
+      "https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json",
+      {},
+      () => {
+        dataLayer.setStyle((feature) => {
+          const name = feature.getProperty("name") as string;
+          // Find abbreviation by full name
+          const abbr = Object.entries(STATE_NAMES).find(([, v]) => v === name)?.[0] ?? name;
+          return {
+            fillColor: getFillColor(abbr),
+            fillOpacity: getFillOpacity(abbr),
+            strokeColor: "#6b7280",
+            strokeWeight: 0.8,
+          };
+        });
+        dataLayer.addListener("mouseover", (event: google.maps.Data.MouseEvent) => {
+          const name = event.feature.getProperty("name") as string;
+          const abbr = Object.entries(STATE_NAMES).find(([, v]) => v === name)?.[0] ?? name;
+          const s = stateMap.get(abbr);
+          if (s) {
+            setHoveredState(s);
+            dataLayer.overrideStyle(event.feature, { strokeWeight: 2.5, strokeColor: "#1d4ed8" });
+          }
+        });
+        dataLayer.addListener("mouseout", (event: google.maps.Data.MouseEvent) => {
+          setHoveredState(null);
+          dataLayer.revertStyle(event.feature);
+        });
+      }
+    );
+  };
+
+  if (isLoading) {
+    return (
+      <Card className="border shadow-sm">
+        <CardHeader className="pb-2">
+          <Skeleton className="w-48 h-5 rounded" />
+        </CardHeader>
+        <CardContent>
+          <Skeleton className="w-full h-64 rounded" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const topStates = (geoSummary?.states ?? []).slice(0, 5);
+
+  return (
+    <Card className="border shadow-sm">
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <div>
+            <CardTitle className="text-base flex items-center gap-1.5">
+              <span className="text-lg">🗺️</span> Geographic Portfolio
+            </CardTitle>
+            <CardDescription className="text-xs mt-0.5">
+              {geoSummary?.totalLoanCount ?? 0} loans · {geoSummary ? formatCurrency(geoSummary.totalUpb) : "$0"} total UPB
+            </CardDescription>
+          </div>
+          <div className="flex gap-1">
+            {(["upb", "loanCount", "risk"] as const).map((m) => (
+              <button
+                key={m}
+                onClick={() => setViewMode(m)}
+                className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
+                  viewMode === m ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80"
+                }`}
+              >
+                {m === "upb" ? "UPB" : m === "loanCount" ? "Count" : "Risk"}
+              </button>
+            ))}
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="p-3 pt-0">
+        {/* Concentration alerts */}
+        {(geoSummary?.concentrationAlerts ?? []).length > 0 && (
+          <div className="mb-2 space-y-1">
+            {geoSummary!.concentrationAlerts.slice(0, 2).map((alert) => (
+              <div
+                key={alert.state}
+                className={`flex items-start gap-2 text-xs px-2 py-1.5 rounded ${
+                  alert.severity === "critical" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"
+                }`}
+              >
+                <AlertTriangle className="w-3 h-3 mt-0.5 flex-shrink-0" />
+                <span>{alert.message}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {/* Map */}
+        <div className="relative">
+          <MapView
+            className="w-full h-52 rounded-md overflow-hidden"
+            initialCenter={{ lat: 39.5, lng: -98.35 }}
+            initialZoom={3}
+            onMapReady={handleMapReady}
+          />
+          {/* Hover tooltip */}
+          {hoveredState && (
+            <div className="absolute top-2 left-2 bg-white/95 border border-gray-200 rounded-md shadow-md p-2 text-xs pointer-events-none z-10">
+              <p className="font-semibold text-sm">{STATE_NAMES[hoveredState.state] ?? hoveredState.state}</p>
+              <p className="text-muted-foreground">{hoveredState.loanCount} loan{hoveredState.loanCount !== 1 ? "s" : ""}</p>
+              <p className="text-muted-foreground">{formatCurrency(hoveredState.totalUpb)} UPB</p>
+              <p className="text-muted-foreground">{hoveredState.concentrationPct.toFixed(1)}% of portfolio</p>
+              <span className={`inline-block mt-0.5 px-1.5 py-0.5 rounded-full text-white text-[10px] font-medium`}
+                style={{ backgroundColor: RISK_COLORS[hoveredState.riskTier] }}>
+                {hoveredState.riskTier.toUpperCase()}
+              </span>
+            </div>
+          )}
+        </div>
+        {/* Top states table */}
+        {topStates.length > 0 && (
+          <div className="mt-3">
+            <p className="text-xs font-medium text-muted-foreground mb-1.5">Top States by UPB</p>
+            <div className="space-y-1">
+              {topStates.map((s) => (
+                <div key={s.state} className="flex items-center gap-2">
+                  <span className="text-xs font-mono font-semibold w-8 text-foreground">{s.state}</span>
+                  <div className="flex-1 bg-muted rounded-full h-1.5 overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{
+                        width: `${(s.totalUpb / maxUpb) * 100}%`,
+                        backgroundColor: RISK_COLORS[s.riskTier],
+                      }}
+                    />
+                  </div>
+                  <span className="text-xs text-muted-foreground w-16 text-right">{formatCurrency(s.totalUpb)}</span>
+                  <span className="text-xs text-muted-foreground w-10 text-right">{s.loanCount}L</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {topStates.length === 0 && (
+          <p className="text-xs text-muted-foreground text-center py-4">No active loans with property state data yet.</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function StatCardSkeleton() {
   return (
     <Card className="border shadow-sm">
@@ -109,6 +351,7 @@ export default function Dashboard() {
   const { data: pendingSignatures, isLoading: pendingSignaturesLoading } = trpc.dashboard.getPendingSignatures.useQuery();
   const { data: remindersSentToday, isLoading: remindersLoading } = trpc.esign.getRemindersSentToday.useQuery();
   const { data: esignActivity, isLoading: esignActivityLoading } = trpc.nativeEsign.getNativeEsignActivity.useQuery({ limit: 5 });
+  const { data: geoSummary, isLoading: geoLoading } = trpc.loans.getPortfolioGeoSummary.useQuery(undefined, { staleTime: 5 * 60_000 });
   const { data: tenantSettingsData } = trpc.tenants.getSettings.useQuery(
     { tenantId: localUser?.tenantId ?? 0 },
     { enabled: !!localUser?.tenantId }
@@ -551,6 +794,9 @@ export default function Dashboard() {
               )}
             </CardContent>
           </Card>
+
+          {/* Geographic Portfolio Heat Map */}
+          <GeoHeatMapCard geoSummary={geoSummary as GeoSummaryData | undefined} isLoading={geoLoading} />
         </div>
 
         {/* Right 1/3 */}

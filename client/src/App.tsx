@@ -45,6 +45,7 @@ const DelinquentLoans = lazy(() => import("./pages/DelinquentLoans"));
 const MaturingSoon = lazy(() => import("./pages/MaturingSoon"));
 const PayoffRequests = lazy(() => import("./pages/PayoffRequests"));
 const LoanModifications = lazy(() => import("./pages/LoanModifications"));
+const LoanTapeExport = lazy(() => import("./pages/LoanTapeExport"));
 const SyndicationRooms = lazy(() => import("./pages/SyndicationRooms"));
 const SyndicationRoomDetail = lazy(() => import("./pages/SyndicationRoomDetail"));
 const NativeEnvelopes = lazy(() => import("./pages/NativeEnvelopes"));
@@ -292,6 +293,7 @@ function Router() {
       <Route path="/loans/maturing" component={() => <ProtectedRoute component={MaturingSoon} skeleton={<TableSkeleton />} />} />
       <Route path="/loans/payoff-requests" component={() => <ProtectedRoute component={PayoffRequests} skeleton={<TableSkeleton />} />} />
       <Route path="/loans/modifications" component={() => <ProtectedRoute component={LoanModifications} skeleton={<TableSkeleton />} />} />
+      <Route path="/loans/tape" component={() => <ProtectedRoute component={LoanTapeExport} skeleton={<TableSkeleton />} />} />
       <Route path="/syndication/:id" component={() => <ProtectedRoute component={SyndicationRoomDetail} skeleton={<DetailSkeleton />} />} />
       <Route path="/syndication" component={() => <ProtectedRoute component={SyndicationRooms} skeleton={<TableSkeleton />} />} />
       <Route path="/native-esign/templates" component={() => <ProtectedRoute component={EnvelopeTemplateLibrary} skeleton={<TableSkeleton />} />} />

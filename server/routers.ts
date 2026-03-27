@@ -1591,16 +1591,18 @@ export const appRouter = router({
         const db = await getDb();
         if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
         const { buildPortfolioGeoSummary } = await import('./services/portfolioGeoService');
+        // loans table does not have propertyState; join deals to get it
         const allLoans = await db
           .select({
-            propertyState: loans.propertyState,
+            propertyState: deals.propertyState,
             currentPrincipal: loans.currentPrincipal,
-            ltv: loans.ltv,
+            ltv: drizzleSql<string>`${loans.currentPrincipal} / NULLIF(${deals.propertyValue}, 0) * 100`,
             interestRate: loans.interestRate,
             daysDelinquent: loans.daysDelinquent,
             status: loans.status,
           })
           .from(loans)
+          .innerJoin(deals, eq(loans.dealId, deals.id))
           .where(eq(loans.tenantId, tenantId));
         return buildPortfolioGeoSummary(allLoans);
       }),

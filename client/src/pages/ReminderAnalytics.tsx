@@ -12,7 +12,7 @@ import type { DateRange } from "react-day-picker";
 import {
   TrendingUp, TrendingDown, RefreshCw, Download,
   Clock, CheckCircle2, BarChart2, Calendar,
-  BellOff, BellRing, ChevronDown, List, X,
+  BellOff, BellRing, ChevronDown, List, X, MessageSquare,
 } from "lucide-react";
 
 const QUICK_RANGES = [
@@ -134,6 +134,14 @@ export default function ReminderAnalytics() {
   const { data: leaderboardData, isLoading: leaderboardLoading } = trpc.esign.getSnoozeLeaderboard.useQuery(
     { startDate, endDate, limit: 10 },
     { staleTime: 60_000, enabled: !!startDate }
+  );
+
+  // SMS delivery stats for the same date range
+  const smsFrom = dateRange.from ? dateRange.from.getTime() : undefined;
+  const smsTo = dateRange.to ? dateRange.to.getTime() : undefined;
+  const { data: smsStats, isLoading: smsStatsLoading } = trpc.sms.getDeliveryStats.useQuery(
+    { from: smsFrom, to: smsTo },
+    { staleTime: 60_000, enabled: !!smsFrom }
   );
 
   const totalManual = useMemo(
@@ -259,6 +267,51 @@ export default function ReminderAnalytics() {
           </Button>
         </div>
       </div>
+
+      {/* SMS Delivery Rate card */}
+      <Card className="border-blue-200 dark:border-blue-800">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-medium flex items-center gap-2">
+            <MessageSquare className="w-4 h-4 text-blue-500" />
+            SMS Delivery Rate
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {smsStatsLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-8 w-24" />
+              <Skeleton className="h-4 w-full" />
+            </div>
+          ) : smsStats && smsStats.total > 0 ? (
+            <div className="space-y-3">
+              <div className="flex items-end gap-2">
+                <span className="text-3xl font-bold text-blue-600">{smsStats.deliveryRate}%</span>
+                <span className="text-sm text-muted-foreground mb-1">delivery rate</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <div className="text-center">
+                  <p className="font-semibold text-emerald-600">{smsStats.delivered}</p>
+                  <p className="text-muted-foreground">Delivered</p>
+                </div>
+                <div className="text-center">
+                  <p className="font-semibold text-red-500">{smsStats.failed}</p>
+                  <p className="text-muted-foreground">Failed</p>
+                </div>
+                <div className="text-center">
+                  <p className="font-semibold text-amber-500">{smsStats.optedOut}</p>
+                  <p className="text-muted-foreground">Opted Out</p>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">{smsStats.total} total SMS in period</p>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center py-4 text-center">
+              <MessageSquare className="w-8 h-8 text-muted-foreground/40 mb-2" />
+              <p className="text-sm text-muted-foreground">No SMS sent in this period</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Stat cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
