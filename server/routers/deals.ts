@@ -7,6 +7,7 @@ import { RiskAssessmentEngine } from "../modules/ai/core/riskAssessment/engine";
 import { eq, and, inArray, desc as descOrd } from "drizzle-orm";
 import { storagePut } from "../storage";
 import { runAutomationEngineForTenant } from "../automation-cron";
+import { triggerDripEnrollments } from "../dripTrigger";
 import {
   createDeal, listDeals, getDealById, updateDeal, countDealsByStage,
   isValidStageTransition, getAllowedNextStages, generateLoanNumber,
@@ -663,6 +664,14 @@ export const dealsRouter = router({
       runAutomationEngineForTenant(tenantId).catch((err: any) =>
         console.error(`[AutomationInline] Error for tenant ${tenantId}:`, err?.message)
       );
+      // ── Drip campaign auto-enrollment: deal_stage_change ──────────────────────
+      triggerDripEnrollments({
+        tenantId,
+        triggerType: "deal_stage_change",
+        entityType: "deal",
+        entityId: input.id,
+        stage: input.stage,
+      }).catch((err: any) => console.error(`[DripTrigger] deal_stage_change error:`, err?.message));
       // ── Notify assigned brokers of stage change ──────────────────────────────
       (async () => {
         try {

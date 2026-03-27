@@ -13,6 +13,7 @@ import { broadcastToBorrower } from "../notificationWebSocket";
 import { sendEmail } from "../_core/email";
 import { storagePut } from "../storage";
 import { notifyInvestorsOfLoanEvent } from "./investorPortal";
+import { triggerDripEnrollments } from "../dripTrigger";
 import { sendPushToLenderUsers } from "../lenderPush";
 import { getDb } from "../db";
 import { getTenantSettings } from "../db";
@@ -183,6 +184,13 @@ export const servicingRouter = router({
         borrowerName: `${deal.borrowerFirstName ?? ""} ${deal.borrowerLastName ?? ""}`.trim(),
         loanAmount: principal,
       }).catch(() => {});
+      // ── Drip campaign auto-enrollment: loan_funded ─────────────────────────────
+      triggerDripEnrollments({
+        tenantId,
+        triggerType: "loan_funded",
+        entityType: "loan",
+        entityId: loanId,
+      }).catch((err: any) => console.error(`[DripTrigger] loan_funded error:`, err?.message));
       return { loanId, loanNumber: deal.loanNumber, schedule };
     }),
 

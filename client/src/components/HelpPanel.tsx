@@ -1350,9 +1350,40 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       "A/B test subject lines on your highest-volume campaigns first — even a 5% lift in open rate compounds over hundreds of enrollments.",
     ],
   },
+  "/payment-vault": {
+    pageTitle: "Payment Vault",
+    summary: "PCI-compliant tokenised payment method storage. Save borrower cards and bank accounts via Stripe — raw card data never touches your servers.",
+    sections: [
+      {
+        title: "What is the Payment Vault?",
+        content:
+          "The Payment Vault stores Stripe PaymentMethod tokens — not raw card numbers. When a lender adds a borrower\u2019s card, the card details go directly from the browser to Stripe\u2019s servers via Stripe Elements. Only a token (e.g. pm_xxx) and a display label (e.g. Visa \u2022\u2022\u2022\u20224242) are stored in the platform database. This architecture satisfies PCI DSS SAQ A requirements.",
+      },
+      {
+        title: "Adding a Payment Method",
+        content:
+          "Click \u2018Add Payment Method\u2019, enter the borrower\u2019s name and email (used to create or match a Stripe Customer), optionally link a Deal ID, then click \u2018Continue to Card Entry\u2019. The Stripe Elements card form appears \u2014 enter the card number, expiry, and CVC. Click \u2018Save Card\u2019 to tokenise and vault the method. The first method added for a deal is automatically set as the default.",
+      },
+      {
+        title: "Charging a Vaulted Method",
+        content:
+          "Click the \u2018Charge\u2019 button on any vaulted method, enter the amount in USD (minimum $0.50) and an optional description, then click \u2018Charge\u2019. The platform creates a Stripe PaymentIntent and confirms it off-session immediately. The PaymentIntent ID is shown in the success toast for reconciliation.",
+      },
+      {
+        title: "Managing Methods",
+        content:
+          "Use \u2018Set Default\u2019 to mark a method as the primary payment method for a deal. Use the trash icon to remove a method \u2014 this detaches it from the Stripe Customer and deletes the local record. Detached methods cannot be recharged.",
+      },
+    ],
+    tips: [
+      "Use the Deal ID filter to view only the payment methods linked to a specific deal.",
+      "Test card number: 4242 4242 4242 4242 (any future expiry, any CVC) \u2014 works in Stripe test mode.",
+      "To go live, claim your Stripe sandbox at the link in Settings \u2192 Payment, then swap in live keys after Stripe KYC verification.",
+    ],
+  },
   "/investor-portal": {
     pageTitle: "Investor Portal",
-    summary: "The investor-facing portal — manage investor access, view their portfolio, and handle communications.",
+    summary: "The investor-facing portal \u2014 manage investor access, view their portfolio, and handle communications.",
     sections: [
       {
         title: "Investor Access",

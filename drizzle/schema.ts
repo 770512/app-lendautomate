@@ -6287,3 +6287,29 @@ export const dripSendLog = mysqlTable("drip_send_log", {
 ]);
 export type DripSendLog = typeof dripSendLog.$inferSelect;
 export type InsertDripSendLog = typeof dripSendLog.$inferInsert;
+
+// ─────────────────────────────────────────────
+// PAYMENT VAULT (PCI-Compliant Stripe Tokenisation)
+// Stores ONLY Stripe token IDs — never raw card/bank data.
+// ─────────────────────────────────────────────
+export const paymentVault = mysqlTable("payment_vault", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  dealId: int("dealId").references(() => deals.id, { onDelete: "set null" }),
+  stripeCustomerId: varchar("stripeCustomerId", { length: 64 }).notNull(),
+  stripePaymentMethodId: varchar("stripePaymentMethodId", { length: 64 }).notNull(),
+  label: varchar("label", { length: 128 }),
+  methodType: mysqlEnum("methodType", ["card", "us_bank_account"]).notNull().default("card"),
+  isDefault: boolean("isDefault").default(false).notNull(),
+  borrowerEmail: varchar("borrowerEmail", { length: 255 }),
+  borrowerName: varchar("borrowerName", { length: 255 }),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_payment_vault_tenantId").on(t.tenantId),
+  index("idx_payment_vault_dealId").on(t.dealId),
+  index("idx_payment_vault_stripeCustomerId").on(t.stripeCustomerId),
+]);
+export type PaymentVaultEntry = typeof paymentVault.$inferSelect;
+export type InsertPaymentVaultEntry = typeof paymentVault.$inferInsert;

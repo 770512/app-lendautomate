@@ -10,10 +10,11 @@
  *  hmda.exportLar      — generate FFIEC-format CSV for a filing year
  *  hmda.getStats       — aggregate stats (counts by action, completeness %)
  *  hmda.prefillFromDeal  — auto-populate fields from an existing deal/loan
- *  hmda.revertToDraft    — revert a submitted/exported record back to draft
+ *  hmda.revertToDraft          — revert a submitted/exported record back to draft
+ *  hmda.batchPrefillFromDeals  — bulk-create draft LAR records from funded deals
  */
 import { z } from "zod";
-import { eq, and, desc, asc, gte, lte, like, sql } from "drizzle-orm";
+import { eq, and, desc, asc, gte, lte, like, sql, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../_core/trpc";
 import { getDb } from "../db";
@@ -436,6 +437,92 @@ export const hmdaRouter = router({
         avgCompleteness,
         readyToExport: byStatus["submitted"] ?? 0,
       };
+    }),
+
+  /** Bulk-create draft LAR records from all funded deals in a filing year */
+  batchPrefillFromDeals: protectedProcedure
+    .input(z.object({
+      filingYear: z.number().int(),
+      stages: z.array(z.string()).optional(),
+      dryRun: z.boolean().default(false),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+      const targetStages = (input.stages ?? ["funded"]) as ("funded" | "withdrawn" | "declined" | "application" | "review" | "processing" | "underwriting" | "approved" | "conditional_approval" | "clear_to_close" | "closing")[];
+
+      const yearStart = new Date(input.filingYear, 0, 1);
+      const yearEnd   = new Date(input.filingYear, 11, 31, 23, 59, 59);
+
+      const dealRows = await db.select().from(deals)
+        .where(and(
+          eq(deals.tenantId, tenantId),
+          inArray(deals.stage, targetStages),
+          gte(deals.fundedDate, yearStart),
+          lte(deals.fundedDate, yearEnd),
+        ));
+
+      if (!dealRows.length) return { created: 0, skipped: 0, wouldCreate: 0, deals: [] };
+
+      const existing = await db.select({ dealId: hmdaData.dealId })
+        .from(hmdaData)
+        .where(and(eq(hmdaData.tenantId, tenantId), eq(hmdaData.filingYear, input.filingYear)));
+      const existingDealIds = new Set(existing.map(r => r.dealId).filter(Boolean));
+
+      const toCreate = dealRows.filter(d => !existingDealIds.has(d.id));
+      const skipped  = dealRows.length - toCreate.length;
+
+      if (input.dryRun) {
+        return {
+          created: 0,
+          skipped,
+          wouldCreate: toCreate.length,
+          deals: toCreate.map(d => ({ id: d.id, loanNumber: d.loanNumber, propertyState: d.propertyState, loanAmount: d.loanAmount })),
+        };
+      }
+
+      const dealIds = toCreate.map(d => d.id);
+      const loanRows = dealIds.length
+        ? await db.select().from(loans).where(and(eq(loans.tenantId, tenantId), inArray(loans.dealId, dealIds)))
+        : [];
+      const loanByDealId = new Map(loanRows.map(l => [l.dealId, l]));
+
+      let created = 0;
+      const createdDeals: { id: number; loanNumber: string | null }[] = [];
+
+      for (const deal of toCreate) {
+        const loan = loanByDealId.get(deal.id) ?? null;
+        const rec = {
+          tenantId,
+          dealId: deal.id,
+          loanId: loan?.id ?? null,
+          filingYear: input.filingYear,
+          status: "draft" as const,
+          loanAmount: (loan?.originalPrincipal ?? deal.loanAmount ?? null) as string | null,
+          propertyState: deal.propertyState ? deal.propertyState.slice(0, 2) : null,
+          propertyCity: deal.propertyCity ?? null,
+          propertyZip: deal.propertyZip ?? null,
+          propertyValue: (deal.propertyValue ?? null) as string | null,
+          constructionMethod: "site_built" as const,
+          lienStatus: "first_lien" as const,
+          hoepaStatus: "not_high_cost" as const,
+          actionTaken: loan?.status === "active" ? "originated" as const : null,
+          actionTakenDate: loan?.fundedDate ? new Date(loan.fundedDate as Date) : null,
+          applicationDate: deal.applicationDate ? new Date(deal.applicationDate as Date) : null,
+          interestRate: (loan?.interestRate ?? null) as string | null,
+          loanTerm: loan?.termMonths ?? null,
+          cltvRatio: (deal.ltv ?? null) as string | null,
+          nmlsId: deal.assignedLO ? String(deal.assignedLO) : null,
+          completeness: 0,
+        };
+        rec.completeness = computeCompleteness(rec as Record<string, unknown>);
+        await db.insert(hmdaData).values(rec);
+        created++;
+        createdDeals.push({ id: deal.id, loanNumber: deal.loanNumber });
+      }
+
+      return { created, skipped, wouldCreate: 0, deals: createdDeals };
     }),
 
   /** Pre-fill HMDA fields from an existing deal/loan */

@@ -4686,3 +4686,6 @@
 - [x] HMDA Edit Lock — read-only banner + Revert to Draft for submitted/exported records
 - [x] Census Tract Auto-Lookup — CFPB FFIEC geocoding API wired into HMDA Property tab
 - [x] Drip Campaign Builder — 4 DB tables, tRPC router (14 procedures), sequence editor UI with A/B subjects and stop-on-reply
+- [x] HMDA Batch Pre-fill — scan closed deals and bulk-create draft LAR records
+- [x] Drip Trigger Automation — wire deal_stage_change and loan_funded events to auto-enroll
+- [x] PCI Payment Vault — Stripe tokenisation for ACH/card, payment_vault table, tRPC router, PaymentVault page

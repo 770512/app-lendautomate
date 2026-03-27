@@ -828,9 +828,105 @@ function LarForm({
   );
 }
 
-// ─── Export Dialog ────────────────────────────────────────────────────────────
+// ─── Batch Pre-fill Panel ────────────────────────────────────────────────────
+type BatchDryRunResult = { wouldCreate: number; skipped: number; deals: { id: number; loanNumber: string | null; propertyState: string | null; loanAmount: string | null }[] };
 
-function ExportDialog({ onClose }: { onClose: () => void }) {
+function BatchPrefillPanel({
+  filingYear: initialYear,
+  batchDryRun,
+  setBatchDryRun,
+  batchPrefillMutation,
+  onClose,
+}: {
+  filingYear: number;
+  batchDryRun: BatchDryRunResult | null;
+  setBatchDryRun: (v: BatchDryRunResult | null) => void;
+  batchPrefillMutation: ReturnType<typeof trpc.hmda.batchPrefillFromDeals.useMutation>;
+  onClose: () => void;
+}) {
+  const [year, setYear] = useState(initialYear);
+  const previewMutation = trpc.hmda.batchPrefillFromDeals.useMutation({
+    onSuccess: (data) => setBatchDryRun(data as BatchDryRunResult),
+    onError: (err) => toast.error(err.message),
+  });
+
+  return (
+    <div className="space-y-4 pt-2">
+      <div className="flex items-center gap-3">
+        <Label className="w-24 shrink-0">Filing Year</Label>
+        <Input
+          type="number"
+          value={year}
+          min={2018}
+          max={2030}
+          onChange={e => setYear(Number(e.target.value))}
+          className="w-28"
+        />
+      </div>
+
+      {!batchDryRun ? (
+        <div className="rounded-md border border-dashed border-muted-foreground/40 p-4 text-sm text-muted-foreground">
+          Click <strong>Preview</strong> to see how many deals would be imported before committing.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="flex gap-4 text-sm">
+            <span className="font-medium text-green-600">{batchDryRun.wouldCreate} would be created</span>
+            <span className="text-muted-foreground">{batchDryRun.skipped} already have LAR records</span>
+          </div>
+          {batchDryRun.deals.length > 0 && (
+            <div className="max-h-48 overflow-y-auto rounded border text-xs">
+              <table className="w-full">
+                <thead className="bg-muted/50 sticky top-0">
+                  <tr>
+                    <th className="text-left p-2">Loan #</th>
+                    <th className="text-left p-2">State</th>
+                    <th className="text-right p-2">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {batchDryRun.deals.map(d => (
+                    <tr key={d.id} className="border-t">
+                      <td className="p-2">{d.loanNumber ?? `Deal #${d.id}`}</td>
+                      <td className="p-2">{d.propertyState ?? '—'}</td>
+                      <td className="p-2 text-right">{d.loanAmount ? `$${Number(d.loanAmount).toLocaleString()}` : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      <DialogFooter className="gap-2">
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        {!batchDryRun ? (
+          <Button
+            variant="outline"
+            onClick={() => previewMutation.mutate({ filingYear: year, dryRun: true })}
+            disabled={previewMutation.isPending}
+          >
+            {previewMutation.isPending ? "Scanning..." : "Preview"}
+          </Button>
+        ) : (
+          <>
+            <Button variant="outline" onClick={() => setBatchDryRun(null)}>Back</Button>
+            <Button
+              onClick={() => batchPrefillMutation.mutate({ filingYear: year, dryRun: false })}
+              disabled={batchPrefillMutation.isPending || batchDryRun.wouldCreate === 0}
+            >
+              {batchPrefillMutation.isPending ? "Creating..." : `Create ${batchDryRun.wouldCreate} Records`}
+            </Button>
+          </>
+        )}
+      </DialogFooter>
+    </div>
+  );
+}
+
+// ─── Export Dialog ────────────────────────────────────────────────────────────
+function ExportDialogg({ onClose }: { onClose: () => void }) {
   const [filingYear, setFilingYear] = useState(CURRENT_YEAR);
   const [statusFilter, setStatusFilter] = useState<"submitted" | "all">("submitted");
   const exportMutation = trpc.hmda.exportLar.useMutation({
@@ -891,8 +987,9 @@ export default function HmdaLar() {
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editRecord, setEditRecord] = useState<FormData | undefined>(undefined);
-  const [showExport, setShowExport] = useState(false);
-
+   const [showExport, setShowExport] = useState(false);
+  const [showBatchPrefill, setShowBatchPrefill] = useState(false);
+  const [batchDryRun, setBatchDryRun] = useState<{ wouldCreate: number; skipped: number; deals: { id: number; loanNumber: string | null; propertyState: string | null; loanAmount: string | null }[] } | null>(null);
   const utils = trpc.useUtils();
 
   const { data, isLoading, refetch } = trpc.hmda.list.useQuery({
@@ -931,6 +1028,18 @@ export default function HmdaLar() {
     },
     onError: (err) => toast.error(err.message),
   });
+  const batchPrefillMutation = trpc.hmda.batchPrefillFromDeals.useMutation({
+    onSuccess: (data) => {
+      if (data.created > 0) {
+        toast.success(`Created ${data.created} draft LAR records (${data.skipped} already existed)`);
+        utils.hmda.list.invalidate();
+        utils.hmda.getStats.invalidate();
+        setShowBatchPrefill(false);
+        setBatchDryRun(null);
+      }
+    },
+    onError: (err) => toast.error(err.message),
+  });
   const deleteMutation = trpc.hmda.delete.useMutation({
     onSuccess: () => {
       toast.success("Record deleted");
@@ -962,6 +1071,9 @@ export default function HmdaLar() {
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => refetch()}>
             <RefreshCw className="h-4 w-4 mr-1" /> Refresh
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => { setBatchDryRun(null); setShowBatchPrefill(true); }}>
+            <RefreshCw className="h-4 w-4 mr-1" /> Pre-fill from Deals
           </Button>
           <Button variant="outline" size="sm" onClick={() => setShowExport(true)}>
             <Download className="h-4 w-4 mr-1" /> Export LAR
@@ -1166,6 +1278,27 @@ export default function HmdaLar() {
             </DialogTitle>
           </DialogHeader>
           <ExportDialog onClose={() => setShowExport(false)} />
+        </DialogContent>
+      </Dialog>
+
+      {/* Batch Pre-fill Dialog */}
+      <Dialog open={showBatchPrefill} onOpenChange={(open) => { setShowBatchPrefill(open); if (!open) setBatchDryRun(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <RefreshCw className="h-5 w-5" /> Pre-fill from Deals
+            </DialogTitle>
+            <DialogDescription>
+              Scan all deals funded in the selected year and create draft LAR records for any that don't already have one.
+            </DialogDescription>
+          </DialogHeader>
+          <BatchPrefillPanel
+            filingYear={filingYear ?? CURRENT_YEAR}
+            batchDryRun={batchDryRun}
+            setBatchDryRun={setBatchDryRun}
+            batchPrefillMutation={batchPrefillMutation}
+            onClose={() => { setShowBatchPrefill(false); setBatchDryRun(null); }}
+          />
         </DialogContent>
       </Dialog>
     </div>
