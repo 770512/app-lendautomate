@@ -4705,3 +4705,9 @@
 - [x] Validation Report email digest — weekly Monday cron (hmda-validation-digest-cron.ts) with CSV attachment
 - [x] Field-level amber highlights — hl() helper + FIELD_LABEL_TO_TAB map; auto-tab navigation on form open
 - [x] 15 new vitest tests (42 total in batch55.test.ts)
+
+## Batch 57 — HMDA Validation Report PDF + Re-validate + Sparkline
+
+- [ ] PDF export — Download PDF button generating formatted compliance report (summary stats, top-missing-fields, per-record table)
+- [ ] Re-validate on save — invalidate/refetch validation report after each LAR form save
+- [ ] Sparkline trend chart — weekly completeness snapshots + sparkline on summary cards

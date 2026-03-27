@@ -838,3 +838,37 @@ export async function seedSystemRolesAndPermissions() {
     await db.insert(permissions).values(perm).onDuplicateKeyUpdate({ set: { name: perm.name } });
   }
 }
+
+// ─── HMDA Validation Snapshot helpers ────────────────────────────────────────
+
+export async function getValidationSnapshots(tenantId: number, filingYear: number, limitWeeks = 8) {
+  const db = await getDb();
+  if (!db) return [];
+  const { hmdaValidationSnapshots } = await import("../drizzle/schema");
+  const rows = await db
+    .select()
+    .from(hmdaValidationSnapshots)
+    .where(and(eq(hmdaValidationSnapshots.tenantId, tenantId), eq(hmdaValidationSnapshots.filingYear, filingYear)))
+    .orderBy(desc(hmdaValidationSnapshots.snapshotDate))
+    .limit(limitWeeks);
+  return rows.reverse();
+}
+
+export async function saveValidationSnapshot(
+  tenantId: number,
+  filingYear: number,
+  stats: { totalRecords: number; validRecords: number; invalidRecords: number; avgCompleteness: number },
+) {
+  const db = await getDb();
+  if (!db) return;
+  const { hmdaValidationSnapshots } = await import("../drizzle/schema");
+  await db.insert(hmdaValidationSnapshots).values({
+    tenantId,
+    filingYear,
+    snapshotDate: new Date(),
+    totalRecords: stats.totalRecords,
+    validRecords: stats.validRecords,
+    invalidRecords: stats.invalidRecords,
+    avgCompleteness: String(stats.avgCompleteness.toFixed(2)),
+  });
+}

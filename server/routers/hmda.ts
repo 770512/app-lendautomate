@@ -17,7 +17,7 @@ import { z } from "zod";
 import { eq, and, desc, asc, gte, lte, like, sql, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../_core/trpc";
-import { getDb } from "../db";
+import { getDb, getValidationSnapshots, saveValidationSnapshot } from "../db";
 import { hmdaData, deals, loans, tenants } from "../../drizzle/schema";
 
 // ─── Zod Schemas ─────────────────────────────────────────────────────────────
@@ -896,8 +896,42 @@ export const hmdaRouter = router({
       };
     }),
 
-  // ─── ULI Generator ───────────────────────────────────────────────────
+   // ─── Validation Snapshots ───────────────────────────────────────────────
+  /**
+   * getValidationSnapshots — return the last N weekly completeness snapshots
+   * for the sparkline trend chart.
+   */
+  getValidationSnapshots: protectedProcedure
+    .input(z.object({ filingYear: z.number().int(), limitWeeks: z.number().int().min(1).max(52).optional() }))
+    .query(async ({ ctx, input }) => {
+      const rows = await getValidationSnapshots(ctx.user.tenantId, input.filingYear, input.limitWeeks ?? 8);
+      return rows.map(r => ({
+        snapshotDate: r.snapshotDate,
+        totalRecords: r.totalRecords,
+        validRecords: r.validRecords,
+        invalidRecords: r.invalidRecords,
+        avgCompleteness: parseFloat(String(r.avgCompleteness)),
+      }));
+    }),
 
+  /**
+   * saveValidationSnapshot — persist a completeness snapshot (called by the
+   * weekly cron and on-demand when the Validation Report tab is refreshed).
+   */
+  saveValidationSnapshot: protectedProcedure
+    .input(z.object({
+      filingYear: z.number().int(),
+      totalRecords: z.number().int(),
+      validRecords: z.number().int(),
+      invalidRecords: z.number().int(),
+      avgCompleteness: z.number(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      await saveValidationSnapshot(ctx.user.tenantId, input.filingYear, input);
+      return { ok: true };
+    }),
+
+  // ─── ULI Generator ───────────────────────────────────────────────────
   /**
    * Generate a FFIEC-compliant Universal Loan Identifier (ULI).
    * Format: {LEI (20)}{LoanSegment (1-23)}{CheckDigits (2)} = max 45 chars.

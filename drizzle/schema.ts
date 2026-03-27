@@ -6380,3 +6380,21 @@ export const vaultChargeSchedule = mysqlTable("vault_charge_schedule", {
 ]);
 export type VaultChargeSchedule = typeof vaultChargeSchedule.$inferSelect;
 export type InsertVaultChargeSchedule = typeof vaultChargeSchedule.$inferInsert;
+
+// ─── HMDA Validation Snapshots (weekly completeness trend) ───────────────────
+export const hmdaValidationSnapshots = mysqlTable("hmda_validation_snapshots", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull(),
+  filingYear: int("filingYear").notNull(),
+  snapshotDate: timestamp("snapshotDate").notNull(),
+  totalRecords: int("totalRecords").notNull().default(0),
+  validRecords: int("validRecords").notNull().default(0),
+  invalidRecords: int("invalidRecords").notNull().default(0),
+  avgCompleteness: decimal("avgCompleteness", { precision: 5, scale: 2 }).notNull().default("0"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_hvs_tenantId_filingYear").on(t.tenantId, t.filingYear),
+  index("idx_hvs_snapshotDate").on(t.snapshotDate),
+]);
+export type HmdaValidationSnapshot = typeof hmdaValidationSnapshots.$inferSelect;
+export type InsertHmdaValidationSnapshot = typeof hmdaValidationSnapshots.$inferInsert;

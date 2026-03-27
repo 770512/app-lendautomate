@@ -1,0 +1,9 @@
+{
+  "query": "\nCREATE TABLE IF NOT EXISTS hmda_validation_snapshots (\n  id INT PRIMARY KEY AUTO_INCREMENT,\n  tenantId INT NOT NULL,\n  filingYear INT NOT NULL,\n  snapshotDate TIMESTAMP NOT NULL,\n  totalRecords INT NOT NULL DEFAULT 0,\n  validRecords INT NOT NULL DEFAULT 0,\n  invalidRecords INT NOT NULL DEFAULT 0,\n  avgCompleteness DECIMAL(5,2) NOT NULL DEFAULT 0,\n  createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  INDEX idx_hvs_tenantId_filingYear (tenantId, filingYear),\n  INDEX idx_hvs_snapshotDate (snapshotDate)\n);\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nCREATE TABLE IF NOT EXISTS hmda_validation_snapshots (\n  id INT PRIMARY KEY AUTO_INCREMENT,\n  tenantId INT NOT NULL,\n  filingYear INT NOT NULL,\n  snapshotDate TIMESTAMP NOT NULL,\n  totalRecords INT NOT NULL DEFAULT 0,\n  validRecords INT NOT NULL DEFAULT 0,\n  invalidRecords INT NOT NULL DEFAULT 0,\n  avgCompleteness DECIMAL(5,2) NOT NULL DEFAULT 0,\n  createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  INDEX idx_hvs_tenantId_filingYear (tenantId, filingYear),\n  INDEX idx_hvs_snapshotDate (snapshotDate)\n);\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1706
+}

@@ -1057,6 +1057,27 @@ export default function HmdaLar() {
       { enabled: pageTab === "validation" }
     );
 
+  // ── Sparkline: validation completeness snapshots ──────────────────────────
+  const { data: snapshotData } = trpc.hmda.getValidationSnapshots.useQuery(
+    { filingYear: filingYear ?? CURRENT_YEAR, limitWeeks: 8 },
+    { enabled: pageTab === "validation" }
+  );
+  const saveSnapshotMutation = trpc.hmda.saveValidationSnapshot.useMutation();
+  // Persist a snapshot whenever the validation report loads fresh data
+  const lastSnapshotRef = useRef<number>(0);
+  if (validationReport && Date.now() - lastSnapshotRef.current > 60_000) {
+    lastSnapshotRef.current = Date.now();
+    saveSnapshotMutation.mutate({
+      filingYear: validationReport.filingYear,
+      totalRecords: validationReport.totalRecords,
+      validRecords: validationReport.validRecords,
+      invalidRecords: validationReport.invalidRecords,
+      avgCompleteness: validationReport.records.length
+        ? Math.round(validationReport.records.reduce((s, r) => s + r.completeness, 0) / validationReport.records.length)
+        : 0,
+    });
+  }
+
   // ── CSV export helper (client-side, no extra round-trip) ──────────────────
   const downloadValidationCsv = () => {
     if (!validationReport) return;
@@ -1079,6 +1100,74 @@ export default function HmdaLar() {
     a.download = `hmda-validation-${filingYear ?? CURRENT_YEAR}-${valStatusFilter}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  // ── PDF export helper (client-side jsPDF) ──────────────────────────────────
+  const downloadValidationPdf = async () => {
+    if (!validationReport) return;
+    const { default: jsPDF } = await import("jspdf");
+    const { default: autoTable } = await import("jspdf-autotable");
+    const doc = new jsPDF({ orientation: "landscape" });
+    const yr = filingYear ?? CURRENT_YEAR;
+    doc.setFontSize(16);
+    doc.text(`HMDA LAR Validation Report — ${yr}`, 14, 16);
+    doc.setFontSize(10);
+    doc.text(`Generated: ${new Date().toLocaleString()}  |  Filter: ${valStatusFilter}`, 14, 23);
+    // Summary stats
+    doc.setFontSize(12);
+    doc.text("Summary", 14, 32);
+    autoTable(doc, {
+      startY: 35,
+      head: [["Total Records", "Valid", "With Errors", "Total Field Gaps"]],
+      body: [[
+        validationReport.totalRecords,
+        validationReport.validRecords,
+        validationReport.invalidRecords,
+        validationReport.totalErrors + validationReport.totalWarnings,
+      ]],
+      theme: "grid",
+      headStyles: { fillColor: [30, 64, 175] },
+    });
+    // Top missing fields
+    if (validationReport.topMissingFields.length > 0) {
+      const afterSummary = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+      doc.setFontSize(12);
+      doc.text("Most Common Missing Fields", 14, afterSummary);
+      autoTable(doc, {
+        startY: afterSummary + 3,
+        head: [["Field", "Count"]],
+        body: validationReport.topMissingFields.map(f => [f.field, f.count]),
+        theme: "striped",
+        headStyles: { fillColor: [30, 64, 175] },
+      });
+    }
+    // Per-record table
+    const afterFields = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+    doc.setFontSize(12);
+    doc.text("Per-Record Validation Details", 14, afterFields);
+    autoTable(doc, {
+      startY: afterFields + 3,
+      head: [["ID", "ULI", "Status", "Completeness", "Errors", "Warnings", "Missing Fields"]],
+      body: validationReport.records.map(r => [
+        r.id,
+        r.uli ?? "—",
+        r.status,
+        `${r.completeness}%`,
+        r.errorCount,
+        r.warningCount,
+        [...r.errors, ...r.warnings].join(", ") || "—",
+      ]),
+      theme: "striped",
+      headStyles: { fillColor: [30, 64, 175] },
+      styles: { fontSize: 8 },
+      didParseCell: (data) => {
+        if (data.column.index === 4 && data.section === "body" && Number(data.cell.raw) > 0) {
+          data.cell.styles.textColor = [185, 28, 28];
+          data.cell.styles.fontStyle = "bold";
+        }
+      },
+    });
+    doc.save(`hmda-validation-${yr}-${valStatusFilter}.pdf`);
   };
 
   // ── Fix deep-link + Bulk-fix queue ──────────────────────────────────────────
@@ -1144,6 +1233,8 @@ export default function HmdaLar() {
       setEditRecord(undefined);
       utils.hmda.list.invalidate();
       utils.hmda.getStats.invalidate();
+      // Re-validate on save: refresh the Validation Report table in real time
+      utils.hmda.larValidationReport.invalidate();
     },
     onError: (err) => toast.error(err.message),
   });
@@ -1452,6 +1543,9 @@ export default function HmdaLar() {
             <Button variant="outline" size="sm" onClick={downloadValidationCsv} disabled={!validationReport || validationReport.totalRecords === 0}>
               <Download className="h-3.5 w-3.5 mr-1" /> Download CSV
             </Button>
+            <Button variant="outline" size="sm" onClick={() => void downloadValidationPdf()} disabled={!validationReport || validationReport.totalRecords === 0}>
+              <FileText className="h-3.5 w-3.5 mr-1" /> Download PDF
+            </Button>
             <Button
               variant="default"
               size="sm"
@@ -1468,22 +1562,60 @@ export default function HmdaLar() {
             )}
           </div>
 
-          {/* Summary stat cards */}
-          {validationReport && (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {[
-                { label: "Total Records", value: validationReport.totalRecords, color: "" },
-                { label: "Valid", value: validationReport.validRecords, color: "text-green-600" },
-                { label: "With Errors", value: validationReport.invalidRecords, color: validationReport.invalidRecords > 0 ? "text-destructive" : "text-green-600" },
-                { label: "Total Field Gaps", value: validationReport.totalErrors + validationReport.totalWarnings, color: "text-amber-600" },
-              ].map(c => (
-                <div key={c.label} className="border rounded-lg p-3 space-y-1">
-                  <p className="text-xs text-muted-foreground">{c.label}</p>
-                  <p className={`text-2xl font-bold ${c.color}`}>{c.value}</p>
+          {/* Summary stat cards + sparkline */}
+          {validationReport && (() => {
+            // Build inline SVG sparkline from snapshot data
+            const pts = snapshotData ?? [];
+            const SparkLine = () => {
+              if (pts.length < 2) return <span className="text-xs text-muted-foreground">Not enough data yet</span>;
+              const vals = pts.map(p => parseFloat(String(p.avgCompleteness)));
+              const min = Math.min(...vals);
+              const max = Math.max(...vals) || 1;
+              const W = 80, H = 28;
+              const points = vals.map((v, i) => {
+                const x = (i / (vals.length - 1)) * W;
+                const y = H - ((v - min) / (max - min || 1)) * H;
+                return `${x},${y}`;
+              }).join(" ");
+              const last = vals[vals.length - 1];
+              const prev = vals[vals.length - 2];
+              const trend = last > prev ? "↑" : last < prev ? "↓" : "→";
+              const trendColor = last > prev ? "text-green-600" : last < prev ? "text-destructive" : "text-muted-foreground";
+              return (
+                <div className="flex items-center gap-1.5">
+                  <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="overflow-visible">
+                    <polyline fill="none" stroke="currentColor" strokeWidth="1.5" className="text-primary" points={points} />
+                    {vals.map((v, i) => {
+                      const x = (i / (vals.length - 1)) * W;
+                      const y = H - ((v - min) / (max - min || 1)) * H;
+                      return <circle key={i} cx={x} cy={y} r="2" className="fill-primary" />;
+                    })}
+                  </svg>
+                  <span className={`text-xs font-semibold ${trendColor}`}>{trend} {last.toFixed(0)}%</span>
                 </div>
-              ))}
-            </div>
-          )}
+              );
+            };
+            return (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div className="border rounded-lg p-3 space-y-1">
+                  <p className="text-xs text-muted-foreground">Total Records</p>
+                  <p className="text-2xl font-bold">{validationReport.totalRecords}</p>
+                </div>
+                <div className="border rounded-lg p-3 space-y-1">
+                  <p className="text-xs text-muted-foreground">Valid</p>
+                  <p className="text-2xl font-bold text-green-600">{validationReport.validRecords}</p>
+                </div>
+                <div className="border rounded-lg p-3 space-y-1">
+                  <p className="text-xs text-muted-foreground">With Errors</p>
+                  <p className={`text-2xl font-bold ${validationReport.invalidRecords > 0 ? "text-destructive" : "text-green-600"}`}>{validationReport.invalidRecords}</p>
+                </div>
+                <div className="border rounded-lg p-3 space-y-1">
+                  <p className="text-xs text-muted-foreground">Completeness Trend (8wk)</p>
+                  <SparkLine />
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Top missing fields */}
           {validationReport && validationReport.topMissingFields.length > 0 && (
