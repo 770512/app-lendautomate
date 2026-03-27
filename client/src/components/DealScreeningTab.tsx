@@ -119,11 +119,132 @@ function LtvBadge({ ltv }: { ltv: number | null | undefined }) {
   );
 }
 
+// ─── Confidence Progress Ring ─────────────────────────────────────────────────
+function ConfidenceRing({ score }: { score: number | null | undefined }) {
+  if (score === null || score === undefined) return null;
+  const radius = 20;
+  const circumference = 2 * Math.PI * radius;
+  const filled = (score / 100) * circumference;
+  const color =
+    score >= 80 ? "#16a34a" :
+    score >= 60 ? "#ca8a04" :
+    score >= 40 ? "#ea580c" :
+    "#dc2626";
+  const label =
+    score >= 80 ? "High confidence" :
+    score >= 60 ? "Moderate confidence" :
+    score >= 40 ? "Low confidence" :
+    "Very low — verify manually";
+  return (
+    <div className="flex items-center gap-2" title={`Extraction confidence: ${score}% — ${label}`}>
+      <svg width="52" height="52" viewBox="0 0 52 52" className="-rotate-90">
+        <circle cx="26" cy="26" r={radius} fill="none" stroke="#e5e7eb" strokeWidth="5" />
+        <circle
+          cx="26" cy="26" r={radius}
+          fill="none"
+          stroke={color}
+          strokeWidth="5"
+          strokeDasharray={`${filled} ${circumference - filled}`}
+          strokeLinecap="round"
+        />
+      </svg>
+      <div className="flex flex-col">
+        <span className="text-sm font-bold leading-none" style={{ color }}>{score}%</span>
+        <span className="text-[10px] text-muted-foreground leading-tight mt-0.5">Confidence</span>
+      </div>
+    </div>
+  );
+}
+
+// ─── Document Viewer ─────────────────────────────────────────────────────────
+interface DocItem {
+  id: number;
+  fileName: string | null;
+  fileUrl: string | null;
+  mimeType: string | null;
+  documentType: string;
+}
+
+function DocViewer({ documents }: { documents: DocItem[] }) {
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const viewable = documents.filter((d) => d.fileUrl);
+  if (viewable.length === 0) return null;
+  const doc = viewable[selectedIdx] ?? viewable[0];
+  const isPdf = doc.mimeType === "application/pdf" || doc.fileUrl?.toLowerCase().endsWith(".pdf");
+  const isImage = doc.mimeType?.startsWith("image/") || /\.(png|jpe?g|gif|webp|svg)$/i.test(doc.fileUrl ?? "");
+
+  return (
+    <div className="flex flex-col gap-2">
+      {/* File switcher */}
+      {viewable.length > 1 && (
+        <div className="flex flex-wrap gap-1.5">
+          {viewable.map((d, i) => (
+            <button
+              key={d.id}
+              onClick={() => setSelectedIdx(i)}
+              className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
+                i === selectedIdx
+                  ? "bg-violet-600 text-white border-violet-600"
+                  : "bg-background border-border text-muted-foreground hover:border-violet-400"
+              }`}
+            >
+              <FileText className="w-3 h-3 inline mr-1" />
+              {d.fileName ?? d.documentType}
+            </button>
+          ))}
+        </div>
+      )}
+      {/* Viewer */}
+      <div className="rounded-lg border bg-muted/20 overflow-hidden" style={{ minHeight: 480 }}>
+        {isPdf ? (
+          <iframe
+            key={doc.fileUrl}
+            src={doc.fileUrl!}
+            title={doc.fileName ?? "Document"}
+            className="w-full"
+            style={{ height: 520, border: "none" }}
+          />
+        ) : isImage ? (
+          <div className="flex items-center justify-center p-4">
+            <img
+              key={doc.fileUrl}
+              src={doc.fileUrl!}
+              alt={doc.fileName ?? "Document"}
+              className="max-w-full max-h-[500px] object-contain rounded"
+            />
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-16 gap-3">
+            <FileText className="w-10 h-10 text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Preview not available for this file type.</p>
+            <a
+              href={doc.fileUrl!}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-violet-600 hover:underline"
+            >
+              Open in new tab
+            </a>
+          </div>
+        )}
+      </div>
+      {/* File name + open link */}
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <span>{doc.fileName ?? doc.documentType}</span>
+        <a href={doc.fileUrl!} target="_blank" rel="noopener noreferrer" className="text-violet-600 hover:underline">
+          Open in new tab ↗
+        </a>
+      </div>
+    </div>
+  );
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export function DealScreeningTab({ dealId }: { dealId: number }) {
+export function DealScreeningTab({ dealId, documents = [] }: { dealId: number; documents?: DocItem[] }) {
   const utils = trpc.useUtils();
   const [showFullMemo, setShowFullMemo] = useState(false);
+  const [showDocViewer, setShowDocViewer] = useState(false);
 
   const { data: screening, isLoading: screeningLoading } = trpc.screening.getScreening.useQuery(
     { dealId },
@@ -257,19 +378,74 @@ export function DealScreeningTab({ dealId }: { dealId: number }) {
             </Badge>
           )}
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => screenMutation.mutate({ dealId })}
-          disabled={screenMutation.isPending}
-        >
-          {screenMutation.isPending ? (
-            <><Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> Re-screening…</>
-          ) : (
-            <><RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Re-screen</>
-          )}
-        </Button>
+        <div className="flex items-center gap-3">
+          <ConfidenceRing score={(screening as any).confidenceScore} />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => screenMutation.mutate({ dealId })}
+            disabled={screenMutation.isPending}
+          >
+            {screenMutation.isPending ? (
+              <><Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> Re-screening…</>
+            ) : (
+              <><RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Re-screen</>
+            )}
+          </Button>
+        </div>
       </div>
+
+      {/* Document Viewer Toggle */}
+      {documents.filter((d) => d.fileUrl).length > 0 && (
+        <div className="flex items-center justify-between">
+          <p className="text-xs text-muted-foreground">
+            {documents.filter((d) => d.fileUrl).length} document{documents.filter((d) => d.fileUrl).length !== 1 ? "s" : ""} available for review
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-xs"
+            onClick={() => setShowDocViewer((v) => !v)}
+          >
+            <FileText className="w-3.5 h-3.5 mr-1.5" />
+            {showDocViewer ? "Hide Document Viewer" : "Show Document Viewer"}
+          </Button>
+        </div>
+      )}
+
+      {/* Side-by-side layout when doc viewer is open */}
+      {showDocViewer && documents.filter((d) => d.fileUrl).length > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 border rounded-xl p-4 bg-muted/10">
+          <div>
+            <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">Source Documents</h3>
+            <DocViewer documents={documents} />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">AI Extraction Preview</h3>
+            {extractedData ? (
+              <div className="space-y-2">
+                {[
+                  { label: "DSCR", value: extractedData.dscr ? `${extractedData.dscr.toFixed(2)}x` : "—" },
+                  { label: "LTV", value: extractedData.ltv ? `${(extractedData.ltv <= 1 ? extractedData.ltv * 100 : extractedData.ltv).toFixed(1)}%` : "—" },
+                  { label: "NOI", value: fmtMoney(extractedData.noi) },
+                  { label: "Cap Rate", value: fmtPct(extractedData.capRate) },
+                  { label: "Occupancy", value: fmtPct(extractedData.occupancyRate) },
+                  { label: "Gross Rental Income", value: fmtMoney(extractedData.grossRentalIncome) },
+                  { label: "Operating Expenses", value: fmtMoney(extractedData.operatingExpenses) },
+                  { label: "Property Value", value: fmtMoney(extractedData.propertyValue) },
+                ].map(({ label, value }) => (
+                  <div key={label} className="flex justify-between text-sm py-1.5 border-b border-border/40 last:border-0">
+                    <span className="text-muted-foreground">{label}</span>
+                    <span className="font-medium">{value}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Run AI screening to see extracted data here.</p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Extracted Financials Grid */}
       {extractedData && (

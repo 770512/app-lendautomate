@@ -21,6 +21,7 @@ const TRIGGER_LABELS: Record<string, string> = {
   payment_due: "Upcoming Payment Reminder",
   deal_stage_change: "Deal Stage Changed",
   capital_call_due: "Capital Call Due Soon",
+  screening_completed_with_critical_flag: "AI Screening: Critical Risk Flagged",
 };
 
 const ACTION_LABELS: Record<string, string> = {
@@ -29,6 +30,8 @@ const ACTION_LABELS: Record<string, string> = {
   send_borrower_alert: "Log Borrower Alert",
   send_borrower_reminder: "Send Borrower Reminder",
   send_sms: "Send SMS to Borrower",
+  create_task: "Create Task for Loan Officer",
+  notify_loan_officer: "Notify Loan Officer In-App",
 };
 
 const TRIGGER_COLORS: Record<string, string> = {
@@ -37,6 +40,7 @@ const TRIGGER_COLORS: Record<string, string> = {
   payment_due: "bg-green-500/10 text-green-600 border-green-500/20",
   deal_stage_change: "bg-blue-500/10 text-blue-600 border-blue-500/20",
   capital_call_due: "bg-purple-500/10 text-purple-600 border-purple-500/20",
+  screening_completed_with_critical_flag: "bg-rose-500/10 text-rose-600 border-rose-500/20",
 };
 
 const ACTION_COLORS: Record<string, string> = {
@@ -45,6 +49,8 @@ const ACTION_COLORS: Record<string, string> = {
   send_borrower_alert: "bg-teal-500/10 text-teal-600 border-teal-500/20",
   send_borrower_reminder: "bg-cyan-500/10 text-cyan-600 border-cyan-500/20",
   send_sms: "bg-violet-500/10 text-violet-600 border-violet-500/20",
+  create_task: "bg-sky-500/10 text-sky-600 border-sky-500/20",
+  notify_loan_officer: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20",
 };
 
 const DEAL_STAGES = [

@@ -1625,7 +1625,7 @@ export default function DealDetail() {
          </TabsContent>
         {/* AI Deal Screening Tab */}
         <TabsContent value="screening" className="mt-4">
-          <DealScreeningTab dealId={dealId} />
+          <DealScreeningTab dealId={dealId} documents={documents} />
         </TabsContent>
       </Tabs>
       {/* Generate Document Dialog */}

@@ -1,0 +1,2 @@
+ALTER TABLE `automation_rules` MODIFY COLUMN `trigger` enum('loan_overdue','loan_maturity_alert','deal_stage_change','capital_call_due','payment_due','screening_completed_with_critical_flag') NOT NULL;--> statement-breakpoint
+ALTER TABLE `automation_rules` MODIFY COLUMN `action` enum('notify_owner','assess_late_fee','send_borrower_alert','send_borrower_reminder','send_borrower_portal_invite','create_loan_from_deal','send_sms','create_task','notify_loan_officer') NOT NULL;

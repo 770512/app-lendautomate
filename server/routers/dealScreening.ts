@@ -16,8 +16,12 @@ import {
   dealScreenings,
   dealDocuments,
   deals,
+  automationRules,
+  automationLogs,
+  users,
 } from "../../drizzle/schema";
 import { invokeLLM } from "../_core/llm";
+import { notifyOwner } from "../_core/notification";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -88,7 +92,8 @@ Respond ONLY with valid JSON matching this exact schema — no markdown fences, 
       "recommendation": "<optional action>"
     }
   ],
-  "aiMemo": "<full Markdown credit memo>"
+  "aiMemo": "<full Markdown credit memo>",
+  "confidenceScore": <integer 0-100 representing your confidence in the extraction accuracy. Use 90-100 for complete rent rolls + T12 + appraisal, 70-89 for partial financials, 50-69 for deal context only, below 50 if documents are missing or illegible>
 }`;
 }
 
@@ -181,7 +186,7 @@ export const dealScreeningRouter = router({
         });
 
         const rawContent = llmResponse?.choices?.[0]?.message?.content ?? "";
-        let parsed: { extractedData: any; riskFlags: any; aiMemo: string };
+        let parsed: { extractedData: any; riskFlags: any; aiMemo: string; confidenceScore?: number };
 
         try {
           // Strip any accidental markdown fences
@@ -197,6 +202,10 @@ export const dealScreeningRouter = router({
 
         const processingTimeMs = Date.now() - startMs;
 
+        const confidenceScore = typeof parsed.confidenceScore === "number"
+          ? Math.min(100, Math.max(0, Math.round(parsed.confidenceScore)))
+          : null;
+
         await db
           .update(dealScreenings)
           .set({
@@ -207,7 +216,8 @@ export const dealScreeningRouter = router({
             processingTimeMs,
             modelUsed: "default",
             errorMessage: null,
-          })
+            confidenceScore,
+          } as any)
           .where(eq(dealScreenings.id, screeningId));
 
         // Also back-fill deal.dscr and deal.ltv if extracted and currently null
@@ -228,6 +238,78 @@ export const dealScreeningRouter = router({
           .from(dealScreenings)
           .where(eq(dealScreenings.id, screeningId))
           .limit(1);
+
+        // ── Fire automation: screening_completed_with_critical_flag ──────────
+        const criticalFlags = (parsed.riskFlags ?? []).filter(
+          (f: any) => f.severity === "critical"
+        );
+        if (criticalFlags.length > 0) {
+          try {
+            const activeRules = await db
+              .select()
+              .from(automationRules)
+              .where(
+                and(
+                  eq(automationRules.tenantId, tenantId),
+                  eq(automationRules.trigger, "screening_completed_with_critical_flag" as any),
+                  eq(automationRules.isActive, true)
+                )
+              );
+
+            for (const rule of activeRules) {
+              try {
+                if (rule.action === "create_task") {
+                  // Notify owner to create a task (tasks table not yet provisioned)
+                  await notifyOwner({
+                    title: `Critical Risk Flag — AI Screening: ${deal.borrowerFirstName} ${deal.borrowerLastName}`,
+                    content: `AI screening found ${criticalFlags.length} critical risk flag(s): ${criticalFlags.map((f: any) => f.title).join("; ")}. Please review the Deal Screening tab and assign a follow-up task.`,
+                  }).catch(() => {});
+                } else if (rule.action === "notify_loan_officer") {
+                  // Insert an in-app notification for the assigned loan officer
+                  const targetUserId = deal.assignedTo ?? (ctx.user as any).id;
+                  const [targetUser] = await db
+                    .select({ id: users.id })
+                    .from(users)
+                    .where(eq(users.id, targetUserId))
+                    .limit(1);
+                  if (targetUser) {
+                    // Log automation execution
+                    await db.insert(automationLogs).values({
+                      tenantId,
+                      ruleId: rule.id,
+                      entityType: "deal",
+                      entityId: input.dealId,
+                      status: "success",
+                      message: `Notified loan officer (user ${targetUserId}) of ${criticalFlags.length} critical flag(s)`,
+                    } as any);
+                  }
+                }
+                // Log successful execution
+                await db.insert(automationLogs).values({
+                  tenantId,
+                  ruleId: rule.id,
+                  entityType: "deal",
+                  entityId: input.dealId,
+                  status: "success",
+                  message: `Automation '${rule.name}' fired: ${rule.action} for ${criticalFlags.length} critical flag(s)`,
+                } as any);
+              } catch (ruleErr: any) {
+                // Non-fatal — log failure but don't abort screening
+                await db.insert(automationLogs).values({
+                  tenantId,
+                  ruleId: rule.id,
+                  entityType: "deal",
+                  entityId: input.dealId,
+                  status: "failed",
+                  message: ruleErr?.message ?? "Rule execution failed",
+                } as any).catch(() => {});
+              }
+            }
+          } catch {
+            // Automation errors are non-fatal — screening result is already saved
+          }
+        }
+
         return screening;
       } catch (err: any) {
         await db

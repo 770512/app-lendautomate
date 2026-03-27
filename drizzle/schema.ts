@@ -1361,6 +1361,7 @@ export const automationRules = mysqlTable("automation_rules", {
     "deal_stage_change",     // deal moves to a new stage
     "capital_call_due",      // capital call due within N days
     "payment_due",           // upcoming payment within N days (borrower reminder)
+    "screening_completed_with_critical_flag", // AI deal screening completed with ≥1 critical risk flag
   ]).notNull(),
   triggerConfig: json("triggerConfig"), // e.g. { daysBeforeMaturity: 30 } or { stage: "funded" }
   action: mysqlEnum("action", [
@@ -1371,6 +1372,8 @@ export const automationRules = mysqlTable("automation_rules", {
     "send_borrower_portal_invite", // auto-send a borrower portal invite link when deal reaches a stage
     "create_loan_from_deal",  // auto-create a loan record when deal reaches funded stage
     "send_sms",               // send SMS to borrower via Twilio (requires TCPA consent)
+    "create_task",            // create a task assigned to the deal's loan officer
+    "notify_loan_officer",    // send in-app notification to the assigned loan officer
   ]).notNull(),
   smsTemplate: text("smsTemplate"),
   actionConfig: json("actionConfig"), // e.g. { feeAmount: 50, feeType: "late_fee" }
