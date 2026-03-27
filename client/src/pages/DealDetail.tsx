@@ -22,7 +22,7 @@ import {
   AlertCircle, AlertTriangle, Edit2, Save, Zap, ExternalLink, Upload, Link2,
   ShieldCheck, ShieldAlert, RefreshCw, ShieldOff, FolderOpen, Download, Eye,
   Trash2, Pencil, Mail, History, RotateCcw, BellOff, Sparkles, Brain, TrendingUp,
-  MapPin, Percent, BarChart3, Activity } from "lucide-react"
+  MapPin, Percent, BarChart3, Activity, CheckCircle2 } from "lucide-react"
 import { Streamdown } from "streamdown";
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -43,6 +43,7 @@ import { DealCopilot } from "@/components/DealCopilot";
 import { DealStructuringPanel } from "@/components/DealStructuringPanel";
 import { AuditTrailViewer } from "@/components/AuditTrailViewer";
 import { DealScreeningTab } from "@/components/DealScreeningTab";
+import { DealTasksTab } from "@/components/DealTasksTab";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
   application:          ["processing", "withdrawn", "declined"],
@@ -620,6 +621,10 @@ export default function DealDetail() {
           <TabsTrigger value="screening" className="flex items-center gap-1">
             <Brain className="w-3.5 h-3.5 text-violet-500" />
             AI Screening
+          </TabsTrigger>
+          <TabsTrigger value="tasks" className="flex items-center gap-1">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+            Tasks
           </TabsTrigger>
         </TabsList>
         {/* Overview Tab */}
@@ -1626,6 +1631,10 @@ export default function DealDetail() {
         {/* AI Deal Screening Tab */}
         <TabsContent value="screening" className="mt-4">
           <DealScreeningTab dealId={dealId} documents={documents} />
+        </TabsContent>
+        {/* Deal Tasks Tab */}
+        <TabsContent value="tasks" className="mt-4">
+          <DealTasksTab dealId={dealId} />
         </TabsContent>
       </Tabs>
       {/* Generate Document Dialog */}

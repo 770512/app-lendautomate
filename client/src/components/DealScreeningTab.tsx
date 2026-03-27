@@ -447,6 +447,50 @@ export function DealScreeningTab({ dealId, documents = [] }: { dealId: number; d
         </div>
       )}
 
+      {/* Field Confidence Drill-Down Callout — shown when overall confidence < 70 */}
+      {(screening as any)?.confidenceScore !== null &&
+       (screening as any)?.confidenceScore !== undefined &&
+       (screening as any)?.confidenceScore < 70 &&
+       (screening as any)?.fieldConfidenceScores && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800 p-4">
+          <div className="flex items-start gap-2 mb-3">
+            <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+            <div>
+              <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+                Low Extraction Confidence — Manual Verification Required
+              </p>
+              <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">
+                The following fields have low confidence scores. Upload the missing source documents and re-screen to improve accuracy.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {Object.entries((screening as any).fieldConfidenceScores as Record<string, number | null>)
+              .filter(([, v]) => v !== null && (v as number) < 70)
+              .sort(([, a], [, b]) => ((a as number) ?? 100) - ((b as number) ?? 100))
+              .map(([field, score]) => {
+                const FIELD_LABELS: Record<string, string> = {
+                  noi: "NOI", capRate: "Cap Rate", dscr: "DSCR",
+                  occupancyRate: "Occupancy Rate", grossRentalIncome: "Gross Rental Income",
+                  operatingExpenses: "Operating Expenses", propertyValue: "Property Value",
+                  loanAmount: "Loan Amount", ltv: "LTV", debtService: "Debt Service",
+                  rentRollSummary: "Rent Roll Summary", borrowerTrackRecord: "Borrower Track Record",
+                };
+                const s = (score as number) ?? 0;
+                const cls = s < 40
+                  ? "bg-red-100 text-red-700 border-red-200"
+                  : "bg-amber-100 text-amber-700 border-amber-200";
+                return (
+                  <div key={field} className={`rounded-md border px-3 py-2 text-xs flex justify-between items-center ${cls}`}>
+                    <span className="font-medium">{FIELD_LABELS[field] ?? field}</span>
+                    <span className="font-bold">{s}%</span>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
       {/* Extracted Financials Grid */}
       {extractedData && (
         <div>
@@ -673,41 +717,179 @@ export function DealScreeningTab({ dealId, documents = [] }: { dealId: number; d
         </div>
       )}
 
-      {/* Screening History */}
+      {/* Screening History + Compare Mode */}
       {history.length > 1 && (
-        <div>
-          <Separator className="mb-4" />
-          <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-            Screening History
-          </h3>
-          <div className="space-y-1.5">
-            {history.map((h, i) => (
-              <div
-                key={h.id}
-                className="flex items-center justify-between text-sm px-3 py-2 rounded-md bg-muted/30"
+        <ScreeningHistoryPanel history={history} />
+      )}
+    </div>
+  );
+}
+
+// ─── Screening History Panel with Compare Mode ───────────────────────────────
+
+const COMPARE_FIELDS: Array<{ key: keyof ExtractedData; label: string; fmt: (v: number | string | null | undefined) => string }> = [
+  { key: "dscr", label: "DSCR", fmt: (v) => (typeof v === "number" ? `${v.toFixed(2)}x` : "—") },
+  { key: "ltv", label: "LTV", fmt: (v) => (typeof v === "number" ? `${(v <= 1 ? v * 100 : v).toFixed(1)}%` : "—") },
+  { key: "noi", label: "NOI", fmt: (v) => (typeof v === "number" ? fmtMoney(v) : "—") },
+  { key: "capRate", label: "Cap Rate", fmt: (v) => (typeof v === "number" ? fmtPct(v) : "—") },
+  { key: "occupancyRate", label: "Occupancy", fmt: (v) => (typeof v === "number" ? fmtPct(v) : "—") },
+  { key: "grossRentalIncome", label: "Gross Rental Income", fmt: (v) => (typeof v === "number" ? fmtMoney(v) : "—") },
+  { key: "operatingExpenses", label: "Operating Expenses", fmt: (v) => (typeof v === "number" ? fmtMoney(v) : "—") },
+  { key: "propertyValue", label: "Property Value", fmt: (v) => (typeof v === "number" ? fmtMoney(v) : "—") },
+  { key: "debtService", label: "Debt Service", fmt: (v) => (typeof v === "number" ? fmtMoney(v) : "—") },
+  { key: "numberOfUnits", label: "Units", fmt: (v) => (typeof v === "number" ? String(v) : "—") },
+];
+
+function diffClass(a: string, b: string): string {
+  if (a === "—" || b === "—" || a === b) return "";
+  return "bg-violet-50 dark:bg-violet-950/30";
+}
+
+function ScreeningHistoryPanel({ history }: { history: any[] }) {
+  const [compareMode, setCompareMode] = useState(false);
+  const [selA, setSelA] = useState<number>(0);
+  const [selB, setSelB] = useState<number>(1);
+
+  const completed = history.filter((h) => h.status === "completed");
+  const hA = completed[selA];
+  const hB = completed[selB];
+  const dataA = hA?.extractedData as ExtractedData | null | undefined;
+  const dataB = hB?.extractedData as ExtractedData | null | undefined;
+
+  return (
+    <div>
+      <Separator className="mb-4" />
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+          Screening History
+        </h3>
+        {completed.length >= 2 && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-xs"
+            onClick={() => setCompareMode((v) => !v)}
+          >
+            {compareMode ? "Hide Comparison" : "Compare Screenings"}
+          </Button>
+        )}
+      </div>
+
+      {/* History list */}
+      <div className="space-y-1.5 mb-4">
+        {history.map((h, i) => (
+          <div
+            key={h.id}
+            className="flex items-center justify-between text-sm px-3 py-2 rounded-md bg-muted/30"
+          >
+            <div className="flex items-center gap-2">
+              <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+              <span className="text-muted-foreground text-xs">
+                {new Date(h.createdAt).toLocaleString()}
+              </span>
+              {i === 0 && (
+                <Badge variant="secondary" className="text-xs py-0">Latest</Badge>
+              )}
+            </div>
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span>{h.documentsAnalysed ?? 0} docs</span>
+              {h.processingTimeMs && <span>{(h.processingTimeMs / 1000).toFixed(1)}s</span>}
+              {(h as any).confidenceScore !== null && (h as any).confidenceScore !== undefined && (
+                <span className="font-medium">{(h as any).confidenceScore}% conf.</span>
+              )}
+              <Badge
+                variant={h.status === "completed" ? "secondary" : h.status === "failed" ? "destructive" : "outline"}
+                className="text-xs py-0"
               >
-                <div className="flex items-center gap-2">
-                  <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-                  <span className="text-muted-foreground">
-                    {new Date(h.createdAt).toLocaleString()}
-                  </span>
-                  {i === 0 && (
-                    <Badge variant="secondary" className="text-xs py-0">Latest</Badge>
-                  )}
-                </div>
-                <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                  <span>{h.documentsAnalysed ?? 0} docs</span>
-                  {h.processingTimeMs && <span>{(h.processingTimeMs / 1000).toFixed(1)}s</span>}
-                  <Badge
-                    variant={h.status === "completed" ? "secondary" : h.status === "failed" ? "destructive" : "outline"}
-                    className="text-xs py-0"
-                  >
-                    {h.status}
-                  </Badge>
-                </div>
+                {h.status}
+              </Badge>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Compare mode */}
+      {compareMode && completed.length >= 2 && (
+        <div className="rounded-xl border bg-card p-4 space-y-4">
+          {/* Selectors */}
+          <div className="grid grid-cols-2 gap-4">
+            {[{ label: "Screening A", sel: selA, setSel: setSelA, other: selB }, { label: "Screening B", sel: selB, setSel: setSelB, other: selA }].map(({ label, sel, setSel, other }) => (
+              <div key={label}>
+                <p className="text-xs font-semibold text-muted-foreground mb-1.5">{label}</p>
+                <select
+                  value={sel}
+                  onChange={(e) => setSel(Number(e.target.value))}
+                  className="w-full text-xs rounded-md border border-border bg-background px-2 py-1.5"
+                >
+                  {completed.map((h, i) => (
+                    <option key={h.id} value={i} disabled={i === other}>
+                      {new Date(h.createdAt).toLocaleString()} {i === 0 ? "(Latest)" : ""}
+                    </option>
+                  ))}
+                </select>
               </div>
             ))}
           </div>
+
+          {/* Diff table */}
+          {dataA && dataB ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b">
+                    <th className="text-left py-2 pr-4 text-xs font-semibold text-muted-foreground w-1/3">Field</th>
+                    <th className="text-right py-2 px-4 text-xs font-semibold text-violet-600 w-1/3">
+                      A — {new Date(hA.createdAt).toLocaleDateString()}
+                    </th>
+                    <th className="text-right py-2 pl-4 text-xs font-semibold text-indigo-600 w-1/3">
+                      B — {new Date(hB.createdAt).toLocaleDateString()}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {COMPARE_FIELDS.map(({ key, label, fmt }) => {
+                    const vA = fmt(dataA[key] as any);
+                    const vB = fmt(dataB[key] as any);
+                    const changed = vA !== "—" && vB !== "—" && vA !== vB;
+                    return (
+                      <tr key={key} className={`border-b border-border/40 last:border-0 ${changed ? "bg-violet-50 dark:bg-violet-950/20" : ""}`}>
+                        <td className="py-2 pr-4 text-xs text-muted-foreground">{label}</td>
+                        <td className="py-2 px-4 text-right text-xs font-medium text-violet-700 dark:text-violet-300">{vA}</td>
+                        <td className={`py-2 pl-4 text-right text-xs font-medium ${changed ? "text-indigo-700 dark:text-indigo-300 font-semibold" : "text-muted-foreground"}`}>{vB}</td>
+                      </tr>
+                    );
+                  })}
+                  {/* Risk flag count row */}
+                  <tr className="border-b border-border/40">
+                    <td className="py-2 pr-4 text-xs text-muted-foreground">Critical Flags</td>
+                    <td className="py-2 px-4 text-right text-xs font-medium text-violet-700 dark:text-violet-300">
+                      {(hA.riskFlags as RiskFlag[] ?? []).filter((f) => f.severity === "critical").length}
+                    </td>
+                    <td className="py-2 pl-4 text-right text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                      {(hB.riskFlags as RiskFlag[] ?? []).filter((f) => f.severity === "critical").length}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-2 pr-4 text-xs text-muted-foreground">Confidence Score</td>
+                    <td className="py-2 px-4 text-right text-xs font-medium text-violet-700 dark:text-violet-300">
+                      {(hA as any).confidenceScore !== null ? `${(hA as any).confidenceScore}%` : "—"}
+                    </td>
+                    <td className="py-2 pl-4 text-right text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                      {(hB as any).confidenceScore !== null ? `${(hB as any).confidenceScore}%` : "—"}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <p className="text-xs text-muted-foreground mt-2">
+                <span className="inline-block w-3 h-3 rounded bg-violet-100 dark:bg-violet-950/30 mr-1 align-middle" />
+                Highlighted rows indicate changed values between the two screenings.
+              </p>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground text-center py-4">
+              Select two completed screenings to compare extracted financials.
+            </p>
+          )}
         </div>
       )}
     </div>

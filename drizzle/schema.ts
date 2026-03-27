@@ -6016,3 +6016,30 @@ export const dealScreenings = mysqlTable("deal_screenings", {
 ]);
 export type DealScreening = typeof dealScreenings.$inferSelect;
 export type InsertDealScreening = typeof dealScreenings.$inferInsert;
+
+// ─── Deal Tasks ───────────────────────────────────────────────────────────────
+export const dealTasks = mysqlTable("deal_tasks", {
+  id: int("id").autoincrement().primaryKey(),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  title: varchar("title", { length: 255 }).notNull(),
+  description: text("description"),
+  status: mysqlEnum("status", ["pending", "in_progress", "completed", "cancelled"]).default("pending").notNull(),
+  priority: mysqlEnum("priority", ["low", "medium", "high", "critical"]).default("medium").notNull(),
+  assignedTo: int("assignedTo").references(() => users.id),
+  createdBy: int("createdBy").references(() => users.id),
+  dueDate: timestamp("dueDate"),
+  completedAt: timestamp("completedAt"),
+  source: mysqlEnum("source", ["manual", "automation", "screening"]).default("manual").notNull(),
+  screeningId: int("screeningId").references(() => dealScreenings.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_dt_dealId").on(t.dealId),
+  index("idx_dt_tenantId").on(t.tenantId),
+  index("idx_dt_assignedTo").on(t.assignedTo),
+  index("idx_dt_status").on(t.status),
+  index("idx_dt_dueDate").on(t.dueDate),
+]);
+export type DealTask = typeof dealTasks.$inferSelect;
+export type InsertDealTask = typeof dealTasks.$inferInsert;

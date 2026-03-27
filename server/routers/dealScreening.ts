@@ -19,6 +19,7 @@ import {
   automationRules,
   automationLogs,
   users,
+  dealTasks,
 } from "../../drizzle/schema";
 import { invokeLLM } from "../_core/llm";
 import { notifyOwner } from "../_core/notification";
@@ -93,7 +94,21 @@ Respond ONLY with valid JSON matching this exact schema — no markdown fences, 
     }
   ],
   "aiMemo": "<full Markdown credit memo>",
-  "confidenceScore": <integer 0-100 representing your confidence in the extraction accuracy. Use 90-100 for complete rent rolls + T12 + appraisal, 70-89 for partial financials, 50-69 for deal context only, below 50 if documents are missing or illegible>
+  "confidenceScore": <integer 0-100 representing your confidence in the extraction accuracy. Use 90-100 for complete rent rolls + T12 + appraisal, 70-89 for partial financials, 50-69 for deal context only, below 50 if documents are missing or illegible>,
+  "fieldConfidenceScores": {
+    "noi": <integer 0-100 or null>,
+    "capRate": <integer 0-100 or null>,
+    "dscr": <integer 0-100 or null>,
+    "occupancyRate": <integer 0-100 or null>,
+    "grossRentalIncome": <integer 0-100 or null>,
+    "operatingExpenses": <integer 0-100 or null>,
+    "propertyValue": <integer 0-100 or null>,
+    "loanAmount": <integer 0-100 or null>,
+    "ltv": <integer 0-100 or null>,
+    "debtService": <integer 0-100 or null>,
+    "rentRollSummary": <integer 0-100 or null>,
+    "borrowerTrackRecord": <integer 0-100 or null>
+  }
 }`;
 }
 
@@ -206,6 +221,15 @@ export const dealScreeningRouter = router({
           ? Math.min(100, Math.max(0, Math.round(parsed.confidenceScore)))
           : null;
 
+        const fieldConfidenceScores = parsed.fieldConfidenceScores && typeof parsed.fieldConfidenceScores === "object"
+          ? Object.fromEntries(
+              Object.entries(parsed.fieldConfidenceScores).map(([k, v]) => [
+                k,
+                typeof v === "number" ? Math.min(100, Math.max(0, Math.round(v as number))) : null,
+              ])
+            )
+          : null;
+
         await db
           .update(dealScreenings)
           .set({
@@ -217,6 +241,7 @@ export const dealScreeningRouter = router({
             modelUsed: "default",
             errorMessage: null,
             confidenceScore,
+            fieldConfidenceScores,
           } as any)
           .where(eq(dealScreenings.id, screeningId));
 
@@ -259,11 +284,29 @@ export const dealScreeningRouter = router({
             for (const rule of activeRules) {
               try {
                 if (rule.action === "create_task") {
-                  // Notify owner to create a task (tasks table not yet provisioned)
-                  await notifyOwner({
-                    title: `Critical Risk Flag — AI Screening: ${deal.borrowerFirstName} ${deal.borrowerLastName}`,
-                    content: `AI screening found ${criticalFlags.length} critical risk flag(s): ${criticalFlags.map((f: any) => f.title).join("; ")}. Please review the Deal Screening tab and assign a follow-up task.`,
-                  }).catch(() => {});
+                  // Insert a real deal_tasks row for each critical flag
+                  for (const flag of criticalFlags) {
+                    await db.insert(dealTasks).values({
+                      dealId: input.dealId,
+                      tenantId,
+                      title: `[AI Screening] ${flag.category ?? "Critical Risk"}: ${(flag.description ?? "Review required").slice(0, 120)}`,
+                      description: flag.recommendation ?? `Severity: ${flag.severity}. Detected during AI screening. Please review the Screening tab.`,
+                      status: "pending",
+                      priority: "critical",
+                      assignedTo: deal.assignedTo ?? null,
+                      createdBy: (ctx.user as any).id,
+                      source: "screening",
+                      screeningId,
+                    } as any);
+                  }
+                  await db.insert(automationLogs).values({
+                    tenantId,
+                    ruleId: rule.id,
+                    entityType: "deal",
+                    entityId: input.dealId,
+                    status: "success",
+                    message: `Created ${criticalFlags.length} task(s) for critical screening flags`,
+                  } as any);
                 } else if (rule.action === "notify_loan_officer") {
                   // Insert an in-app notification for the assigned loan officer
                   const targetUserId = deal.assignedTo ?? (ctx.user as any).id;
