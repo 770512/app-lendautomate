@@ -230,6 +230,10 @@ export default function TenantConfig() {
   const { data: tenant, refetch: refetchTenant } = trpc.tenants.get.useQuery({ id: tenantId });
   const { data: settings, refetch: refetchSettings } = trpc.tenants.getSettings.useQuery({ tenantId });
   const { data: escalationPreview, isLoading: escalationPreviewLoading, refetch: refetchEscalationPreview } = trpc.tasks.previewEscalations.useQuery(undefined, { enabled: !!localUser });
+  const sendEscalationEmail = trpc.tasks.sendEscalationPreviewEmail.useMutation({
+    onSuccess: ({ count }) => toast.success(`Preview email sent — ${count} task${count !== 1 ? "s" : ""} listed`),
+    onError: (err) => toast.error(err.message ?? "Failed to send preview email"),
+  });
   const { data: products, refetch: refetchProducts } = trpc.productConfig.list.useQuery({ tenantId });
   const { data: fees, refetch: refetchFees } = trpc.feeConfig.list.useQuery({ tenantId });
 
@@ -2398,9 +2402,21 @@ export default function TenantConfig() {
                       <span className="text-sm font-medium text-amber-800 dark:text-amber-300">Escalation Dry-Run Preview</span>
                       <span className="text-xs text-muted-foreground">(read-only — shows what the nightly cron would escalate right now)</span>
                     </div>
-                    <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => refetchEscalationPreview()} disabled={escalationPreviewLoading}>
-                      {escalationPreviewLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs"
+                        disabled={sendEscalationEmail.isPending}
+                        onClick={() => sendEscalationEmail.mutate()}
+                      >
+                        {sendEscalationEmail.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <Mail className="w-3.5 h-3.5 mr-1" />}
+                        Send to my email
+                      </Button>
+                      <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => refetchEscalationPreview()} disabled={escalationPreviewLoading}>
+                        {escalationPreviewLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                      </Button>
+                    </div>
                   </div>
                   {escalationPreviewLoading ? (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">

@@ -15,6 +15,7 @@ import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { dealTasks, deals, users, borrowerNotifications, tenantSettings } from "../../drizzle/schema";
 import { TRPCError } from "@trpc/server";
+import { sendEmail } from "../_core/email";
 
 // ── Helper: insert a task_assigned notification for the assignee ─────────────
 async function insertTaskAssignedNotification(
@@ -94,6 +95,50 @@ export const dealTasksRouter = router({
           overdueDays: Math.floor((now.getTime() - (t.dueDate?.getTime() ?? now.getTime())) / (24 * 60 * 60 * 1000)),
         })),
       };
+    }),
+
+  // ── Batch 44: All open tasks assigned to the current user (cross-deal) ──────
+  getMyTasks: protectedProcedure
+    .input(z.object({
+      status: z.enum(["pending", "in_progress", "completed", "cancelled", "all"]).default("all"),
+    }).optional())
+    .query(async ({ ctx, input }) => {
+      const db = getDb();
+      const userId = (ctx.user as any).id;
+      const tenantId = (ctx.user as any).tenantId;
+      const statusFilter = input?.status ?? "all";
+
+      const conditions = [
+        eq(dealTasks.assignedTo, userId),
+        eq(dealTasks.tenantId, tenantId),
+      ];
+      if (statusFilter !== "all") {
+        conditions.push(eq(dealTasks.status, statusFilter as "pending" | "in_progress" | "completed" | "cancelled"));
+      } else {
+        // Default: exclude completed/cancelled
+        conditions.push(ne(dealTasks.status, "completed"));
+        conditions.push(ne(dealTasks.status, "cancelled"));
+      }
+
+      const rows = await db
+        .select({
+          id: dealTasks.id,
+          dealId: dealTasks.dealId,
+          title: dealTasks.title,
+          description: dealTasks.description,
+          status: dealTasks.status,
+          priority: dealTasks.priority,
+          dueDate: dealTasks.dueDate,
+          source: dealTasks.source,
+          createdAt: dealTasks.createdAt,
+          dealTitle: deals.borrowerName,
+        })
+        .from(dealTasks)
+        .leftJoin(deals, eq(deals.id, dealTasks.dealId))
+        .where(and(...conditions))
+        .orderBy(desc(dealTasks.priority), asc(dealTasks.dueDate));
+
+      return rows;
     }),
 
   // ── Count open tasks assigned to the current user (Batch 41 sidebar badge) ───
@@ -414,5 +459,89 @@ export const dealTasksRouter = router({
       }
 
       return { updated: ownedIds.length, success: true };
+    }),
+
+  // ── Batch 44: Send escalation dry-run preview to the current user's email ───
+  sendEscalationPreviewEmail: protectedProcedure
+    .mutation(async ({ ctx }) => {
+      const db = getDb();
+      const tenantId = (ctx.user as any).tenantId;
+      const userEmail = (ctx.user as any).email;
+      const userName = (ctx.user as any).name ?? userEmail;
+      const now = new Date();
+
+      const [settings] = await db
+        .select({ taskEscalationOverdueDays: tenantSettings.taskEscalationOverdueDays })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, tenantId))
+        .limit(1);
+
+      const thresholdDays = settings?.taskEscalationOverdueDays ?? 2;
+      const thresholdCutoff = new Date(now.getTime() - thresholdDays * 24 * 60 * 60 * 1000);
+
+      const candidates = await db
+        .select({
+          id: dealTasks.id,
+          dealId: dealTasks.dealId,
+          title: dealTasks.title,
+          status: dealTasks.status,
+          dueDate: dealTasks.dueDate,
+        })
+        .from(dealTasks)
+        .where(
+          and(
+            eq(dealTasks.tenantId, tenantId),
+            eq(dealTasks.priority, "medium"),
+            isNotNull(dealTasks.dueDate),
+            lt(dealTasks.dueDate, thresholdCutoff),
+            ne(dealTasks.status, "completed"),
+            ne(dealTasks.status, "cancelled")
+          )
+        )
+        .orderBy(asc(dealTasks.dueDate));
+
+      if (!userEmail) throw new TRPCError({ code: "BAD_REQUEST", message: "No email address on your account" });
+
+      const rows = candidates.map(t => {
+        const overdueDays = Math.floor((now.getTime() - (t.dueDate?.getTime() ?? now.getTime())) / (24 * 60 * 60 * 1000));
+        return `<tr style="border-bottom:1px solid #e5e7eb">
+          <td style="padding:8px 12px;font-size:13px">${t.title}</td>
+          <td style="padding:8px 12px;font-size:13px;text-transform:capitalize">${t.status.replace(/_/g, " ")}</td>
+          <td style="padding:8px 12px;font-size:13px">${t.dueDate ? new Date(t.dueDate).toLocaleDateString() : "—"}</td>
+          <td style="padding:8px 12px;font-size:13px;color:#d97706;font-weight:600">${overdueDays}d overdue</td>
+        </tr>`;
+      }).join("");
+
+      const html = `
+        <div style="font-family:sans-serif;max-width:640px;margin:0 auto">
+          <h2 style="color:#1f2937">Escalation Dry-Run Preview</h2>
+          <p style="color:#6b7280;font-size:14px">Hi ${userName},</p>
+          <p style="color:#6b7280;font-size:14px">
+            The following <strong>${candidates.length} task${candidates.length !== 1 ? "s" : ""}</strong> would be auto-escalated
+            from <em>Medium</em> to <em>High</em> priority if the nightly cron ran right now
+            (threshold: ${thresholdDays} day${thresholdDays !== 1 ? "s" : ""} overdue).
+          </p>
+          ${candidates.length === 0
+            ? "<p style=\"color:#059669;font-weight:600\">No tasks would be escalated — all medium tasks are within the threshold.</p>"
+            : `<table style="width:100%;border-collapse:collapse;border:1px solid #e5e7eb;border-radius:6px;overflow:hidden">
+              <thead><tr style="background:#f9fafb">
+                <th style="padding:8px 12px;text-align:left;font-size:12px;color:#6b7280">Task</th>
+                <th style="padding:8px 12px;text-align:left;font-size:12px;color:#6b7280">Status</th>
+                <th style="padding:8px 12px;text-align:left;font-size:12px;color:#6b7280">Due Date</th>
+                <th style="padding:8px 12px;text-align:left;font-size:12px;color:#6b7280">Overdue</th>
+              </tr></thead>
+              <tbody>${rows}</tbody>
+            </table>`
+          }
+          <p style="color:#9ca3af;font-size:12px;margin-top:24px">Sent from LendAutomate — Escalation Dry-Run Preview</p>
+        </div>`;
+
+      const result = await sendEmail({
+        to: userEmail,
+        subject: `[LendAutomate] Escalation Preview — ${candidates.length} task${candidates.length !== 1 ? "s" : ""} would be escalated`,
+        html,
+      });
+
+      return { sent: result.sent, count: candidates.length };
     }),
 });

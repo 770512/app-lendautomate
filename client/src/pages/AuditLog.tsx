@@ -9,7 +9,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Activity, RefreshCw, Loader2, Eye, Zap } from "lucide-react";
+import { toast } from "sonner";
+import { Activity, RefreshCw, Loader2, Eye, Zap, Download } from "lucide-react";
 
 const ACTION_COLORS: Record<string, string> = {
   created: "bg-green-100 text-green-800 border-green-200",
@@ -41,6 +42,21 @@ export default function AuditLog() {
   const [selectedLog, setSelectedLog] = useState<Record<string, unknown> | null>(null);
 
   const tenantId = localUser?.tenantId ?? 1;
+
+  const exportCsv = trpc.audit.exportCsv.useMutation({
+    onSuccess: ({ csv, count }) => {
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const ts = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `audit-log-${ts}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${count} audit events`);
+    },
+    onError: () => toast.error("Export failed"),
+  });
 
   const { data, isLoading, refetch } = trpc.audit.list.useQuery({
     tenantId,
@@ -76,6 +92,15 @@ export default function AuditLog() {
           <PageHelpButton />
           <Button variant="outline" size="sm" onClick={() => refetch()}>
             <RefreshCw className="w-4 h-4 mr-2" />Refresh
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={exportCsv.isPending}
+            onClick={() => exportCsv.mutate({ tenantId, entityType: entityType || undefined, action: action || undefined })}
+          >
+            {exportCsv.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
+            Download CSV
           </Button>
         </div>
       </div>

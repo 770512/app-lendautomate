@@ -1367,6 +1367,36 @@ const auditRouter = router({
       const { tenantId, ...opts } = input;
       return listAuditLogs(tenantId, opts);
     }),
+  // Batch 44: export filtered audit log as CSV (up to 5000 rows)
+  exportCsv: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      entityType: z.string().optional(),
+      entityId: z.string().optional(),
+      userId: z.number().optional(),
+      action: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const { tenantId, ...opts } = input;
+      const { data } = await listAuditLogs(tenantId, { ...opts, page: 1, limit: 5000 });
+      const escape = (v: unknown) => {
+        const s = v == null ? "" : String(v);
+        return s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const header = ["Timestamp", "Action", "Entity Type", "Entity ID", "User Email", "User ID", "IP Address", "Before", "After"].join(",");
+      const rows = data.map(r => [
+        escape(new Date(r.createdAt).toISOString()),
+        escape(r.action),
+        escape(r.entityType),
+        escape(r.entityId),
+        escape(r.userEmail),
+        escape(r.userId),
+        escape(r.ipAddress),
+        escape(r.before ? JSON.stringify(r.before) : ""),
+        escape(r.after ? JSON.stringify(r.after) : ""),
+      ].join(","));
+      return { csv: [header, ...rows].join("\n"), count: data.length };
+    }),
 });
 
 // ─────────────────────────────────────────────

@@ -31,6 +31,7 @@ const Users = lazy(() => import("./pages/Users"));
 const Roles = lazy(() => import("./pages/Roles"));
 const TenantConfig = lazy(() => import("./pages/TenantConfig"));
 const AuditLog = lazy(() => import("./pages/AuditLog"));
+const Tasks = lazy(() => import("./pages/Tasks"));
 const Leads = lazy(() => import("./pages/Leads"));
 const LeadIntake = lazy(() => import("./pages/LeadIntake"));
 const LeadDetail = lazy(() => import("./pages/LeadDetail"));
@@ -251,6 +252,7 @@ function Router() {
       <Route path="/roles" component={() => <ProtectedRoute component={Roles} skeleton={<TableSkeleton />} />} />
       <Route path="/tenants" component={() => <ProtectedRoute component={TenantConfig} skeleton={<FormSkeleton />} />} />
       <Route path="/audit" component={() => <ProtectedRoute component={AuditLog} skeleton={<TableSkeleton />} />} />
+      <Route path="/tasks" component={() => <ProtectedRoute component={Tasks} skeleton={<TableSkeleton />} />} />
       <Route path="/integrations" component={() => <ProtectedRoute component={IntegrationSettings} skeleton={<FormSkeleton />} />} />
       <Route path="/qb-field-mapping" component={() => <ProtectedRoute component={QBFieldMappingPage} skeleton={<FormSkeleton />} />} />
       <Route path="/notifications" component={() => <ProtectedRoute component={LenderNotificationSettings} skeleton={<FormSkeleton />} />} />
