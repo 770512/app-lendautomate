@@ -2399,6 +2399,29 @@ export default function TenantConfig() {
                       <option value="daily">Daily (09:00)</option>
                       <option value="weekly">Weekly (Mon 09:00)</option>
                     </select>
+                    {slaForm.scheduleEscalationDigest !== "off" && (() => {
+                      const now = new Date();
+                      let nextFire: Date;
+                      if (slaForm.scheduleEscalationDigest === "daily") {
+                        nextFire = new Date(now);
+                        nextFire.setHours(9, 0, 0, 0);
+                        if (nextFire <= now) nextFire.setDate(nextFire.getDate() + 1);
+                      } else {
+                        // weekly — next Monday at 09:00
+                        nextFire = new Date(now);
+                        const daysUntilMon = (8 - now.getDay()) % 7 || 7;
+                        nextFire.setDate(now.getDate() + daysUntilMon);
+                        nextFire.setHours(9, 0, 0, 0);
+                      }
+                      const isToday = nextFire.toDateString() === now.toDateString();
+                      const isTomorrow = nextFire.toDateString() === new Date(now.getTime() + 86400000).toDateString();
+                      const label = isToday ? "today" : isTomorrow ? "tomorrow" : nextFire.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+                      return (
+                        <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1">
+                          Next digest: {label} at 09:00 server time
+                        </p>
+                      );
+                    })()}
                   </div>
                   <div className="space-y-1.5">
                     <Label>Priority Escalation Threshold (days overdue)</Label>

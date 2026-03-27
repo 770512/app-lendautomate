@@ -22,7 +22,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Loader2, RefreshCw, ClipboardList, TrendingUp, Eye,
-  AlertTriangle, TrendingDown, ArrowUpDown, ArrowUp, ArrowDown, Search, X,
+  AlertTriangle, TrendingDown, ArrowUpDown, ArrowUp, ArrowDown, Search, X, Download,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -48,6 +48,26 @@ const PRIORITY_CHIPS: { value: PriorityFilter; label: string; className: string 
   { value: "high", label: "High", className: "bg-orange-100 text-orange-800 border border-orange-200 hover:bg-orange-200" },
   { value: "critical", label: "Critical", className: "bg-red-100 text-red-800 border border-red-200 hover:bg-red-200" },
 ];
+
+// ── CSV export helper ────────────────────────────────────────────────────────
+function downloadCsv(rows: Record<string, unknown>[], filename: string) {
+  if (rows.length === 0) return;
+  const keys = Object.keys(rows[0]);
+  const escape = (v: unknown) => {
+    const s = String(v ?? "");
+    return s.includes(",") || s.includes('"') || s.includes("\n")
+      ? `"${s.replace(/"/g, '""')}"`
+      : s;
+  };
+  const csv = [keys.join(","), ...rows.map((r) => keys.map((k) => escape(r[k])).join(","))].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 // ── My Tasks tab ─────────────────────────────────────────────────────────────
 type DueSortDir = "asc" | "desc" | "none";
@@ -451,6 +471,34 @@ function EscalationHistoryTab() {
               Reset {selectedIds.size} to Medium
             </Button>
           )}
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-xs gap-1.5"
+            disabled={filteredLogs.length === 0}
+            onClick={() => {
+              const rows = filteredLogs.map((log) => {
+                const meta = (log.metadata ?? {}) as Record<string, unknown>;
+                const before = (log.before ?? {}) as Record<string, unknown>;
+                const after = (log.after ?? {}) as Record<string, unknown>;
+                return {
+                  timestamp: new Date(log.createdAt).toLocaleString(),
+                  task_id: log.entityId,
+                  task_title: String(meta.taskTitle ?? `Task #${log.entityId}`),
+                  deal_id: String(meta.dealId ?? ""),
+                  priority_before: String(before.priority ?? "medium"),
+                  priority_after: String(after.priority ?? "high"),
+                  days_overdue: String(meta.overdueDays ?? ""),
+                  threshold_days: String(meta.thresholdDays ?? ""),
+                };
+              });
+              const ts = new Date().toISOString().slice(0, 10);
+              downloadCsv(rows as Record<string, unknown>[], `escalation-history-${ts}.csv`);
+            }}
+          >
+            <Download className="w-3.5 h-3.5" />
+            Download CSV
+          </Button>
           <Button variant="ghost" size="sm" onClick={() => refetch()}>
             <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refresh
           </Button>
@@ -634,6 +682,12 @@ function EscalationHistoryTab() {
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 export default function Tasks() {
+  const { data: myTasksData } = trpc.tasks.getMyTasks.useQuery(undefined);
+
+  const overdueCount = (myTasksData ?? []).filter(
+    (t) => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "completed" && t.status !== "cancelled"
+  ).length;
+
   return (
     <div className="space-y-6">
       <div>
@@ -646,6 +700,11 @@ export default function Tasks() {
           <TabsTrigger value="my-tasks" className="flex items-center gap-1.5">
             <ClipboardList className="w-4 h-4" />
             My Tasks
+            {overdueCount > 0 && (
+              <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold bg-red-500 text-white">
+                {overdueCount > 99 ? "99+" : overdueCount}
+              </span>
+            )}
           </TabsTrigger>
           <TabsTrigger value="escalation-history" className="flex items-center gap-1.5">
             <TrendingUp className="w-4 h-4" />
