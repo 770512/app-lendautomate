@@ -38,6 +38,7 @@ import { TranchesPage } from "@/pages/Tranches";
 import BorrowerPortalTab from "@/components/BorrowerPortalTab";
 import { LoanModificationRequest } from "@/components/LoanModificationRequest";
 import { EscrowPanel } from "@/components/EscrowPanel";
+import { SmsLogTab } from "@/components/SmsLogTab";
 import { FloatingCopilot } from '@/components/FloatingCopilot';
 import { LoanCopilot } from '@/components/LoanCopilot';
 
@@ -1140,6 +1141,7 @@ export default function LoanDetail() {
           <TabsTrigger value="portal-activity">Portal Activity</TabsTrigger>
           {/* Sprint 250: Escrow tab */}
           <TabsTrigger value="escrow">Escrow</TabsTrigger>
+          <TabsTrigger value="sms-log">SMS Log</TabsTrigger>
           {["construction", "rehab", "fix_and_flip", "bridge_construction"].includes(loan.productType ?? "") && (
             <TabsTrigger value="draws">Construction Draws</TabsTrigger>
           )}
@@ -2068,6 +2070,9 @@ export default function LoanDetail() {
         {/* Sprint 250: Escrow tab content — renders EscrowPanel for this loan */}
         <TabsContent value="escrow">
           <EscrowPanel loanId={loanId} />
+        </TabsContent>
+        <TabsContent value="sms-log">
+          <SmsLogTab loanId={loanId} />
         </TabsContent>
       </Tabs>
 

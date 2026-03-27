@@ -878,6 +878,9 @@ export const loans = mysqlTable("loans", {
   autoPayEnabled: boolean("autoPayEnabled").default(false).notNull(),
   autoPayMandateId: int("autoPayMandateId").references(() => achMandates.id),
   nsfCountThisYear: int("nsfCountThisYear").default(0).notNull(),
+  // SMS opt-out (TCPA compliance)
+  smsOptedOut: boolean("smsOptedOut").default(false).notNull(),
+  smsOptedOutAt: timestamp("smsOptedOutAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
@@ -6053,3 +6056,27 @@ export const dealTasks = mysqlTable("deal_tasks", {
 ]);
 export type DealTask = typeof dealTasks.$inferSelect;
 export type InsertDealTask = typeof dealTasks.$inferInsert;
+
+// ─────────────────────────────────────────────
+// SMS LOG (Twilio delivery tracking)
+// ─────────────────────────────────────────────
+export const smsLog = mysqlTable("sms_log", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  loanId: int("loanId").references(() => loans.id),
+  dealId: int("dealId").references(() => deals.id),
+  automationRuleId: int("automationRuleId"),
+  to: varchar("to", { length: 30 }).notNull(),
+  body: text("body").notNull(),
+  status: mysqlEnum("status", ["sent", "failed", "opted_out", "skipped"]).default("sent").notNull(),
+  twilioSid: varchar("twilioSid", { length: 64 }),
+  errorMessage: text("errorMessage"),
+  sentAt: timestamp("sentAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_sms_log_tenantId").on(t.tenantId),
+  index("idx_sms_log_loanId").on(t.loanId),
+  index("idx_sms_log_dealId").on(t.dealId),
+  index("idx_sms_log_sentAt").on(t.sentAt),
+]);
+export type SmsLog = typeof smsLog.$inferSelect;
+export type InsertSmsLog = typeof smsLog.$inferInsert;
