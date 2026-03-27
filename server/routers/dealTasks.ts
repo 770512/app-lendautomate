@@ -10,10 +10,10 @@
  */
 
 import { z } from "zod";
-import { eq, and, desc, asc, inArray, ne, count } from "drizzle-orm";
+import { eq, and, desc, asc, inArray, ne, count, lt, isNotNull } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { dealTasks, deals, users, borrowerNotifications } from "../../drizzle/schema";
+import { dealTasks, deals, users, borrowerNotifications, tenantSettings } from "../../drizzle/schema";
 import { TRPCError } from "@trpc/server";
 
 // ── Helper: insert a task_assigned notification for the assignee ─────────────
@@ -45,6 +45,57 @@ async function insertTaskAssignedNotification(
 }
 
 export const dealTasksRouter = router({
+  // ── Dry-run escalation preview (Batch 43) ─────────────────────────────────
+  previewEscalations: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = getDb();
+      const tenantId = (ctx.user as any).tenantId;
+      const now = new Date();
+
+      // Read this tenant's escalation threshold
+      const [settings] = await db
+        .select({ taskEscalationOverdueDays: tenantSettings.taskEscalationOverdueDays })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, tenantId))
+        .limit(1);
+
+      const thresholdDays = settings?.taskEscalationOverdueDays ?? 2;
+      const thresholdCutoff = new Date(now.getTime() - thresholdDays * 24 * 60 * 60 * 1000);
+
+      // Find medium-priority overdue tasks that would be escalated
+      const candidates = await db
+        .select({
+          id: dealTasks.id,
+          dealId: dealTasks.dealId,
+          title: dealTasks.title,
+          priority: dealTasks.priority,
+          status: dealTasks.status,
+          dueDate: dealTasks.dueDate,
+          assignedTo: dealTasks.assignedTo,
+        })
+        .from(dealTasks)
+        .where(
+          and(
+            eq(dealTasks.tenantId, tenantId),
+            eq(dealTasks.priority, "medium"),
+            isNotNull(dealTasks.dueDate),
+            lt(dealTasks.dueDate, thresholdCutoff),
+            ne(dealTasks.status, "completed"),
+            ne(dealTasks.status, "cancelled")
+          )
+        )
+        .orderBy(asc(dealTasks.dueDate));
+
+      return {
+        thresholdDays,
+        thresholdCutoff: thresholdCutoff.toISOString(),
+        tasks: candidates.map(t => ({
+          ...t,
+          overdueDays: Math.floor((now.getTime() - (t.dueDate?.getTime() ?? now.getTime())) / (24 * 60 * 60 * 1000)),
+        })),
+      };
+    }),
+
   // ── Count open tasks assigned to the current user (Batch 41 sidebar badge) ───
   getMyOpenTaskCount: protectedProcedure
     .query(async ({ ctx }) => {
@@ -326,6 +377,40 @@ export const dealTasksRouter = router({
           .update(dealTasks)
           .set({ priority: "medium" } as any)
           .where(inArray(dealTasks.id, ownedIds));
+
+        // Notify each unique assignee that their tasks were de-escalated
+        try {
+          // Fetch assignedTo for the owned tasks so we can group by assignee
+          const tasksWithAssignees = await db
+            .select({ id: dealTasks.id, dealId: dealTasks.dealId, title: dealTasks.title, assignedTo: dealTasks.assignedTo })
+            .from(dealTasks)
+            .where(inArray(dealTasks.id, ownedIds));
+
+          // Group tasks by assignee
+          const byAssignee = new Map<number, typeof tasksWithAssignees>();
+          for (const t of tasksWithAssignees) {
+            if (!t.assignedTo) continue;
+            if (!byAssignee.has(t.assignedTo)) byAssignee.set(t.assignedTo, []);
+            byAssignee.get(t.assignedTo)!.push(t);
+          }
+
+          // Insert one notification per assignee (skip if actor is the only assignee)
+          for (const [assigneeId, assigneeTasks] of byAssignee) {
+            if (assigneeId === userId) continue; // skip self-notification
+            const count = assigneeTasks.length;
+            const dealId = assigneeTasks[0].dealId;
+            const titles = assigneeTasks.slice(0, 3).map(t => `"${t.title}"`).join(", ");
+            const suffix = count > 3 ? ` and ${count - 3} more` : "";
+            await db.insert(borrowerNotifications).values({
+              loanId: dealId,
+              tenantId,
+              type: "task_assigned",
+              title: `${count} task${count > 1 ? "s" : ""} reset to Medium priority`,
+              body: `A supervisor has de-escalated ${count} task${count > 1 ? "s" : ""} assigned to you back to Medium priority: ${titles}${suffix}.`,
+              isRead: false,
+            } as any);
+          }
+        } catch { /* non-fatal */ }
       }
 
       return { updated: ownedIds.length, success: true };

@@ -1359,6 +1359,7 @@ const auditRouter = router({
       entityType: z.string().optional(),
       entityId: z.string().optional(),
       userId: z.number().optional(),
+      action: z.string().optional(),
       page: z.number().default(1),
       limit: z.number().default(50),
     }))

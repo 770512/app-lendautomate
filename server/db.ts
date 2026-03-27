@@ -444,7 +444,7 @@ export async function createAuditLog(data: InsertAuditLog) {
 }
 
 export async function listAuditLogs(tenantId: number, opts?: {
-  entityType?: string; entityId?: string; userId?: number;
+  entityType?: string; entityId?: string; userId?: number; action?: string;
   page?: number; limit?: number;
 }) {
   const db = await getDb();
@@ -457,6 +457,7 @@ export async function listAuditLogs(tenantId: number, opts?: {
   if (opts?.entityType) conditions.push(eq(auditLog.entityType, opts.entityType));
   if (opts?.entityId) conditions.push(eq(auditLog.entityId, opts.entityId));
   if (opts?.userId) conditions.push(eq(auditLog.userId, opts.userId));
+  if (opts?.action) conditions.push(eq(auditLog.action, opts.action));
 
   const data = await db.select().from(auditLog).where(and(...conditions)).limit(limit).offset(offset).orderBy(desc(auditLog.createdAt));
   const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(auditLog).where(and(...conditions));

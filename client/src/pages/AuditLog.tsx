@@ -9,7 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Activity, RefreshCw, Loader2, Eye } from "lucide-react";
+import { Activity, RefreshCw, Loader2, Eye, Zap } from "lucide-react";
 
 const ACTION_COLORS: Record<string, string> = {
   created: "bg-green-100 text-green-800 border-green-200",
@@ -23,12 +23,21 @@ const ACTION_COLORS: Record<string, string> = {
   permissions_assigned: "bg-indigo-100 text-indigo-800 border-indigo-200",
 };
 
-const ENTITY_TYPES = ["user", "user_role", "role", "role_permissions", "tenant", "tenant_settings", "product_config", "fee_config"];
+const ENTITY_TYPES = ["user", "user_role", "role", "role_permissions", "tenant", "tenant_settings", "product_config", "fee_config", "deal_task"];
+
+// Quick-filter presets: { label, entityType, action }
+const QUICK_FILTERS = [
+  { label: "Task Auto-Escalations", entityType: "deal_task", action: "priority_escalated", color: "bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200" },
+  { label: "Task Created", entityType: "deal_task", action: "created", color: "bg-green-100 text-green-800 border-green-300 hover:bg-green-200" },
+  { label: "User Logins", entityType: "user", action: "login", color: "bg-teal-100 text-teal-800 border-teal-300 hover:bg-teal-200" },
+  { label: "Role Changes", entityType: "user_role", action: "role_assigned", color: "bg-purple-100 text-purple-800 border-purple-300 hover:bg-purple-200" },
+];
 
 export default function AuditLog() {
   const { localUser } = useLocalAuth();
   const [page, setPage] = useState(1);
   const [entityType, setEntityType] = useState<string>("");
+  const [action, setAction] = useState<string>("");
   const [selectedLog, setSelectedLog] = useState<Record<string, unknown> | null>(null);
 
   const tenantId = localUser?.tenantId ?? 1;
@@ -36,9 +45,22 @@ export default function AuditLog() {
   const { data, isLoading, refetch } = trpc.audit.list.useQuery({
     tenantId,
     entityType: entityType || undefined,
+    action: action || undefined,
     page,
     limit: 50,
   }, { enabled: !!localUser });
+
+  function applyPreset(preset: typeof QUICK_FILTERS[number]) {
+    const isActive = entityType === preset.entityType && action === preset.action;
+    if (isActive) {
+      setEntityType("");
+      setAction("");
+    } else {
+      setEntityType(preset.entityType);
+      setAction(preset.action);
+    }
+    setPage(1);
+  }
 
   const logs = data?.data ?? [];
   const total = data?.total ?? 0;
@@ -58,11 +80,33 @@ export default function AuditLog() {
         </div>
       </div>
 
+      {/* Quick-filter presets */}
+      <div className="flex flex-wrap gap-2">
+        <span className="flex items-center gap-1 text-xs text-muted-foreground self-center">
+          <Zap className="w-3 h-3" /> Quick filters:
+        </span>
+        {QUICK_FILTERS.map((preset) => {
+          const isActive = entityType === preset.entityType && action === preset.action;
+          return (
+            <button
+              key={preset.label}
+              onClick={() => applyPreset(preset)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                isActive ? preset.color + " ring-2 ring-offset-1 ring-current" : "bg-muted text-muted-foreground border-border hover:bg-muted/80"
+              }`}
+            >
+              {preset.label}
+              {isActive && <span className="ml-1 opacity-60">✕</span>}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Filters */}
       <Card className="border shadow-sm">
         <CardContent className="p-4">
-          <div className="flex gap-3">
-            <Select value={entityType} onValueChange={(v) => { setEntityType(v === "all" ? "" : v); setPage(1); }}>
+          <div className="flex gap-3 flex-wrap">
+            <Select value={entityType || "all"} onValueChange={(v) => { setEntityType(v === "all" ? "" : v); setPage(1); }}>
               <SelectTrigger className="w-48">
                 <SelectValue placeholder="All entity types" />
               </SelectTrigger>
@@ -73,6 +117,20 @@ export default function AuditLog() {
                 ))}
               </SelectContent>
             </Select>
+            <Input
+              placeholder="Filter by action (e.g. priority_escalated)"
+              value={action}
+              onChange={(e) => { setAction(e.target.value); setPage(1); }}
+              className="w-64 h-9 text-sm"
+            />
+            {(entityType || action) && (
+              <button
+                onClick={() => { setEntityType(""); setAction(""); setPage(1); }}
+                className="text-xs text-muted-foreground hover:text-foreground underline self-center"
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         </CardContent>
       </Card>

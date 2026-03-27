@@ -20,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp, AlertTriangle, Sun, Moon, Bell, MessageSquare } from "lucide-react"
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp, AlertTriangle, Sun, Moon, Bell, MessageSquare, RefreshCw } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 
@@ -229,6 +229,7 @@ export default function TenantConfig() {
 
   const { data: tenant, refetch: refetchTenant } = trpc.tenants.get.useQuery({ id: tenantId });
   const { data: settings, refetch: refetchSettings } = trpc.tenants.getSettings.useQuery({ tenantId });
+  const { data: escalationPreview, isLoading: escalationPreviewLoading, refetch: refetchEscalationPreview } = trpc.tasks.previewEscalations.useQuery(undefined, { enabled: !!localUser });
   const { data: products, refetch: refetchProducts } = trpc.productConfig.list.useQuery({ tenantId });
   const { data: fees, refetch: refetchFees } = trpc.feeConfig.list.useQuery({ tenantId });
 
@@ -2390,6 +2391,54 @@ export default function TenantConfig() {
                     />
                   </div>
                 </div>
+                {/* ── Escalation Dry-Run Preview ─────────────────────────── */}
+                <div className="border rounded-lg p-4 bg-amber-50/50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-amber-800 dark:text-amber-300">Escalation Dry-Run Preview</span>
+                      <span className="text-xs text-muted-foreground">(read-only — shows what the nightly cron would escalate right now)</span>
+                    </div>
+                    <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => refetchEscalationPreview()} disabled={escalationPreviewLoading}>
+                      {escalationPreviewLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                    </Button>
+                  </div>
+                  {escalationPreviewLoading ? (
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
+                      <Loader2 className="w-4 h-4 animate-spin" /> Loading preview...
+                    </div>
+                  ) : escalationPreview && escalationPreview.tasks.length > 0 ? (
+                    <>
+                      <p className="text-xs text-amber-700 dark:text-amber-400">
+                        {escalationPreview.tasks.length} task{escalationPreview.tasks.length !== 1 ? "s" : ""} would be escalated to <strong>High</strong> priority (threshold: {escalationPreview.thresholdDays} day{escalationPreview.thresholdDays !== 1 ? "s" : ""} overdue).
+                      </p>
+                      <div className="overflow-x-auto rounded border border-amber-200 dark:border-amber-800">
+                        <table className="w-full text-xs">
+                          <thead className="bg-amber-100/70 dark:bg-amber-900/30">
+                            <tr>
+                              <th className="text-left px-3 py-2 font-medium text-amber-800 dark:text-amber-300">Task</th>
+                              <th className="text-left px-3 py-2 font-medium text-amber-800 dark:text-amber-300">Status</th>
+                              <th className="text-left px-3 py-2 font-medium text-amber-800 dark:text-amber-300">Due Date</th>
+                              <th className="text-right px-3 py-2 font-medium text-amber-800 dark:text-amber-300">Days Overdue</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-amber-100 dark:divide-amber-900">
+                            {escalationPreview.tasks.map((t) => (
+                              <tr key={t.id} className="hover:bg-amber-50 dark:hover:bg-amber-950/30">
+                                <td className="px-3 py-2 font-medium text-foreground max-w-[200px] truncate">{t.title}</td>
+                                <td className="px-3 py-2 capitalize text-muted-foreground">{t.status.replace(/_/g, " ")}</td>
+                                <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">{t.dueDate ? new Date(t.dueDate).toLocaleDateString() : "—"}</td>
+                                <td className="px-3 py-2 text-right font-semibold text-amber-700 dark:text-amber-400">{t.overdueDays}d</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-xs text-muted-foreground py-2">No tasks would be escalated with the current threshold. All medium-priority tasks are within the allowed overdue window.</p>
+                  )}
+                </div>
+
                 <div className="flex justify-end pt-1">
                   <Button onClick={saveSlaSettings} disabled={updateSettings.isPending} size="sm">
                     {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save</>}
