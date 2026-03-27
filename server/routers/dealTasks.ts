@@ -11,7 +11,7 @@
 
 import { z } from "zod";
 import { eq, and, desc, asc, inArray, ne, count, lt, isNotNull } from "drizzle-orm";
-import { protectedProcedure, router } from "../_core/trpc";
+import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { dealTasks, deals, users, borrowerNotifications, tenantSettings } from "../../drizzle/schema";
 import { TRPCError } from "@trpc/server";
@@ -543,5 +543,32 @@ export const dealTasksRouter = router({
       });
 
       return { sent: result.sent, count: candidates.length };
+    }),
+
+  /**
+   * tasks.unsubscribeDigest — public one-click unsubscribe
+   * Verifies a signed HMAC token and sets scheduleEscalationDigest = "off"
+   * for the tenant identified in the token. No login required.
+   */
+  unsubscribeDigest: publicProcedure
+    .input(z.object({
+      token: z.string().min(1),
+      tenantId: z.number().int().positive(),
+    }))
+    .mutation(async ({ input }) => {
+      const { createHmac } = await import("node:crypto");
+      const secret = process.env.JWT_SECRET ?? "";
+      const expected = createHmac("sha256", secret)
+        .update(`unsub:${input.tenantId}`)
+        .digest("hex");
+      if (input.token !== expected) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid or expired unsubscribe token." });
+      }
+      const db = getDb();
+      await db
+        .update(tenantSettings)
+        .set({ scheduleEscalationDigest: "off" })
+        .where(eq(tenantSettings.tenantId, input.tenantId));
+      return { success: true };
     }),
 });

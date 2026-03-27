@@ -1,10 +1,12 @@
 /**
- * Tasks Page — Batch 45
+ * Tasks Page — Batch 46
  *
  * Two tabs:
  *  1. My Tasks — open tasks assigned to the current user across all deals
  *     + priority filter chips (All / High / Critical)
+ *     + due-date sort toggle (asc / desc)
  *  2. Escalation History — audit_log entries for action = "priority_escalated"
+ *     + task-title search box
  *     + checkbox column + bulk "Reset to medium" action
  */
 import { useState, useMemo } from "react";
@@ -13,11 +15,15 @@ import { useLocalAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Loader2, RefreshCw, ClipboardList, TrendingUp, Eye, AlertTriangle, TrendingDown } from "lucide-react";
+import {
+  Loader2, RefreshCw, ClipboardList, TrendingUp, Eye,
+  AlertTriangle, TrendingDown, ArrowUpDown, ArrowUp, ArrowDown, Search, X,
+} from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 
@@ -44,16 +50,31 @@ const PRIORITY_CHIPS: { value: PriorityFilter; label: string; className: string 
 ];
 
 // ── My Tasks tab ─────────────────────────────────────────────────────────────
+type DueSortDir = "asc" | "desc" | "none";
+
 function MyTasksTab() {
   const { data: tasks, isLoading, refetch } = trpc.tasks.getMyTasks.useQuery(undefined);
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
+  const [dueSortDir, setDueSortDir] = useState<DueSortDir>("none");
   const [, navigate] = useLocation();
+
+  // Cycle: none → asc → desc → none
+  function cycleDueSort() {
+    setDueSortDir((prev) => (prev === "none" ? "asc" : prev === "asc" ? "desc" : "none"));
+  }
 
   const filteredTasks = useMemo(() => {
     if (!tasks) return [];
-    if (priorityFilter === "all") return tasks;
-    return tasks.filter((t) => t.priority === priorityFilter);
-  }, [tasks, priorityFilter]);
+    let result = priorityFilter === "all" ? tasks : tasks.filter((t) => t.priority === priorityFilter);
+    if (dueSortDir !== "none") {
+      result = [...result].sort((a, b) => {
+        const da = a.dueDate ? new Date(a.dueDate).getTime() : Infinity;
+        const db = b.dueDate ? new Date(b.dueDate).getTime() : Infinity;
+        return dueSortDir === "asc" ? da - db : db - da;
+      });
+    }
+    return result;
+  }, [tasks, priorityFilter, dueSortDir]);
 
   if (isLoading) {
     return (
@@ -65,6 +86,8 @@ function MyTasksTab() {
 
   const now = new Date();
 
+  const DueSortIcon = dueSortDir === "asc" ? ArrowUp : dueSortDir === "desc" ? ArrowDown : ArrowUpDown;
+
   return (
     <div className="space-y-4">
       {/* Header row */}
@@ -72,33 +95,61 @@ function MyTasksTab() {
         <p className="text-sm text-muted-foreground">
           {filteredTasks.length} task{filteredTasks.length !== 1 ? "s" : ""}
           {priorityFilter !== "all" ? ` with ${priorityFilter} priority` : " assigned to you"}
+          {dueSortDir !== "none" && (
+            <span className="ml-1 text-xs text-blue-600">
+              · sorted by due date {dueSortDir === "asc" ? "(earliest first)" : "(latest first)"}
+            </span>
+          )}
         </p>
         <Button variant="ghost" size="sm" onClick={() => refetch()}>
           <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refresh
         </Button>
       </div>
 
-      {/* Priority filter chips */}
-      <div className="flex items-center gap-2">
-        <span className="text-xs text-muted-foreground font-medium mr-1">Priority:</span>
-        {PRIORITY_CHIPS.map((chip) => (
-          <button
-            key={chip.value}
-            onClick={() => setPriorityFilter(chip.value)}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${chip.className} ${
-              priorityFilter === chip.value
-                ? "ring-2 ring-offset-1 ring-current opacity-100"
-                : "opacity-70"
-            }`}
-          >
-            {chip.label}
-            {chip.value !== "all" && tasks && (
-              <span className="ml-1 opacity-60">
-                ({tasks.filter((t) => t.priority === chip.value).length})
-              </span>
-            )}
-          </button>
-        ))}
+      {/* Filter + sort row */}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground font-medium mr-1">Priority:</span>
+          {PRIORITY_CHIPS.map((chip) => (
+            <button
+              key={chip.value}
+              onClick={() => setPriorityFilter(chip.value)}
+              className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${chip.className} ${
+                priorityFilter === chip.value
+                  ? "ring-2 ring-offset-1 ring-current opacity-100"
+                  : "opacity-70"
+              }`}
+            >
+              {chip.label}
+              {chip.value !== "all" && tasks && (
+                <span className="ml-1 opacity-60">
+                  ({tasks.filter((t) => t.priority === chip.value).length})
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {/* Due-date sort toggle */}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={cycleDueSort}
+          className={`text-xs gap-1.5 ${dueSortDir !== "none" ? "border-blue-400 text-blue-700 bg-blue-50" : ""}`}
+          title={
+            dueSortDir === "none"
+              ? "Sort by due date (earliest first)"
+              : dueSortDir === "asc"
+              ? "Sort by due date (latest first)"
+              : "Clear due-date sort"
+          }
+        >
+          <DueSortIcon className="w-3.5 h-3.5" />
+          Due Date
+          {dueSortDir !== "none" && (
+            <span className="ml-0.5 text-blue-500">{dueSortDir === "asc" ? "↑" : "↓"}</span>
+          )}
+        </Button>
       </div>
 
       {/* Table or empty state */}
@@ -124,7 +175,16 @@ function MyTasksTab() {
                   <TableHead>Deal</TableHead>
                   <TableHead>Priority</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Due Date</TableHead>
+                  <TableHead>
+                    <button
+                      className="flex items-center gap-1 hover:text-foreground transition-colors"
+                      onClick={cycleDueSort}
+                      title="Toggle due-date sort"
+                    >
+                      Due Date
+                      <DueSortIcon className={`w-3 h-3 ${dueSortDir !== "none" ? "text-blue-600" : "text-muted-foreground/50"}`} />
+                    </button>
+                  </TableHead>
                   <TableHead>Source</TableHead>
                 </TableRow>
               </TableHeader>
@@ -188,6 +248,7 @@ function EscalationHistoryTab() {
   const utils = trpc.useUtils();
 
   const [page, setPage] = useState(1);
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedLog, setSelectedLog] = useState<Record<string, unknown> | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
@@ -201,6 +262,17 @@ function EscalationHistoryTab() {
 
   const logs = data?.data ?? [];
   const total = data?.total ?? 0;
+
+  // Client-side task-title search filter
+  const filteredLogs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return logs;
+    return logs.filter((log) => {
+      const meta = (log.metadata ?? {}) as Record<string, unknown>;
+      const title = String(meta.taskTitle ?? `Task #${log.entityId}`).toLowerCase();
+      return title.includes(q);
+    });
+  }, [logs, searchQuery]);
 
   // Bulk reset-to-medium mutation
   const bulkReset = trpc.tasks.bulkUpdateTasks.useMutation({
@@ -220,19 +292,19 @@ function EscalationHistoryTab() {
   const selectedTaskIds = useMemo(() => {
     return Array.from(selectedIds)
       .map((logId) => {
-        const log = logs.find((l) => l.id === logId);
+        const log = filteredLogs.find((l) => l.id === logId);
         return log ? Number(log.entityId) : null;
       })
       .filter((id): id is number => id !== null && !isNaN(id));
-  }, [selectedIds, logs]);
+  }, [selectedIds, filteredLogs]);
 
-  const allOnPageSelected = logs.length > 0 && logs.every((l) => selectedIds.has(l.id));
+  const allOnPageSelected = filteredLogs.length > 0 && filteredLogs.every((l) => selectedIds.has(l.id));
 
   function toggleSelectAll() {
     if (allOnPageSelected) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(logs.map((l) => l.id)));
+      setSelectedIds(new Set(filteredLogs.map((l) => l.id)));
     }
   }
 
@@ -250,11 +322,41 @@ function EscalationHistoryTab() {
     bulkReset.mutate({ taskIds: selectedTaskIds, action: "reset_to_medium" });
   }
 
+  function clearSearch() {
+    setSearchQuery("");
+    setSelectedIds(new Set());
+  }
+
   return (
     <div className="space-y-4">
       {/* Header row */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">{total} escalation event{total !== 1 ? "s" : ""} recorded</p>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          {/* Search box */}
+          <div className="relative flex-1 max-w-xs">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+            <Input
+              placeholder="Search by task title…"
+              value={searchQuery}
+              onChange={(e) => { setSearchQuery(e.target.value); setSelectedIds(new Set()); }}
+              className="pl-8 h-8 text-sm"
+            />
+            {searchQuery && (
+              <button
+                onClick={clearSearch}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <p className="text-sm text-muted-foreground whitespace-nowrap">
+            {searchQuery
+              ? `${filteredLogs.length} of ${total} event${total !== 1 ? "s" : ""}`
+              : `${total} escalation event${total !== 1 ? "s" : ""} recorded`}
+          </p>
+        </div>
+
         <div className="flex items-center gap-2">
           {selectedIds.size > 0 && (
             <Button
@@ -284,13 +386,22 @@ function EscalationHistoryTab() {
             <div className="flex items-center justify-center py-16">
               <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
             </div>
-          ) : logs.length === 0 ? (
+          ) : filteredLogs.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <TrendingUp className="w-10 h-10 text-muted-foreground/40 mb-3" />
-              <p className="font-medium text-muted-foreground">No escalation events yet</p>
-              <p className="text-sm text-muted-foreground/70 mt-1">
-                Auto-escalations will appear here once the nightly cron promotes medium tasks to high priority
+              <p className="font-medium text-muted-foreground">
+                {searchQuery ? `No escalation events matching "${searchQuery}"` : "No escalation events yet"}
               </p>
+              <p className="text-sm text-muted-foreground/70 mt-1">
+                {searchQuery
+                  ? "Try a different search term or clear the search"
+                  : "Auto-escalations will appear here once the nightly cron promotes medium tasks to high priority"}
+              </p>
+              {searchQuery && (
+                <Button variant="ghost" size="sm" className="mt-3" onClick={clearSearch}>
+                  Clear search
+                </Button>
+              )}
             </div>
           ) : (
             <Table>
@@ -312,11 +423,31 @@ function EscalationHistoryTab() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {logs.map((log) => {
+                {filteredLogs.map((log) => {
                   const meta = (log.metadata ?? {}) as Record<string, unknown>;
                   const before = (log.before ?? {}) as Record<string, unknown>;
                   const after = (log.after ?? {}) as Record<string, unknown>;
                   const isSelected = selectedIds.has(log.id);
+                  const taskTitle = String(meta.taskTitle ?? `Task #${log.entityId}`);
+
+                  // Highlight search match in title
+                  const q = searchQuery.trim().toLowerCase();
+                  let titleEl: React.ReactNode = taskTitle;
+                  if (q) {
+                    const idx = taskTitle.toLowerCase().indexOf(q);
+                    if (idx !== -1) {
+                      titleEl = (
+                        <>
+                          {taskTitle.slice(0, idx)}
+                          <mark className="bg-yellow-200 text-yellow-900 rounded-sm px-0.5">
+                            {taskTitle.slice(idx, idx + q.length)}
+                          </mark>
+                          {taskTitle.slice(idx + q.length)}
+                        </>
+                      );
+                    }
+                  }
+
                   return (
                     <TableRow key={log.id} className={isSelected ? "bg-amber-50/60" : undefined}>
                       <TableCell onClick={(e) => e.stopPropagation()}>
@@ -330,7 +461,7 @@ function EscalationHistoryTab() {
                         {new Date(log.createdAt).toLocaleString()}
                       </TableCell>
                       <TableCell>
-                        <p className="text-sm font-medium">{String(meta.taskTitle ?? `Task #${log.entityId}`)}</p>
+                        <p className="text-sm font-medium">{titleEl}</p>
                         {meta.dealId && (
                           <p className="text-xs text-muted-foreground">Deal #{String(meta.dealId)}</p>
                         )}

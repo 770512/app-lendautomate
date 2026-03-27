@@ -18,10 +18,17 @@
  */
 
 import cron from "node-cron";
+import { createHmac } from "node:crypto";
 import { and, eq, lt, isNotNull, ne, inArray } from "drizzle-orm";
 import { getDb } from "./db";
 import { dealTasks, borrowerNotifications, tenantSettings, auditLog, users } from "../drizzle/schema";
 import { sendEmail } from "./_core/email";
+
+/** Generate a deterministic HMAC token for one-click unsubscribe. */
+function makeUnsubToken(tenantId: number): string {
+  const secret = process.env.JWT_SECRET ?? "";
+  return createHmac("sha256", secret).update(`unsub:${tenantId}`).digest("hex");
+}
 
 export function startTaskPriorityEscalationCron() {
   // Run every day at 09:00 server time
@@ -193,7 +200,12 @@ export async function runTaskPriorityEscalation(): Promise<{ escalated: number }
           )
           .join("");
 
-        const html = `
+        // Build per-tenant unsubscribe URL (appended per-admin email below)
+        const unsubToken = makeUnsubToken(tenantId);
+        const appOrigin = process.env.APP_ORIGIN ?? "https://app.lendautomate.com";
+        const unsubUrl = `${appOrigin}/tasks/unsubscribe?tenantId=${tenantId}&token=${unsubToken}`;
+
+        const baseHtml = `
           <div style="font-family:sans-serif;max-width:600px;margin:0 auto;color:#1a1a1a;">
             <h2 style="color:#b45309;margin-bottom:4px;">Task Escalation Digest</h2>
             <p style="color:#666;font-size:14px;margin-top:0;">${now.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}</p>
@@ -212,6 +224,11 @@ export async function runTaskPriorityEscalation(): Promise<{ escalated: number }
               This digest is sent ${schedule === "weekly" ? "every Monday" : "daily"} at 09:00.
               To change the schedule, go to <strong>Tenant Settings → Task Reminders &amp; Escalation</strong>.
             </p>
+            <p style="font-size:11px;color:#ccc;margin-top:8px;border-top:1px solid #f0f0f0;padding-top:8px;">
+              Don't want these emails?
+              <a href="${unsubUrl}" style="color:#b45309;text-decoration:underline;">Unsubscribe from escalation digests</a>
+              (no login required).
+            </p>
           </div>`;
 
         for (const admin of adminUsers) {
@@ -219,7 +236,7 @@ export async function runTaskPriorityEscalation(): Promise<{ escalated: number }
             await sendEmail({
               to: admin.email,
               subject: `[Escalation Digest] ${escalatedTasks.length} task${escalatedTasks.length !== 1 ? "s" : ""} promoted to High — ${now.toLocaleDateString()}`,
-              html,
+              html: baseHtml,
             });
           } catch (emailErr) {
             console.error(`[TaskEscalation] Digest email failed for ${admin.email}:`, emailErr);
