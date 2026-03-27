@@ -375,6 +375,85 @@ export const dripCampaignsRouter = router({
       return { logs: rows, total: Number(countRows[0]?.count ?? 0) };
     }),
 
+  /** Per-step analytics: open rate, click rate, unsubscribe rate, A/B breakdown */
+  getStepAnalytics: protectedProcedure
+    .input(z.object({ campaignId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+      const steps = await db.select().from(dripCampaignSteps)
+        .where(and(eq(dripCampaignSteps.campaignId, input.campaignId), eq(dripCampaignSteps.tenantId, tenantId)))
+        .orderBy(asc(dripCampaignSteps.stepOrder));
+      const stepMetrics = await db.select({
+        stepId: dripSendLog.stepId,
+        variant: dripSendLog.variant,
+        total:   sql<number>`count(*)`,
+        sent:    sql<number>`sum(case when ${dripSendLog.status} = 'sent' then 1 else 0 end)`,
+        failed:  sql<number>`sum(case when ${dripSendLog.status} = 'failed' then 1 else 0 end)`,
+        opened:  sql<number>`sum(case when ${dripSendLog.openedAt} is not null then 1 else 0 end)`,
+        clicked: sql<number>`sum(case when ${dripSendLog.clickedAt} is not null then 1 else 0 end)`,
+        unsub:   sql<number>`sum(case when ${dripSendLog.unsubscribedAt} is not null then 1 else 0 end)`,
+      }).from(dripSendLog)
+        .where(and(eq(dripSendLog.campaignId, input.campaignId), eq(dripSendLog.tenantId, tenantId)))
+        .groupBy(dripSendLog.stepId, dripSendLog.variant);
+      const analytics = steps.map((step) => {
+        const aData = stepMetrics.find(r => r.stepId === step.id && r.variant === "A");
+        const bData = stepMetrics.find(r => r.stepId === step.id && r.variant === "B");
+        const totalSent = Number(aData?.sent ?? 0) + Number(bData?.sent ?? 0);
+        const totalOpened = Number(aData?.opened ?? 0) + Number(bData?.opened ?? 0);
+        const totalClicked = Number(aData?.clicked ?? 0) + Number(bData?.clicked ?? 0);
+        const totalUnsub = Number(aData?.unsub ?? 0) + Number(bData?.unsub ?? 0);
+        const pct = (n: number) => totalSent > 0 ? Math.round((n / totalSent) * 1000) / 10 : 0;
+        return {
+          stepId: step.id,
+          stepOrder: step.stepOrder,
+          stepName: step.name,
+          channelType: step.channelType,
+          delayDays: step.delayDays,
+          totalSent,
+          totalFailed: Number(aData?.failed ?? 0) + Number(bData?.failed ?? 0),
+          openRate: pct(totalOpened),
+          clickRate: pct(totalClicked),
+          unsubRate: pct(totalUnsub),
+          abSplit: step.abTestRatio != null ? {
+            aVariant: { sent: Number(aData?.sent ?? 0), opened: Number(aData?.opened ?? 0), clicked: Number(aData?.clicked ?? 0), subject: step.subjectLineA },
+            bVariant: { sent: Number(bData?.sent ?? 0), opened: Number(bData?.opened ?? 0), clicked: Number(bData?.clicked ?? 0), subject: step.subjectLineB },
+          } : null,
+        };
+      });
+      const totals = analytics.reduce((acc, s) => ({
+        totalSent: acc.totalSent + s.totalSent,
+        totalOpened: acc.totalOpened + Math.round(s.openRate * s.totalSent / 100),
+        totalClicked: acc.totalClicked + Math.round(s.clickRate * s.totalSent / 100),
+        totalUnsub: acc.totalUnsub + Math.round(s.unsubRate * s.totalSent / 100),
+      }), { totalSent: 0, totalOpened: 0, totalClicked: 0, totalUnsub: 0 });
+      return { steps: analytics, totals };
+    }),
+
+  /** Track open/click/unsubscribe via tracking token */
+  trackEngagement: protectedProcedure
+    .input(z.object({
+      token: z.string(),
+      event: z.enum(["open", "click", "unsubscribe"]),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db.select().from(dripSendLog)
+        .where(eq(dripSendLog.trackingToken, input.token)).limit(1);
+      if (!rows.length) throw new TRPCError({ code: "NOT_FOUND" });
+      const now = new Date();
+      const update: Record<string, Date> = {};
+      if (input.event === "open" && !rows[0].openedAt) update.openedAt = now;
+      if (input.event === "click" && !rows[0].clickedAt) update.clickedAt = now;
+      if (input.event === "unsubscribe" && !rows[0].unsubscribedAt) update.unsubscribedAt = now;
+      if (Object.keys(update).length) {
+        await db.update(dripSendLog).set(update).where(eq(dripSendLog.id, rows[0].id));
+      }
+      return { ok: true };
+    }),
+
   /** Aggregate stats for all campaigns */
   getStats: protectedProcedure
     .query(async ({ ctx }) => {

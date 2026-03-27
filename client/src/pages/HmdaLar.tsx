@@ -1029,6 +1029,11 @@ export default function HmdaLar() {
     onError: (err) => toast.error(err.message),
   });
   const [showAnnualFiling, setShowAnnualFiling] = useState(false);
+  const [annualFilingStep, setAnnualFilingStep] = useState<"checklist" | "validate" | "export">("checklist");
+  const { data: checklistData, isLoading: checklistLoading, refetch: refetchChecklist } = trpc.hmda.preSubmissionChecklist.useQuery(
+    { filingYear: filingYear ?? CURRENT_YEAR },
+    { enabled: showAnnualFiling && annualFilingStep === "checklist" }
+  );
   const [annualFilingDryRun, setAnnualFilingDryRun] = useState<{
     totalRecords: number; validCount: number; invalidCount: number;
     validationErrors: { id: number; missingFields: string[] }[];
@@ -1324,14 +1329,73 @@ export default function HmdaLar() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            {!annualFilingDryRun ? (
+            {annualFilingStep === "checklist" ? (
+              <>
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">
+                    Pre-flight checks for <strong>{filingYear ?? CURRENT_YEAR}</strong>. All checks must pass before generating the final LAR file.
+                  </p>
+                  {checklistLoading ? (
+                    <div className="space-y-2">
+                      {[...Array(6)].map((_, i) => (
+                        <div key={i} className="h-10 bg-muted rounded animate-pulse" />
+                      ))}
+                    </div>
+                  ) : checklistData ? (
+                    <div className="space-y-1.5">
+                      {checklistData.checks.map(check => (
+                        <div key={check.id} className={`flex items-start gap-2.5 rounded p-2.5 text-sm ${
+                          check.status === "pass" ? "bg-green-50 dark:bg-green-950/30" :
+                          check.status === "fail" ? "bg-red-50 dark:bg-red-950/30" :
+                          "bg-amber-50 dark:bg-amber-950/30"
+                        }`}>
+                          {check.status === "pass" ? (
+                            <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-green-600" />
+                          ) : check.status === "fail" ? (
+                            <AlertCircle className="h-4 w-4 mt-0.5 shrink-0 text-red-600" />
+                          ) : (
+                            <AlertCircle className="h-4 w-4 mt-0.5 shrink-0 text-amber-600" />
+                          )}
+                          <div className="min-w-0">
+                            <p className={`font-medium ${
+                              check.status === "pass" ? "text-green-800 dark:text-green-300" :
+                              check.status === "fail" ? "text-red-800 dark:text-red-300" :
+                              "text-amber-800 dark:text-amber-300"
+                            }`}>{check.label}</p>
+                            <p className="text-xs text-muted-foreground mt-0.5">{check.message}</p>
+                          </div>
+                        </div>
+                      ))}
+                      <div className="flex items-center gap-3 pt-1 text-xs text-muted-foreground">
+                        <span className="text-green-700 dark:text-green-400">{checklistData.passCount} passed</span>
+                        {checklistData.failCount > 0 && <span className="text-red-700 dark:text-red-400">{checklistData.failCount} failed</span>}
+                        {checklistData.warnCount > 0 && <span className="text-amber-700 dark:text-amber-400">{checklistData.warnCount} warnings</span>}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => { setShowAnnualFiling(false); setAnnualFilingStep("checklist"); }}>Cancel</Button>
+                  <Button variant="outline" size="sm" onClick={() => refetchChecklist()} disabled={checklistLoading}>
+                    <RefreshCw className={`h-3.5 w-3.5 mr-1 ${checklistLoading ? "animate-spin" : ""}`} /> Refresh
+                  </Button>
+                  <Button
+                    onClick={() => setAnnualFilingStep("validate")}
+                    disabled={!checklistData || checklistData.failCount > 0}
+                  >
+                    {checklistData?.failCount === 0 ? "Continue to Validation" : `${checklistData?.failCount ?? "…"} check(s) failed`}
+                  </Button>
+                </DialogFooter>
+              </>
+            ) : !annualFilingDryRun ? (
               <>
                 <p className="text-sm text-muted-foreground">
-                  Step 1: Run validation to check all submitted records for missing required fields before generating the final LAR file.
+                  Step 2: Run validation to check all submitted records for missing required fields before generating the final LAR file.
                   Filing year: <strong>{filingYear ?? CURRENT_YEAR}</strong>
                 </p>
                 <DialogFooter>
-                  <Button variant="outline" onClick={() => setShowAnnualFiling(false)}>Cancel</Button>
+                  <Button variant="outline" onClick={() => setAnnualFilingStep("checklist")}>Back</Button>
+                  <Button variant="outline" onClick={() => { setShowAnnualFiling(false); setAnnualFilingStep("checklist"); }}>Cancel</Button>
                   <Button
                     onClick={() => annualFilingMutation.mutate({ filingYear: filingYear ?? CURRENT_YEAR, dryRun: true })}
                     disabled={annualFilingMutation.isPending}

@@ -48,7 +48,14 @@ import {
   DollarSign,
   Loader2,
   Building2,
+  History,
+  CheckCircle2,
+  XCircle,
+  Clock,
 } from "lucide-react";
+import {
+  Tabs, TabsContent, TabsList, TabsTrigger,
+} from "@/components/ui/tabs";
 
 // ─── Stripe Elements card form ────────────────────────────────────────────────
 function CardSetupForm({
@@ -220,6 +227,16 @@ export default function PaymentVault() {
   } | null>(null);
   const [chargeTarget, setChargeTarget] = useState<{ id: number; label: string } | null>(null);
   const [filterDealId, setFilterDealId] = useState<string>("");
+  const [mainTab, setMainTab] = useState("methods");
+  const [chargeLogPage, setChargeLogPage] = useState(1);
+  const { data: chargeLogData } = trpc.vault.listChargeLogs.useQuery(
+    { page: chargeLogPage, pageSize: 25 },
+    { enabled: mainTab === "history" }
+  );
+  const { data: chargeStats } = trpc.vault.chargeStats.useQuery(
+    undefined,
+    { enabled: mainTab === "history" }
+  );
 
   // Borrower info for new card
   const [borrowerEmail, setBorrowerEmail] = useState("");
@@ -290,6 +307,13 @@ export default function PaymentVault() {
         </div>
       </div>
 
+      <Tabs value={mainTab} onValueChange={setMainTab}>
+        <TabsList>
+          <TabsTrigger value="methods" className="flex items-center gap-1"><CreditCard className="h-3.5 w-3.5" />Payment Methods</TabsTrigger>
+          <TabsTrigger value="history" className="flex items-center gap-1"><History className="h-3.5 w-3.5" />Charge History</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="methods" className="pt-4 space-y-4">
       {/* Filter */}
       <div className="flex items-center gap-3">
         <Label className="shrink-0">Filter by Deal ID</Label>
@@ -413,6 +437,83 @@ export default function PaymentVault() {
           </TableBody>
         </Table>
       </div>
+
+        </TabsContent>
+
+        {/* Charge History tab */}
+        <TabsContent value="history" className="pt-4 space-y-4">
+          {/* Stats row */}
+          {chargeStats && (
+            <div className="grid grid-cols-4 gap-3">
+              {[
+                { label: "Total Charged", value: `$${(chargeStats.totalAmountCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`, icon: <DollarSign className="h-4 w-4" /> },
+                { label: "Succeeded", value: chargeStats.succeeded, icon: <CheckCircle2 className="h-4 w-4 text-green-600" /> },
+                { label: "Failed", value: chargeStats.failed, icon: <XCircle className="h-4 w-4 text-red-600" /> },
+                { label: "Pending", value: chargeStats.pending, icon: <Clock className="h-4 w-4 text-amber-600" /> },
+              ].map(s => (
+                <div key={s.label} className="rounded-lg border p-3 flex items-center gap-3">
+                  {s.icon}
+                  <div>
+                    <p className="text-xs text-muted-foreground">{s.label}</p>
+                    <p className="text-lg font-bold">{s.value}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Vault Method</TableHead>
+                  <TableHead>Amount</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Description</TableHead>
+                  <TableHead>Payment Intent</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {!chargeLogData || chargeLogData.logs.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center text-muted-foreground py-10">
+                      <History className="h-8 w-8 mx-auto mb-2 opacity-30" />
+                      No charge history yet
+                    </TableCell>
+                  </TableRow>
+                ) : chargeLogData.logs.map(log => (
+                  <TableRow key={log.id}>
+                    <TableCell className="text-xs text-muted-foreground whitespace-nowrap">{new Date(log.createdAt).toLocaleString()}</TableCell>
+                    <TableCell className="text-sm">{log.vaultId}</TableCell>
+                    <TableCell className="font-medium">${(log.amountCents / 100).toFixed(2)}</TableCell>
+                    <TableCell>
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${
+                        log.status === "succeeded" ? "bg-green-100 text-green-800" :
+                        log.status === "failed" ? "bg-red-100 text-red-700" :
+                        log.status === "canceled" ? "bg-slate-100 text-slate-600" :
+                        "bg-amber-100 text-amber-800"
+                      }`}>
+                        {log.status === "succeeded" && <CheckCircle2 className="h-3 w-3" />}
+                        {log.status === "failed" && <XCircle className="h-3 w-3" />}
+                        {log.status === "pending" && <Clock className="h-3 w-3" />}
+                        {log.status}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{log.description ?? "—"}</TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">{log.stripePaymentIntentId ? log.stripePaymentIntentId.slice(0, 20) + "…" : "—"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          {(chargeLogData?.total ?? 0) > 25 && (
+            <div className="flex justify-center gap-2">
+              <Button variant="outline" size="sm" disabled={chargeLogPage <= 1} onClick={() => setChargeLogPage(p => p - 1)}>Previous</Button>
+              <Button variant="outline" size="sm" disabled={chargeLogPage * 25 >= (chargeLogData?.total ?? 0)} onClick={() => setChargeLogPage(p => p + 1)}>Next</Button>
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
 
       {/* Add Payment Method Dialog */}
       <Dialog open={showAddDialog} onOpenChange={(open) => {

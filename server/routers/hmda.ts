@@ -651,4 +651,134 @@ export const hmdaRouter = router({
         dryRun: input.dryRun,
       };
     }),
+
+  /**
+   * preSubmissionChecklist — structured pre-flight checks before the lender
+   * clicks "Export Final LAR File". Returns named checks with pass/fail/warn.
+   *
+   * Checks:
+   *  1. At least one submitted record exists
+   *  2. LEI present and consistent across all submitted records
+   *  3. All submitted records have a ULI
+   *  4. No duplicate ULIs within the filing year
+   *  5. Action taken dates match the filing year
+   *  6. No open draft records for the year
+   */
+  preSubmissionChecklist: protectedProcedure
+    .input(z.object({
+      filingYear: z.number().int().min(2018).max(2030),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+
+      const allRows = await db
+        .select()
+        .from(hmdaData)
+        .where(and(eq(hmdaData.tenantId, tenantId), eq(hmdaData.filingYear, input.filingYear)));
+
+      const submittedRows = allRows.filter(r => r.status === "submitted");
+      const draftRows = allRows.filter(r => r.status === "draft");
+
+      type CheckResult = {
+        id: string;
+        label: string;
+        status: "pass" | "fail" | "warn";
+        message: string;
+        detail?: string;
+      };
+      const checks: CheckResult[] = [];
+
+      // 1. Submitted records exist
+      checks.push({
+        id: "has_submitted_records",
+        label: "Submitted records exist",
+        status: submittedRows.length > 0 ? "pass" : "fail",
+        message: submittedRows.length > 0
+          ? `${submittedRows.length} submitted record(s) ready for export`
+          : `No submitted records found for ${input.filingYear}. Mark records as submitted before filing.`,
+      });
+
+      // 2. LEI present and consistent
+      const leiValues = submittedRows.map(r => r.lei).filter(Boolean) as string[];
+      const hasLei = leiValues.length > 0;
+      const leiSet = new Set(leiValues);
+      const leiConsistent = hasLei && leiSet.size === 1;
+      checks.push({
+        id: "lei_present",
+        label: "Legal Entity Identifier (LEI)",
+        status: !hasLei ? "fail" : !leiConsistent ? "warn" : "pass",
+        message: !hasLei
+          ? "No LEI found on any submitted record. FFIEC requires a valid 20-character LEI."
+          : !leiConsistent
+          ? `Multiple LEI values found (${leiSet.size} distinct). All records must share the same institution LEI.`
+          : `LEI present and consistent: ${leiValues[0]}`,
+        detail: !leiConsistent && hasLei ? Array.from(leiSet).join(", ") : undefined,
+      });
+
+      // 3. All submitted records have a ULI
+      const missingUli = submittedRows.filter(r => !r.uli || String(r.uli).trim() === "");
+      checks.push({
+        id: "uli_present",
+        label: "Universal Loan Identifier (ULI) on all records",
+        status: missingUli.length === 0 ? "pass" : "fail",
+        message: missingUli.length === 0
+          ? "All submitted records have a ULI"
+          : `${missingUli.length} record(s) missing ULI: IDs ${missingUli.slice(0, 5).map(r => r.id).join(", ")}${missingUli.length > 5 ? " …" : ""}`,
+      });
+
+      // 4. No duplicate ULIs
+      const uliList = submittedRows.map(r => r.uli).filter(Boolean) as string[];
+      const uliCounts = uliList.reduce<Record<string, number>>((acc, u) => { acc[u] = (acc[u] ?? 0) + 1; return acc; }, {});
+      const duplicateUlis = Object.entries(uliCounts).filter(([, c]) => c > 1).map(([u]) => u);
+      checks.push({
+        id: "no_duplicate_uli",
+        label: "No duplicate ULIs",
+        status: duplicateUlis.length === 0 ? "pass" : "fail",
+        message: duplicateUlis.length === 0
+          ? "All ULIs are unique"
+          : `${duplicateUlis.length} duplicate ULI(s): ${duplicateUlis.slice(0, 3).join(", ")}${duplicateUlis.length > 3 ? " …" : ""}`,
+        detail: duplicateUlis.length > 0 ? duplicateUlis.join(", ") : undefined,
+      });
+
+      // 5. Action taken dates match filing year
+      const yearMismatches = submittedRows.filter(r => {
+        if (!r.actionTakenDate) return false;
+        return new Date(r.actionTakenDate).getFullYear() !== input.filingYear;
+      });
+      checks.push({
+        id: "filing_year_match",
+        label: "Action taken dates match filing year",
+        status: yearMismatches.length === 0 ? "pass" : "warn",
+        message: yearMismatches.length === 0
+          ? `All action taken dates fall within ${input.filingYear}`
+          : `${yearMismatches.length} record(s) have action taken dates outside ${input.filingYear}.`,
+      });
+
+      // 6. No open drafts
+      checks.push({
+        id: "no_open_drafts",
+        label: "No open draft records for the year",
+        status: draftRows.length === 0 ? "pass" : "warn",
+        message: draftRows.length === 0
+          ? "No draft records found for this filing year"
+          : `${draftRows.length} record(s) still in draft. Submit or delete them before filing.`,
+      });
+
+      const passCount = checks.filter(c => c.status === "pass").length;
+      const failCount = checks.filter(c => c.status === "fail").length;
+      const warnCount = checks.filter(c => c.status === "warn").length;
+
+      return {
+        filingYear: input.filingYear,
+        totalRecords: allRows.length,
+        submittedCount: submittedRows.length,
+        checks,
+        passCount,
+        failCount,
+        warnCount,
+        readyToFile: failCount === 0,
+      };
+    }),
 });

@@ -6280,6 +6280,11 @@ export const dripSendLog = mysqlTable("drip_send_log", {
   status: mysqlEnum("status", ["sent", "failed", "skipped"]).default("sent").notNull(),
   errorMessage: text("errorMessage"),
   sentAt: timestamp("sentAt").defaultNow().notNull(),
+  // Engagement tracking columns
+  openedAt: timestamp("openedAt"),
+  clickedAt: timestamp("clickedAt"),
+  unsubscribedAt: timestamp("unsubscribedAt"),
+  trackingToken: varchar("trackingToken", { length: 64 }),
 }, (t) => [
   index("idx_drip_send_log_enrollmentId").on(t.enrollmentId),
   index("idx_drip_send_log_campaignId").on(t.campaignId),

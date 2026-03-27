@@ -4692,3 +4692,6 @@
 - [x] Stripe Webhook Handler — /api/stripe/webhook for payment_intent.succeeded/failed/canceled, vault_charge_log updates, owner notifications on failure
 - [x] Drip Campaign Send Engine — 15-min cron job processing pending enrollment steps, A/B variant selection, email/SMS/in-app dispatch, send log, auto-advance
 - [x] HMDA Annual Filing Export — annualFilingExport procedure with 2-step validation dry-run + final LAR file generation + mark-as-exported workflow
+- [x] Drip Campaign Analytics Dashboard — per-step open/click/unsubscribe rates from drip_send_logs
+- [x] Vault Charge History UI — per-method charge log tab on Payment Vault page with status badges
+- [x] HMDA Pre-submission Checklist — LEI, ULI, duplicate, filing year checks before annual filing export

@@ -298,6 +298,7 @@ function CampaignDetail({ campaignId, onBack }: { campaignId: number; onBack: ()
   const { data: campaign, isLoading } = trpc.drip.getCampaign.useQuery({ id: campaignId });
   const { data: enrollData } = trpc.drip.listEnrollments.useQuery({ campaignId, page: enrollPage, pageSize: 20 });
   const { data: logData } = trpc.drip.getSendLog.useQuery({ campaignId, page: logPage, pageSize: 20 });
+  const { data: analyticsData } = trpc.drip.getStepAnalytics.useQuery({ campaignId }, { enabled: tab === "analytics" });
 
   const deleteStepMutation = trpc.drip.deleteStep.useMutation({
     onSuccess: () => { toast.success("Step deleted"); utils.drip.getCampaign.invalidate({ id: campaignId }); },
@@ -386,6 +387,7 @@ function CampaignDetail({ campaignId, onBack }: { campaignId: number; onBack: ()
           <TabsTrigger value="steps">Sequence Steps</TabsTrigger>
           <TabsTrigger value="enrollments">Enrollments</TabsTrigger>
           <TabsTrigger value="log">Send Log</TabsTrigger>
+          <TabsTrigger value="analytics" className="flex items-center gap-1"><BarChart3 className="h-3.5 w-3.5" />Analytics</TabsTrigger>
         </TabsList>
 
         {/* Steps tab */}
@@ -550,6 +552,95 @@ function CampaignDetail({ campaignId, onBack }: { campaignId: number; onBack: ()
             <div className="flex justify-center gap-2 pt-3">
               <Button variant="outline" size="sm" disabled={logPage <= 1} onClick={() => setLogPage(p => p - 1)}>Previous</Button>
               <Button variant="outline" size="sm" disabled={logPage * 20 >= (logData?.total ?? 0)} onClick={() => setLogPage(p => p + 1)}>Next</Button>
+            </div>
+          )}
+        </TabsContent>
+
+        {/* Analytics tab */}
+        <TabsContent value="analytics" className="pt-3">
+          {!analyticsData ? (
+            <div className="text-center py-12 text-muted-foreground">Loading analytics...</div>
+          ) : analyticsData.steps.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground border border-dashed rounded-lg">
+              <BarChart3 className="h-8 w-8 mx-auto mb-2 opacity-40" />
+              <p>No steps or sends yet. Analytics will appear once the campaign has sent messages.</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {/* Campaign totals */}
+              <div className="grid grid-cols-4 gap-3">
+                {[
+                  { label: "Total Sent", value: analyticsData.totals.totalSent, icon: <Send className="h-4 w-4" />, color: "" },
+                  { label: "Total Opened", value: analyticsData.totals.totalOpened, icon: <Mail className="h-4 w-4" />, color: "text-blue-600" },
+                  { label: "Total Clicked", value: analyticsData.totals.totalClicked, icon: <ArrowRight className="h-4 w-4" />, color: "text-green-600" },
+                  { label: "Unsubscribed", value: analyticsData.totals.totalUnsub, icon: <StopCircle className="h-4 w-4" />, color: "text-red-600" },
+                ].map(stat => (
+                  <Card key={stat.label}>
+                    <CardContent className="pt-4 pb-3">
+                      <div className={`flex items-center gap-2 text-muted-foreground text-xs mb-1 ${stat.color}`}>{stat.icon}{stat.label}</div>
+                      <div className="text-2xl font-bold">{stat.value.toLocaleString()}</div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+              {/* Per-step breakdown */}
+              <div className="space-y-3">
+                {analyticsData.steps.map((step, idx) => (
+                  <Card key={step.stepId}>
+                    <CardHeader className="pb-2 pt-3 px-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-mono bg-muted rounded px-1.5 py-0.5">Step {idx + 1}</span>
+                          {CHANNEL_ICONS[step.channelType as keyof typeof CHANNEL_ICONS]}
+                          <span className="font-medium text-sm">{step.stepName || `Step ${idx + 1}`}</span>
+                          {step.delayDays > 0 && <span className="text-xs text-muted-foreground flex items-center gap-0.5"><Clock className="h-3 w-3" />+{step.delayDays}d</span>}
+                        </div>
+                        <span className="text-xs text-muted-foreground">{step.totalSent.toLocaleString()} sent · {step.totalFailed} failed</span>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="px-4 pb-3">
+                      <div className="grid grid-cols-3 gap-4">
+                        {[
+                          { label: "Open Rate", value: step.openRate, barColor: "bg-blue-500" },
+                          { label: "Click Rate", value: step.clickRate, barColor: "bg-green-500" },
+                          { label: "Unsub Rate", value: step.unsubRate, barColor: step.unsubRate > 2 ? "bg-red-500" : "bg-slate-400" },
+                        ].map(m => (
+                          <div key={m.label}>
+                            <div className="flex justify-between items-baseline mb-1">
+                              <span className="text-xs text-muted-foreground">{m.label}</span>
+                              <span className="text-sm font-semibold">{m.value.toFixed(1)}%</span>
+                            </div>
+                            <div className="w-full bg-muted rounded-full h-1.5">
+                              <div className={`${m.barColor} rounded-full h-1.5 transition-all`} style={{ width: `${Math.min(m.value, 100)}%` }} />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      {step.abSplit && (
+                        <div className="mt-3 pt-3 border-t">
+                          <div className="text-xs font-medium text-muted-foreground mb-2">A/B Split Performance</div>
+                          <div className="grid grid-cols-2 gap-3">
+                            {(["aVariant", "bVariant"] as const).map((v, vi) => {
+                              const variant = step.abSplit![v];
+                              return (
+                                <div key={v} className="bg-muted/50 rounded p-2">
+                                  <div className="flex items-center gap-1 mb-1">
+                                    <Badge variant="outline" className="text-xs h-4">{vi === 0 ? "A" : "B"}</Badge>
+                                    <span className="text-xs text-muted-foreground truncate">{variant.subject ?? "(no subject)"}</span>
+                                  </div>
+                                  <div className="text-xs text-muted-foreground">
+                                    {variant.sent} sent · {variant.opened} opened · {variant.clicked} clicked
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
             </div>
           )}
         </TabsContent>
