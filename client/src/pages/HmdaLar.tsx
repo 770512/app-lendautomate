@@ -34,7 +34,7 @@ import {
 import {
   ClipboardList, Download, Plus, Search, RefreshCw, CheckCircle2,
   AlertCircle, FileText, TrendingUp, ChevronLeft, ChevronRight, Trash2,
-  Send, Eye, RotateCcw, Lock,
+  Send, Eye, RotateCcw, Lock, Upload, ShieldCheck,
 } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -1028,6 +1028,34 @@ export default function HmdaLar() {
     },
     onError: (err) => toast.error(err.message),
   });
+  const [showAnnualFiling, setShowAnnualFiling] = useState(false);
+  const [annualFilingDryRun, setAnnualFilingDryRun] = useState<{
+    totalRecords: number; validCount: number; invalidCount: number;
+    validationErrors: { id: number; missingFields: string[] }[];
+  } | null>(null);
+  const annualFilingMutation = trpc.hmda.annualFilingExport.useMutation({
+    onSuccess: (data) => {
+      if (data.dryRun) {
+        setAnnualFilingDryRun(data);
+      } else {
+        if (data.csv) {
+          const blob = new Blob([data.csv], { type: "text/plain" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `HMDA_LAR_${data.filingYear}_FINAL.txt`;
+          a.click();
+          URL.revokeObjectURL(url);
+        }
+        toast.success(`Annual filing exported: ${data.totalRecords} records marked as exported`);
+        setShowAnnualFiling(false);
+        setAnnualFilingDryRun(null);
+        utils.hmda.list.invalidate();
+        utils.hmda.getStats.invalidate();
+      }
+    },
+    onError: (err) => toast.error(err.message),
+  });
   const batchPrefillMutation = trpc.hmda.batchPrefillFromDeals.useMutation({
     onSuccess: (data) => {
       if (data.created > 0) {
@@ -1077,6 +1105,9 @@ export default function HmdaLar() {
           </Button>
           <Button variant="outline" size="sm" onClick={() => setShowExport(true)}>
             <Download className="h-4 w-4 mr-1" /> Export LAR
+          </Button>
+          <Button variant="default" size="sm" onClick={() => { setAnnualFilingDryRun(null); setShowAnnualFiling(true); }}>
+            <Upload className="h-4 w-4 mr-1" /> Submit to FFIEC
           </Button>
           <Button size="sm" onClick={() => { setEditRecord(undefined); setShowForm(true); }}>
             <Plus className="h-4 w-4 mr-1" /> New Record
@@ -1281,6 +1312,93 @@ export default function HmdaLar() {
         </DialogContent>
       </Dialog>
 
+      {/* Annual Filing Export Dialog */}
+      <Dialog open={showAnnualFiling} onOpenChange={(open) => { setShowAnnualFiling(open); if (!open) setAnnualFilingDryRun(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5" /> Submit to FFIEC — Annual Filing Export
+            </DialogTitle>
+            <DialogDescription>
+              Validates all submitted records for the selected filing year, generates the final FFIEC pipe-delimited LAR file, and marks records as exported.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {!annualFilingDryRun ? (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  Step 1: Run validation to check all submitted records for missing required fields before generating the final LAR file.
+                  Filing year: <strong>{filingYear ?? CURRENT_YEAR}</strong>
+                </p>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setShowAnnualFiling(false)}>Cancel</Button>
+                  <Button
+                    onClick={() => annualFilingMutation.mutate({ filingYear: filingYear ?? CURRENT_YEAR, dryRun: true })}
+                    disabled={annualFilingMutation.isPending}
+                  >
+                    {annualFilingMutation.isPending ? "Validating..." : "Run Validation"}
+                  </Button>
+                </DialogFooter>
+              </>
+            ) : (
+              <>
+                <div className="rounded-md border p-4 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="h-5 w-5 text-green-600" />
+                    <span className="font-medium">Validation Summary — {filingYear ?? CURRENT_YEAR}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-3 text-center">
+                    <div className="rounded bg-muted p-2">
+                      <div className="text-2xl font-bold">{annualFilingDryRun.totalRecords}</div>
+                      <div className="text-xs text-muted-foreground">Total Records</div>
+                    </div>
+                    <div className="rounded bg-green-50 dark:bg-green-950 p-2">
+                      <div className="text-2xl font-bold text-green-700 dark:text-green-400">{annualFilingDryRun.validCount}</div>
+                      <div className="text-xs text-muted-foreground">Valid</div>
+                    </div>
+                    <div className={`rounded p-2 ${annualFilingDryRun.invalidCount > 0 ? "bg-red-50 dark:bg-red-950" : "bg-green-50 dark:bg-green-950"}`}>
+                      <div className={`text-2xl font-bold ${annualFilingDryRun.invalidCount > 0 ? "text-red-700 dark:text-red-400" : "text-green-700 dark:text-green-400"}`}>{annualFilingDryRun.invalidCount}</div>
+                      <div className="text-xs text-muted-foreground">Incomplete</div>
+                    </div>
+                  </div>
+                  {annualFilingDryRun.validationErrors.length > 0 && (
+                    <div className="max-h-40 overflow-y-auto space-y-1">
+                      {annualFilingDryRun.validationErrors.slice(0, 10).map(e => (
+                        <div key={e.id} className="text-xs text-red-600 dark:text-red-400">
+                          Record #{e.id}: missing {e.missingFields.join(", ")}
+                        </div>
+                      ))}
+                      {annualFilingDryRun.validationErrors.length > 10 && (
+                        <div className="text-xs text-muted-foreground">…and {annualFilingDryRun.validationErrors.length - 10} more</div>
+                      )}
+                    </div>
+                  )}
+                  {annualFilingDryRun.invalidCount === 0 && (
+                    <p className="text-sm text-green-700 dark:text-green-400 flex items-center gap-1">
+                      <CheckCircle2 className="h-4 w-4" /> All records are complete and ready to export.
+                    </p>
+                  )}
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  Step 2: Generate the final LAR file. All {annualFilingDryRun.totalRecords} submitted records will be included and marked as <strong>exported</strong>.
+                  {annualFilingDryRun.invalidCount > 0 && " Incomplete records will still be included — fix them before uploading to the FFIEC portal."}
+                </p>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setAnnualFilingDryRun(null)}>Back</Button>
+                  <Button variant="outline" onClick={() => setShowAnnualFiling(false)}>Cancel</Button>
+                  <Button
+                    onClick={() => annualFilingMutation.mutate({ filingYear: filingYear ?? CURRENT_YEAR, dryRun: false })}
+                    disabled={annualFilingMutation.isPending}
+                  >
+                    <Download className="h-4 w-4 mr-1" />
+                    {annualFilingMutation.isPending ? "Exporting..." : "Export Final LAR File"}
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
       {/* Batch Pre-fill Dialog */}
       <Dialog open={showBatchPrefill} onOpenChange={(open) => { setShowBatchPrefill(open); if (!open) setBatchDryRun(null); }}>
         <DialogContent className="max-w-lg">

@@ -22,6 +22,7 @@ import { eq } from "drizzle-orm";
 import { getStripeClient, verifyStripeWebhook } from "../services/stripeAch";
 import { classifyStripeWebhookEvent, allocateAchPayment } from "../services/paymentEngine";
 import { notifyOwner } from "../_core/notification";
+import { handleVaultChargeEvent } from "./stripeVaultWebhook";
 
 const TERMINAL_STATUSES = new Set(["succeeded", "refunded", "cancelled"]);
 
@@ -74,7 +75,11 @@ export async function handleStripeWebhook(req: Request, res: Response): Promise<
     .limit(1);
 
   if (!achPayment) {
-    res.status(200).json({ received: true });
+    // Fall through to vault charge handler — PI may belong to a vaulted charge
+    const vaultHandled = await handleVaultChargeEvent(
+      rawEvent as Parameters<typeof handleVaultChargeEvent>[0]
+    );
+    res.status(200).json({ received: true, vaultHandled });
     return;
   }
 

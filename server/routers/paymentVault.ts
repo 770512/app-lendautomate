@@ -14,7 +14,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { paymentVault } from "../../drizzle/schema";
+import { paymentVault, vaultChargeLog } from "../../drizzle/schema";
 import { eq, and, desc } from "drizzle-orm";
 import Stripe from "stripe";
 
@@ -275,11 +275,84 @@ export const paymentVaultRouter = router({
         },
       });
 
+      // Persist charge log record (webhook will update status on confirmation)
+      await db.insert(vaultChargeLog).values({
+        tenantId,
+        vaultId: input.vaultId,
+        dealId: input.dealId ?? null,
+        stripePaymentIntentId: pi.id,
+        amountCents: input.amountCents,
+        currency: input.currency,
+        status: pi.status === "succeeded" ? "succeeded" : "pending",
+        description: input.description ?? null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
       return {
         paymentIntentId: pi.id,
         status: pi.status,
         amountCents: pi.amount,
         currency: pi.currency,
       };
+    }),
+
+  // ─── Charge Log ────────────────────────────────────────────────────────────
+
+  /**
+   * List charge log entries for a vault record or entire tenant.
+   */
+  listChargeLogs: protectedProcedure
+    .input(z.object({
+      vaultId: z.number().int().positive().optional(),
+      dealId: z.number().int().positive().optional(),
+      limit: z.number().int().min(1).max(100).default(50),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId as number;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const conditions = [eq(vaultChargeLog.tenantId, tenantId)];
+      if (input.vaultId) conditions.push(eq(vaultChargeLog.vaultId, input.vaultId));
+      if (input.dealId) conditions.push(eq(vaultChargeLog.dealId, input.dealId));
+
+      const { and: drizzleAnd } = await import("drizzle-orm");
+      const rows = await db
+        .select()
+        .from(vaultChargeLog)
+        .where(drizzleAnd(...conditions))
+        .orderBy(desc(vaultChargeLog.createdAt))
+        .limit(input.limit);
+
+      return rows;
+    }),
+
+  /**
+   * Get aggregate charge stats for a vault record.
+   */
+  chargeStats: protectedProcedure
+    .input(z.object({ vaultId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId as number;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const rows = await db
+        .select()
+        .from(vaultChargeLog)
+        .where(and(eq(vaultChargeLog.vaultId, input.vaultId), eq(vaultChargeLog.tenantId, tenantId)));
+
+      const total = rows.length;
+      const succeeded = rows.filter(r => r.status === "succeeded").length;
+      const failed = rows.filter(r => r.status === "failed").length;
+      const pending = rows.filter(r => r.status === "pending").length;
+      const totalChargedCents = rows
+        .filter(r => r.status === "succeeded")
+        .reduce((sum, r) => sum + r.amountCents, 0);
+
+      return { total, succeeded, failed, pending, totalChargedCents };
     }),
 });

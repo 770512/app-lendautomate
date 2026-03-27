@@ -4689,3 +4689,6 @@
 - [x] HMDA Batch Pre-fill — scan closed deals and bulk-create draft LAR records
 - [x] Drip Trigger Automation — wire deal_stage_change and loan_funded events to auto-enroll
 - [x] PCI Payment Vault — Stripe tokenisation for ACH/card, payment_vault table, tRPC router, PaymentVault page
+- [x] Stripe Webhook Handler — /api/stripe/webhook for payment_intent.succeeded/failed/canceled, vault_charge_log updates, owner notifications on failure
+- [x] Drip Campaign Send Engine — 15-min cron job processing pending enrollment steps, A/B variant selection, email/SMS/in-app dispatch, send log, auto-advance
+- [x] HMDA Annual Filing Export — annualFilingExport procedure with 2-step validation dry-run + final LAR file generation + mark-as-exported workflow

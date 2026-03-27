@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { startAutomationCron } from "../automation-cron";
+import { startDripSendEngineCron } from "../drip-send-engine-cron";
 import { startPendingDealsDigestCron } from "../pending-deals-digest";
 import { startSubscriptionExpiryCron } from "../subscription-expiry-cron";
 import { startInviteCleanupCron } from "../invite-cleanup-cron";
@@ -156,6 +157,7 @@ async function startServer() {
 }
 
 startAutomationCron();
+startDripSendEngineCron();
 startPendingDealsDigestCron();
 startSubscriptionExpiryCron();
 startInviteCleanupCron();

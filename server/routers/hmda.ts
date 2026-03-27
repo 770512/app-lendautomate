@@ -565,4 +565,90 @@ export const hmdaRouter = router({
 
       return prefill;
     }),
+
+  /**
+   * Annual Filing Export — validates all submitted records for a filing year,
+   * generates the final FFIEC pipe-delimited LAR file, and marks them as
+   * 'exported' with a timestamp. Returns a validation summary alongside the
+   * CSV so the lender can review before submitting to the FFIEC portal.
+   */
+  annualFilingExport: protectedProcedure
+    .input(z.object({
+      filingYear: z.number().int().min(2018).max(2030),
+      dryRun: z.boolean().default(false), // if true, validate only — don't mark as exported
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+
+      // Fetch all submitted records for the filing year
+      const rows = await db
+        .select()
+        .from(hmdaData)
+        .where(
+          and(
+            eq(hmdaData.tenantId, tenantId),
+            eq(hmdaData.filingYear, input.filingYear),
+            eq(hmdaData.status, "submitted")
+          )
+        )
+        .orderBy(asc(hmdaData.id));
+
+      if (!rows.length) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: `No submitted records found for filing year ${input.filingYear}`,
+        });
+      }
+
+      // ── Validation pass ──────────────────────────────────────────────────
+      const REQUIRED_FOR_FILING = [
+        "filingYear", "loanAmount", "loanPurpose", "lienStatus", "actionTaken",
+        "actionTakenDate", "propertyState", "propertyCity", "propertyZip",
+        "censusTract", "constructionMethod", "occupancyType",
+        "applicantEthnicity", "applicantRace", "applicantSex",
+      ];
+
+      const validationErrors: Array<{ id: number; missingFields: string[] }> = [];
+      for (const row of rows) {
+        const missing = REQUIRED_FOR_FILING.filter((f) => {
+          const v = (row as Record<string, unknown>)[f];
+          if (v === null || v === undefined) return true;
+          if (Array.isArray(v)) return v.length === 0;
+          return String(v).trim() === "";
+        });
+        if (missing.length > 0) {
+          validationErrors.push({ id: row.id, missingFields: missing });
+        }
+      }
+
+      const validCount = rows.length - validationErrors.length;
+      const invalidCount = validationErrors.length;
+
+      // ── Generate LAR CSV ─────────────────────────────────────────────────
+      const csv = buildLarCsv(rows as Record<string, unknown>[]);
+
+      // ── Mark as exported (unless dry run) ────────────────────────────────
+      const exportedAt = new Date();
+      if (!input.dryRun) {
+        for (const row of rows) {
+          await db
+            .update(hmdaData)
+            .set({ status: "exported", updatedAt: exportedAt })
+            .where(eq(hmdaData.id, row.id));
+        }
+      }
+
+      return {
+        filingYear: input.filingYear,
+        totalRecords: rows.length,
+        validCount,
+        invalidCount,
+        validationErrors,
+        csv: input.dryRun ? null : csv,
+        exportedAt: input.dryRun ? null : exportedAt.toISOString(),
+        dryRun: input.dryRun,
+      };
+    }),
 });

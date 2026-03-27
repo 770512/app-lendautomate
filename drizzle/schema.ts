@@ -6313,3 +6313,29 @@ export const paymentVault = mysqlTable("payment_vault", {
 ]);
 export type PaymentVaultEntry = typeof paymentVault.$inferSelect;
 export type InsertPaymentVaultEntry = typeof paymentVault.$inferInsert;
+
+// ─── Vault Charge Log ─────────────────────────────────────────────────────────
+// Tracks every charge attempt against a vaulted payment method.
+// Populated by the Stripe webhook handler when payment_intent events arrive.
+export const vaultChargeLog = mysqlTable("vault_charge_log", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  vaultId: int("vaultId").notNull().references(() => paymentVault.id, { onDelete: "cascade" }),
+  dealId: int("dealId").references(() => deals.id, { onDelete: "set null" }),
+  stripePaymentIntentId: varchar("stripePaymentIntentId", { length: 64 }).notNull().unique(),
+  amountCents: int("amountCents").notNull(),
+  currency: varchar("currency", { length: 8 }).notNull().default("usd"),
+  status: mysqlEnum("status", ["pending", "succeeded", "failed", "cancelled"]).notNull().default("pending"),
+  failureCode: varchar("failureCode", { length: 128 }),
+  failureMessage: varchar("failureMessage", { length: 512 }),
+  description: varchar("description", { length: 512 }),
+  webhookReceivedAt: timestamp("webhookReceivedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_vcl_tenantId").on(t.tenantId),
+  index("idx_vcl_vaultId").on(t.vaultId),
+  index("idx_vcl_stripePaymentIntentId").on(t.stripePaymentIntentId),
+]);
+export type VaultChargeLog = typeof vaultChargeLog.$inferSelect;
+export type InsertVaultChargeLog = typeof vaultChargeLog.$inferInsert;
