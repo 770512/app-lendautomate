@@ -52,6 +52,10 @@ import {
   CheckCircle2,
   XCircle,
   Clock,
+  CalendarClock,
+  Pause,
+  Play,
+  RefreshCw,
 } from "lucide-react";
 import {
   Tabs, TabsContent, TabsList, TabsTrigger,
@@ -229,6 +233,18 @@ export default function PaymentVault() {
   const [filterDealId, setFilterDealId] = useState<string>("");
   const [mainTab, setMainTab] = useState("methods");
   const [chargeLogPage, setChargeLogPage] = useState(1);
+  const [showScheduleDialog, setShowScheduleDialog] = useState<number | null>(null); // vaultId
+  const [schedFreq, setSchedFreq] = useState<"weekly"|"biweekly"|"monthly"|"quarterly"|"annually">("monthly");
+  const [schedAmount, setSchedAmount] = useState("");
+  const [schedStart, setSchedStart] = useState("");
+  const [schedDesc, setSchedDesc] = useState("");
+  const { data: schedules, refetch: refetchSchedules } = trpc.vault.listSchedules.useQuery(
+    { vaultId: showScheduleDialog ?? 0 },
+    { enabled: !!showScheduleDialog }
+  );
+  const createScheduleMut = trpc.vault.createSchedule.useMutation({ onSuccess: () => { refetchSchedules(); setShowScheduleDialog(null); setSchedAmount(""); setSchedStart(""); setSchedDesc(""); } });
+  const updateScheduleStatusMut = trpc.vault.updateScheduleStatus.useMutation({ onSuccess: () => refetchSchedules() });
+  const deleteScheduleMut = trpc.vault.deleteSchedule.useMutation({ onSuccess: () => refetchSchedules() });
   const { data: chargeLogData } = trpc.vault.listChargeLogs.useQuery(
     { page: chargeLogPage, pageSize: 25 },
     { enabled: mainTab === "history" }
@@ -311,6 +327,7 @@ export default function PaymentVault() {
         <TabsList>
           <TabsTrigger value="methods" className="flex items-center gap-1"><CreditCard className="h-3.5 w-3.5" />Payment Methods</TabsTrigger>
           <TabsTrigger value="history" className="flex items-center gap-1"><History className="h-3.5 w-3.5" />Charge History</TabsTrigger>
+          <TabsTrigger value="schedules" className="flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" />Recurring Schedules</TabsTrigger>
         </TabsList>
 
         <TabsContent value="methods" className="pt-4 space-y-4">
@@ -513,7 +530,109 @@ export default function PaymentVault() {
             </div>
           )}
         </TabsContent>
+
+        {/* Recurring Schedules tab */}
+        <TabsContent value="schedules" className="pt-4 space-y-4">
+          <div className="flex justify-between items-center">
+            <p className="text-sm text-muted-foreground">Recurring charge schedules auto-run hourly. Select a payment method to create or manage its schedules.</p>
+          </div>
+          {/* Per-method schedule rows */}
+          {(trpc.vault.list.useQuery({ limit: 50 }).data?.methods ?? []).map(m => (
+            <div key={m.id} className="border rounded-lg p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <CreditCard className="h-4 w-4 text-muted-foreground" />
+                  <span className="font-medium text-sm">{m.label}</span>
+                  {m.isDefault && <Badge variant="secondary" className="text-xs">Default</Badge>}
+                </div>
+                <Button size="sm" variant="outline" onClick={() => setShowScheduleDialog(m.id)}>
+                  <CalendarClock className="h-3.5 w-3.5 mr-1" />Manage Schedules
+                </Button>
+              </div>
+            </div>
+          ))}
+        </TabsContent>
       </Tabs>
+
+      {/* Recurring Schedule Dialog */}
+      <Dialog open={!!showScheduleDialog} onOpenChange={(o) => !o && setShowScheduleDialog(null)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><CalendarClock className="h-5 w-5" />Recurring Charge Schedules</DialogTitle>
+            <DialogDescription>Create and manage automatic recurring charges for this payment method.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {/* Existing schedules */}
+            {(schedules ?? []).length > 0 && (
+              <div className="border rounded-lg overflow-hidden">
+                <Table>
+                  <TableHeader><TableRow><TableHead>Frequency</TableHead><TableHead>Amount</TableHead><TableHead>Next Charge</TableHead><TableHead>Status</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
+                  <TableBody>
+                    {(schedules ?? []).map(s => (
+                      <TableRow key={s.id}>
+                        <TableCell className="capitalize">{s.frequency}</TableCell>
+                        <TableCell>${(s.amountCents / 100).toFixed(2)} {s.currency.toUpperCase()}</TableCell>
+                        <TableCell className="text-xs">{s.nextChargeAt ? new Date(s.nextChargeAt).toLocaleDateString() : "—"}</TableCell>
+                        <TableCell>
+                          <Badge variant={s.status === "active" ? "default" : s.status === "paused" ? "secondary" : "destructive"} className="capitalize">{s.status}</Badge>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex gap-1">
+                            {s.status === "active" && <Button size="icon" variant="ghost" className="h-7 w-7" title="Pause" onClick={() => updateScheduleStatusMut.mutate({ scheduleId: s.id, status: "paused" })}><Pause className="h-3.5 w-3.5" /></Button>}
+                            {s.status === "paused" && <Button size="icon" variant="ghost" className="h-7 w-7" title="Resume" onClick={() => updateScheduleStatusMut.mutate({ scheduleId: s.id, status: "active" })}><Play className="h-3.5 w-3.5" /></Button>}
+                            <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" title="Delete" onClick={() => deleteScheduleMut.mutate({ scheduleId: s.id })}><Trash2 className="h-3.5 w-3.5" /></Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+            {/* New schedule form */}
+            <div className="border rounded-lg p-4 space-y-3">
+              <p className="text-sm font-medium">Add New Schedule</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label>Frequency</Label>
+                  <select className="w-full border rounded px-2 py-1.5 text-sm bg-background" value={schedFreq} onChange={e => setSchedFreq(e.target.value as any)}>
+                    {["weekly","biweekly","monthly","quarterly","annually"].map(f => <option key={f} value={f} className="capitalize">{f.charAt(0).toUpperCase()+f.slice(1)}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <Label>Amount (USD)</Label>
+                  <Input placeholder="e.g. 1500.00" value={schedAmount} onChange={e => setSchedAmount(e.target.value)} />
+                </div>
+                <div className="space-y-1">
+                  <Label>Start Date</Label>
+                  <Input type="date" value={schedStart} onChange={e => setSchedStart(e.target.value)} />
+                </div>
+                <div className="space-y-1">
+                  <Label>Description (optional)</Label>
+                  <Input placeholder="e.g. Monthly loan payment" value={schedDesc} onChange={e => setSchedDesc(e.target.value)} />
+                </div>
+              </div>
+              <Button
+                disabled={!schedAmount || !schedStart || createScheduleMut.isPending}
+                onClick={() => {
+                  const cents = Math.round(parseFloat(schedAmount) * 100);
+                  if (isNaN(cents) || cents <= 0) { toast.error("Invalid amount"); return; }
+                  createScheduleMut.mutate({
+                    vaultId: showScheduleDialog!,
+                    frequency: schedFreq,
+                    amountCents: cents,
+                    currency: "usd",
+                    description: schedDesc || undefined,
+                    startDate: new Date(schedStart).getTime(),
+                  });
+                }}
+              >
+                {createScheduleMut.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Creating…</> : <><Plus className="h-4 w-4 mr-2" />Create Schedule</>}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Add Payment Method Dialog */}
       <Dialog open={showAddDialog} onOpenChange={(open) => {

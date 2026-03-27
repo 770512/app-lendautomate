@@ -14,7 +14,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { paymentVault, vaultChargeLog } from "../../drizzle/schema";
+import { paymentVault, vaultChargeLog, vaultChargeSchedule } from "../../drizzle/schema";
 import { eq, and, desc } from "drizzle-orm";
 import Stripe from "stripe";
 
@@ -354,5 +354,92 @@ export const paymentVaultRouter = router({
         .reduce((sum, r) => sum + r.amountCents, 0);
 
       return { total, succeeded, failed, pending, totalChargedCents };
+    }),
+
+  // ─── Recurring Charge Schedules ────────────────────────────────────────────
+
+  /** List all recurring charge schedules for a vault record. */
+  listSchedules: protectedProcedure
+    .input(z.object({ vaultId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId as number;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      return db
+        .select()
+        .from(vaultChargeSchedule)
+        .where(and(eq(vaultChargeSchedule.vaultId, input.vaultId), eq(vaultChargeSchedule.tenantId, tenantId)))
+        .orderBy(desc(vaultChargeSchedule.createdAt));
+    }),
+
+  /** Create a new recurring charge schedule. */
+  createSchedule: protectedProcedure
+    .input(z.object({
+      vaultId: z.number().int().positive(),
+      frequency: z.enum(["weekly", "biweekly", "monthly", "quarterly", "annually"]),
+      amountCents: z.number().int().positive(),
+      currency: z.string().default("usd"),
+      description: z.string().optional(),
+      startDate: z.number(),
+      endDate: z.number().optional(),
+      dealId: z.number().int().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId as number;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [vault] = await db.select().from(paymentVault)
+        .where(and(eq(paymentVault.id, input.vaultId), eq(paymentVault.tenantId, tenantId))).limit(1);
+      if (!vault) throw new TRPCError({ code: "NOT_FOUND", message: "Vault record not found" });
+      const startDate = new Date(input.startDate);
+      const endDate = input.endDate ? new Date(input.endDate) : null;
+      const [result] = await db.insert(vaultChargeSchedule).values({
+        tenantId,
+        vaultId: input.vaultId,
+        dealId: input.dealId ?? null,
+        frequency: input.frequency,
+        amountCents: input.amountCents,
+        currency: input.currency,
+        description: input.description ?? null,
+        startDate,
+        endDate: endDate ?? undefined,
+        nextChargeAt: startDate,
+        status: "active",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      return { id: (result as any).insertId };
+    }),
+
+  /** Pause, resume, or cancel a recurring charge schedule. */
+  updateScheduleStatus: protectedProcedure
+    .input(z.object({
+      scheduleId: z.number().int().positive(),
+      status: z.enum(["active", "paused", "cancelled"]),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId as number;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.update(vaultChargeSchedule)
+        .set({ status: input.status, updatedAt: new Date() })
+        .where(and(eq(vaultChargeSchedule.id, input.scheduleId), eq(vaultChargeSchedule.tenantId, tenantId)));
+      return { success: true };
+    }),
+
+  /** Delete a recurring charge schedule. */
+  deleteSchedule: protectedProcedure
+    .input(z.object({ scheduleId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId as number;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.delete(vaultChargeSchedule)
+        .where(and(eq(vaultChargeSchedule.id, input.scheduleId), eq(vaultChargeSchedule.tenantId, tenantId)));
+      return { success: true };
     }),
 });

@@ -6344,3 +6344,39 @@ export const vaultChargeLog = mysqlTable("vault_charge_log", {
 ]);
 export type VaultChargeLog = typeof vaultChargeLog.$inferSelect;
 export type InsertVaultChargeLog = typeof vaultChargeLog.$inferInsert;
+
+// ─── Vault Recurring Charge Schedule ─────────────────────────────────────────
+export const vaultChargeSchedule = mysqlTable("vault_charge_schedule", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  vaultId: int("vaultId").notNull().references(() => paymentVault.id, { onDelete: "cascade" }),
+  dealId: int("dealId").references(() => deals.id, { onDelete: "set null" }),
+  loanId: int("loanId").references(() => loans.id, { onDelete: "set null" }),
+  // Frequency: monthly, weekly, biweekly, quarterly, annually
+  frequency: mysqlEnum("frequency", ["weekly", "biweekly", "monthly", "quarterly", "annually"]).notNull().default("monthly"),
+  amountCents: int("amountCents").notNull(),
+  currency: varchar("currency", { length: 8 }).notNull().default("usd"),
+  description: varchar("description", { length: 512 }),
+  // Scheduling
+  startDate: timestamp("startDate").notNull(),
+  endDate: timestamp("endDate"),
+  nextChargeAt: timestamp("nextChargeAt").notNull(),
+  // Status
+  status: mysqlEnum("status", ["active", "paused", "cancelled", "completed"]).notNull().default("active"),
+  // Tracking
+  totalCharges: int("totalCharges").notNull().default(0),
+  successfulCharges: int("successfulCharges").notNull().default(0),
+  failedCharges: int("failedCharges").notNull().default(0),
+  lastChargedAt: timestamp("lastChargedAt"),
+  lastChargeStatus: mysqlEnum("lastChargeStatus", ["succeeded", "failed", "pending"]),
+  // Metadata
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_vcs_tenantId").on(t.tenantId),
+  index("idx_vcs_vaultId").on(t.vaultId),
+  index("idx_vcs_nextChargeAt").on(t.nextChargeAt),
+  index("idx_vcs_status").on(t.status),
+]);
+export type VaultChargeSchedule = typeof vaultChargeSchedule.$inferSelect;
+export type InsertVaultChargeSchedule = typeof vaultChargeSchedule.$inferInsert;

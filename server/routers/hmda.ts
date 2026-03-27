@@ -781,4 +781,52 @@ export const hmdaRouter = router({
         readyToFile: failCount === 0,
       };
     }),
+
+  // ─── ULI Generator ───────────────────────────────────────────────
+
+  /**
+   * Generate a FFIEC-compliant Universal Loan Identifier (ULI).
+   * Format: {LEI (20)}{LoanSegment (1-23)}{CheckDigits (2)} = max 45 chars.
+   * Check digit: ISO 7064 MOD 97-10 (same as IBAN).
+   */
+  generateUli: protectedProcedure
+    .input(z.object({
+      lei: z.string().length(20, "LEI must be exactly 20 characters"),
+      loanId: z.string().min(1).max(23, "Loan ID segment must be ≤23 characters"),
+    }))
+    .mutation(async ({ input }) => {
+      const { lei, loanId } = input;
+
+      // Validate LEI: 18 alphanumeric + 2 numeric check digits
+      if (!/^[A-Z0-9]{18}[0-9]{2}$/.test(lei.toUpperCase())) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "LEI must be 18 alphanumeric characters followed by 2 numeric check digits.",
+        });
+      }
+
+      const normLei = lei.toUpperCase();
+      const normLoanId = loanId.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 23);
+      if (normLoanId.length === 0) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Loan ID must contain at least one alphanumeric character." });
+      }
+
+      const base = normLei + normLoanId;
+
+      // Convert to numeric string: A=10 ... Z=35, digits stay as-is
+      const numeric = (base + "00").split("").map(c => {
+        const code = c.charCodeAt(0);
+        return code >= 65 && code <= 90 ? (code - 55).toString() : c;
+      }).join("");
+
+      // MOD 97-10: remainder = numeric mod 97; check = 98 - remainder (zero-padded)
+      let remainder = 0n;
+      for (const ch of numeric) {
+        remainder = (remainder * 10n + BigInt(ch)) % 97n;
+      }
+      const checkDigits = String(98 - Number(remainder)).padStart(2, "0");
+
+      const uli = base + checkDigits;
+      return { uli, lei: normLei, loanSegment: normLoanId, checkDigits, length: uli.length };
+    }),
 });

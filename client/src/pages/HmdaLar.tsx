@@ -34,7 +34,7 @@ import {
 import {
   ClipboardList, Download, Plus, Search, RefreshCw, CheckCircle2,
   AlertCircle, FileText, TrendingUp, ChevronLeft, ChevronRight, Trash2,
-  Send, Eye, RotateCcw, Lock, Upload, ShieldCheck,
+  Send, Eye, RotateCcw, Lock, Upload, ShieldCheck, Wand2,
 } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -307,6 +307,13 @@ function LarForm({
   });
 
   const set = (key: string, value: unknown) => setForm(prev => ({ ...prev, [key]: value }));
+  const generateUliMut = trpc.hmda.generateUli.useMutation({
+    onSuccess: (data) => {
+      set("uli", data.uli);
+      toast.success(`ULI generated: ${data.uli} (${data.length} chars, check digits: ${data.checkDigits})`);
+    },
+    onError: (err) => toast.error(err.message),
+  });
 
   const TABS = [
     { id: "loan", label: "Loan Info" },
@@ -338,8 +345,37 @@ function LarForm({
             </div>
             <div>
               <Label>ULI / Loan Identifier</Label>
-              <Input value={String(form.uli ?? "")} onChange={e => set("uli", e.target.value)}
-                placeholder="e.g. 10BX939C5543TQA1144M" />
+              <div className="flex gap-2">
+                <Input
+                  value={String(form.uli ?? "")}
+                  onChange={e => set("uli", e.target.value)}
+                  placeholder="e.g. 10BX939C5543TQA1144M"
+                  className="flex-1"
+                  disabled={readOnly}
+                />
+                {!readOnly && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    title="Auto-generate FFIEC ULI from LEI + Loan ID"
+                    disabled={!form.lei || form.lei.length !== 20 || generateUliMut.isPending}
+                    onClick={() => {
+                      const loanSegment = form.loanId
+                        ? String(form.loanId)
+                        : form.id
+                        ? String(form.id)
+                        : Date.now().toString(36).toUpperCase();
+                      generateUliMut.mutate({ lei: String(form.lei), loanId: loanSegment });
+                    }}
+                  >
+                    {generateUliMut.isPending
+                      ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                      : <><Wand2 className="h-3.5 w-3.5 mr-1" />Generate</>}
+                  </Button>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">Requires a valid 20-char LEI. Click Generate to auto-compute the FFIEC check digits.</p>
             </div>
             <div>
               <Label>LEI</Label>

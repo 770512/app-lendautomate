@@ -4695,3 +4695,6 @@
 - [x] Drip Campaign Analytics Dashboard — per-step open/click/unsubscribe rates from drip_send_logs
 - [x] Vault Charge History UI — per-method charge log tab on Payment Vault page with status badges
 - [x] HMDA Pre-submission Checklist — LEI, ULI, duplicate, filing year checks before annual filing export
+- [x] Drip Engagement Pixel — /api/drip/track endpoint + pixel embed in email sends
+- [x] Vault Recurring Charge Scheduler — chargeSchedule schema, cron, and UI tab
+- [x] HMDA ULI Generator — FFIEC 23-char ULI from LEI + loan ID + MOD 97-10 check digits

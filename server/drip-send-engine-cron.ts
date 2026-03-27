@@ -15,6 +15,7 @@
  *  - No more steps: mark enrollment as completed
  */
 import cron from "node-cron";
+import { randomBytes } from "crypto";
 import { getDb } from "./db";
 import {
   dripEnrollments,
@@ -187,6 +188,8 @@ export async function processDripEnrollments(): Promise<{
 
       let sendStatus: "sent" | "failed" | "skipped" = "skipped";
       let errorMessage: string | undefined;
+      // Generate a unique tracking token for engagement pixel
+      const trackingToken = randomBytes(16).toString("hex");
 
       // ── Send via channel ──────────────────────────────────────────────────
       if (step.channelType === "email") {
@@ -194,10 +197,15 @@ export async function processDripEnrollments(): Promise<{
           sendStatus = "skipped";
         } else {
           try {
+            // Build base URL for tracking pixel and unsubscribe link
+            const baseUrl = process.env.VITE_APP_URL ?? "https://app.lendautomate.com";
+            const pixelUrl = `${baseUrl}/api/drip/track/${trackingToken}/open`;
+            const unsubUrl = `${baseUrl}/api/drip/track/${trackingToken}/unsubscribe`;
+            const htmlWithPixel = `${body ?? ""}<br><br><p style="font-size:11px;color:#aaa;margin-top:16px"><a href="${unsubUrl}" style="color:#aaa">Unsubscribe</a></p><img src="${pixelUrl}" width="1" height="1" alt="" style="display:none;width:1px;height:1px" />`;
             await sendEmail({
               to: recipient.email,
               subject: subject ?? "Message from your lender",
-              html: body ?? "",
+              html: htmlWithPixel,
               text: body ?? "",
             });
             sendStatus = "sent";
@@ -264,6 +272,7 @@ export async function processDripEnrollments(): Promise<{
         status: sendStatus,
         errorMessage: errorMessage ?? null,
         sentAt: new Date(),
+        trackingToken: step.channelType === "email" ? trackingToken : null,
       });
 
       // ── Advance enrollment ────────────────────────────────────────────────

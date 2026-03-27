@@ -1,6 +1,8 @@
 import "dotenv/config";
 import { startAutomationCron } from "../automation-cron";
 import { startDripSendEngineCron } from "../drip-send-engine-cron";
+import { startVaultRecurringChargeCron } from "../vault-recurring-cron";
+import { registerDripPixelRoutes } from "../drip-pixel";
 import { startPendingDealsDigestCron } from "../pending-deals-digest";
 import { startSubscriptionExpiryCron } from "../subscription-expiry-cron";
 import { startInviteCleanupCron } from "../invite-cleanup-cron";
@@ -117,6 +119,8 @@ async function startServer() {
   registerAgentCostReportUnsubscribeRoute(app);
   // Batch 35: Borrower multipart file upload endpoint (XHR progress support)
   registerBorrowerUploadRoute(app);
+  // Drip engagement pixel tracking (open/click/unsubscribe)
+  registerDripPixelRoutes(app);
   // tRPC API
   app.use(
     "/api/trpc",
@@ -158,6 +162,7 @@ async function startServer() {
 
 startAutomationCron();
 startDripSendEngineCron();
+startVaultRecurringChargeCron();
 startPendingDealsDigestCron();
 startSubscriptionExpiryCron();
 startInviteCleanupCron();
