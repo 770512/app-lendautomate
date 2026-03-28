@@ -4858,3 +4858,6 @@
 - [x] Add stripePriceId input field to Super Admin plan edit form (updatePlan backend + SubscriptionManagement.tsx UI)
 - [x] Add bulk "Retry All Failed" button to Webhook Log tab with sequential retry and progress counter
 - [x] Surface stripeUpdated in tenant-side plan-change toast (different description + duration for success vs failure)
+- [x] Show stripePriceId inline on plan cards in Super Admin Subscriptions (green "Billing wired" / amber "No Stripe Price ID")
+- [x] Add Retry All Failed confirmation dialog showing list of event IDs before re-dispatching
+- [x] Expose stripeSubscriptionId and stripeCustomerId on Tenant Detail subscription card with Stripe Dashboard deep-links

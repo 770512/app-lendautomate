@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe, Bot, CreditCard, Tag, Webhook, Trash2, XCircle, RotateCcw } from "lucide-react";
@@ -769,6 +769,7 @@ function WebhookLogTab() {
   const [retryingId, setRetryingId] = React.useState<number | null>(null);
   const [retryingAll, setRetryingAll] = React.useState(false);
   const [retryAllProgress, setRetryAllProgress] = React.useState<{ done: number; total: number } | null>(null);
+  const [showRetryAllConfirm, setShowRetryAllConfirm] = React.useState(false);
   const utils = trpc.useUtils();
   const { data, isLoading, refetch } = trpc.superAdmin.listWebhookEvents.useQuery({
     limit: 100,
@@ -843,7 +844,7 @@ function WebhookLogTab() {
         <div className="flex gap-2">
           {failedCount > 0 && (
             <button
-              onClick={handleRetryAll}
+              onClick={() => setShowRetryAllConfirm(true)}
               disabled={retryingAll}
               className="flex items-center gap-1 px-3 py-1.5 rounded bg-amber-900/40 hover:bg-amber-800/50 text-amber-400 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
               title={`Re-dispatch all ${failedCount} failed events through the addon webhook handler`}
@@ -927,6 +928,43 @@ function WebhookLogTab() {
           </table>
         </div>
       )}
+
+      {/* Retry All Confirmation Dialog */}
+      <Dialog open={showRetryAllConfirm} onOpenChange={setShowRetryAllConfirm}>
+        <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-400">
+              <RotateCcw className="h-5 w-5" /> Retry All Failed Events
+            </DialogTitle>
+            <DialogDescription className="text-slate-400 text-sm">
+              The following {failedCount} failed event{failedCount !== 1 ? 's' : ''} will be re-dispatched through the addon webhook handler.
+              Events that were intentionally left failed (e.g., duplicate or test events) will be processed again.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-48 overflow-y-auto rounded border border-slate-700 bg-slate-800/50 p-3 space-y-1.5">
+            {(data ?? []).filter(e => e.status === "failed").map(e => (
+              <div key={e.id} className="flex items-center justify-between gap-2">
+                <span className="font-mono text-xs text-blue-300 truncate">{e.eventType}</span>
+                <span className="font-mono text-xs text-slate-500 flex-shrink-0">{e.stripeEventId.slice(0, 24)}…</span>
+              </div>
+            ))}
+          </div>
+          <DialogFooter className="gap-2">
+            <button
+              onClick={() => setShowRetryAllConfirm(false)}
+              className="px-4 py-2 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() => { setShowRetryAllConfirm(false); handleRetryAll(); }}
+              className="px-4 py-2 rounded bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium flex items-center gap-1.5"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Retry {failedCount} Event{failedCount !== 1 ? 's' : ''}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

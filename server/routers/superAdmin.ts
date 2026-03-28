@@ -255,6 +255,8 @@ export const superAdminRouter = router({
         monthlyPrice: subscriptionPlans.monthlyPrice,
         annualPrice: subscriptionPlans.annualPrice,
         features: subscriptionPlans.features,
+        stripeSubscriptionId: tenantSubscriptions.stripeSubscriptionId,
+        stripeCustomerId: tenantSubscriptions.stripeCustomerId,
       })
         .from(tenantSubscriptions)
         .leftJoin(subscriptionPlans, eq(subscriptionPlans.id, tenantSubscriptions.planId))

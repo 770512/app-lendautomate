@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import {
   ArrowLeft, Building2, Users, CreditCard, Activity,
   FileText, Briefcase, DollarSign, TrendingUp, BarChart3, Layers,
-  Package, CheckCircle2, XCircle, Loader2, Save, Clock
+  Package, CheckCircle2, XCircle, Loader2, Save, Clock, ExternalLink
 } from "lucide-react";
 import { Link, useParams } from "wouter";
 import { formatDistanceToNow, format } from "date-fns";
@@ -469,6 +469,44 @@ export default function TenantDetail() {
                           <span className="text-xs text-slate-200">{value}</span>
                         </div>
                       ))}
+                      {/* Stripe subscription link */}
+                      <div className="pt-2 border-t border-slate-800 space-y-2">
+                        {(subscription as any).stripeSubscriptionId ? (
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs text-slate-500">Stripe Sub</span>
+                            <a
+                              href={`https://dashboard.stripe.com/subscriptions/${(subscription as any).stripeSubscriptionId}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-1 text-xs text-violet-400 hover:text-violet-300 font-mono"
+                              title="Open in Stripe Dashboard"
+                            >
+                              {(subscription as any).stripeSubscriptionId.slice(0, 20)}…
+                              <ExternalLink className="w-3 h-3 flex-shrink-0" />
+                            </a>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs text-slate-500">Stripe Sub</span>
+                            <span className="text-xs text-slate-600 italic">Not linked</span>
+                          </div>
+                        )}
+                        {(subscription as any).stripeCustomerId && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs text-slate-500">Stripe Customer</span>
+                            <a
+                              href={`https://dashboard.stripe.com/customers/${(subscription as any).stripeCustomerId}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-1 text-xs text-violet-400 hover:text-violet-300 font-mono"
+                              title="Open customer in Stripe Dashboard"
+                            >
+                              {(subscription as any).stripeCustomerId.slice(0, 20)}…
+                              <ExternalLink className="w-3 h-3 flex-shrink-0" />
+                            </a>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   ) : (
                     <p className="text-sm text-slate-500">No subscription assigned</p>

@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, DollarSign, Users, FileText, HardDrive, Check, RefreshCw, Building2, Calendar, CheckSquare, Square, Trash2, Settings2, AlertTriangle, Download } from "lucide-react";
+import { Plus, Pencil, DollarSign, Users, FileText, HardDrive, Check, RefreshCw, Building2, Calendar, CheckSquare, Square, Trash2, Settings2, AlertTriangle, Download, CreditCard, ExternalLink, Link2Off } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 
 const subStatusColors: Record<string, string> = {
@@ -281,6 +281,24 @@ export default function SubscriptionManagement() {
                             )}
                           </div>
                         )}
+                        {/* Stripe billing indicator */}
+                        <div className="mt-3 pt-3 border-t border-slate-700/50">
+                          {(plan as any).stripePriceId ? (
+                            <div className="flex items-center gap-1.5">
+                              <CreditCard className="w-3 h-3 text-emerald-400 flex-shrink-0" />
+                              <span className="text-xs text-emerald-400 font-medium">Billing wired</span>
+                              <span className="text-xs text-slate-500 font-mono truncate max-w-[120px]" title={(plan as any).stripePriceId}>
+                                {(plan as any).stripePriceId}
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <Link2Off className="w-3 h-3 text-amber-500 flex-shrink-0" />
+                              <span className="text-xs text-amber-500">No Stripe Price ID</span>
+                              <span className="text-xs text-slate-600">— billing not synced</span>
+                            </div>
+                          )}
+                        </div>
                       </CardContent>
                     </Card>
                   );
