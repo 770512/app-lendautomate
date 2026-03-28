@@ -191,6 +191,8 @@ function SidebarGroup({
   unreviewedSubmissionsCount,
   // Batch 41: open tasks assigned to current user
   myOpenTaskCount,
+  // Batch 59: HMDA invalid records badge
+  hmdaInvalidCount,
   collapsed,
   onToggle,
   products,
