@@ -4816,3 +4816,9 @@
 - [x] Row-count badge on Triage History card header (e.g. "12 of 47 entries")
 - [x] Extend date-range filter to CSV export (pass sinceDate to triageHistoryCsv procedure)
 - [x] 22/22 tests pass (batch75.test.ts)
+
+## Batch 76 — Triage History Deep-link & Filter UX
+- [x] "Copy link" button per Triage History row (copies /hmda?year=Y&record=ID to clipboard)
+- [x] Active filter summary in CSV filename (e.g. hmda-triage-history-2026-last30d-mine.csv)
+- [x] "Reset filters" button visible only when date-range ≠ All or "Reviewed by me" is on
+- [x] 24/24 tests pass (batch76.test.ts)

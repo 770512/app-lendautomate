@@ -36,7 +36,7 @@ import {
   ClipboardList, Download, Plus, Search, RefreshCw, CheckCircle2,
   AlertCircle, AlertTriangle, FileText, TrendingUp, ChevronLeft, ChevronRight, Trash2,
   Send, Eye, RotateCcw, Lock, Upload, ShieldCheck, Wand2, Pencil, XCircle, Mail, PartyPopper,
-  History, User, X,
+  History, User, X, Copy, Link2,
 } from "lucide-react";
 
 // ─── Chart.js (12-week completeness trend) ───────────────────────────────────
@@ -2269,7 +2269,20 @@ export default function HmdaLar() {
                 <User className="h-3 w-3 mr-1" />
                 {triageFilterMe ? "My reviews ✓" : "Reviewed by me"}
               </Button>
-              {/* Batch 73: CSV export */}
+              {/* Batch 76: Reset filters — only visible when any filter is active */}
+              {(triageDateRange !== 0 || triageFilterMe) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs text-muted-foreground hover:text-foreground"
+                  onClick={() => { setTriageDateRange(0); setTriageFilterMe(false); }}
+                  title="Clear all filters"
+                >
+                  <X className="h-3 w-3 mr-1" />
+                  Reset filters
+                </Button>
+              )}
+              {/* Batch 73/76: CSV export — filename includes active filter summary */}
               <Button
                 variant="outline"
                 size="sm"
@@ -2282,8 +2295,11 @@ export default function HmdaLar() {
                   const blob = new Blob([csv], { type: "text/csv" });
                   const url = URL.createObjectURL(blob);
                   const a = document.createElement("a");
+                  // Batch 76: build a self-describing filename from active filters
+                  const rangeSuffix = triageDateRange > 0 ? `-last${triageDateRange}d` : "";
+                  const meSuffix = triageFilterMe ? "-mine" : "";
+                  a.download = `hmda-triage-history-${year}${rangeSuffix}${meSuffix}.csv`;
                   a.href = url;
-                  a.download = `hmda-triage-history-${year}.csv`;
                   a.click();
                   URL.revokeObjectURL(url);
                   toast.success("Triage history CSV downloaded.");
@@ -2351,6 +2367,8 @@ export default function HmdaLar() {
                     <TableHead className="text-xs">Reviewer</TableHead>
                     <TableHead className="text-xs w-44">Changed At</TableHead>
                     <TableHead className="text-xs">Notes</TableHead>
+                    {/* Batch 76: Copy link column */}
+                    <TableHead className="text-xs w-10" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -2390,6 +2408,23 @@ export default function HmdaLar() {
                       </TableCell>
                       <TableCell className="text-muted-foreground max-w-xs truncate">
                         {entry.notes ?? "—"}
+                      </TableCell>
+                      {/* Batch 76: Copy deep-link to clipboard */}
+                      <TableCell>
+                        <button
+                          className="text-muted-foreground hover:text-foreground transition-colors"
+                          title="Copy link to this record"
+                          onClick={() => {
+                            const url = `${window.location.origin}/hmda?year=${year}&record=${entry.hmdaDataId}`;
+                            navigator.clipboard.writeText(url).then(() => {
+                              toast.success("Link copied to clipboard.");
+                            }).catch(() => {
+                              toast.error("Could not copy link.");
+                            });
+                          }}
+                        >
+                          <Link2 className="h-3 w-3" />
+                        </button>
                       </TableCell>
                     </TableRow>
                   ))}
