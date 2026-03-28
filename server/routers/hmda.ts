@@ -1437,8 +1437,8 @@ export const hmdaRouter = router({
         .from(hmdaData)
         .where(and(
           eq(hmdaData.tenantId, tenantId),
-          eq(hmdaData.activityYear, year),
-          inArray(hmdaData.recordStatus, ["draft", "submitted"]),
+          eq(hmdaData.filingYear, year),
+          inArray(hmdaData.status, ["draft", "submitted"]),
         ));
 
       if (hmdaIds.length === 0) return { count: 0 };
@@ -1534,11 +1534,11 @@ export const hmdaRouter = router({
       const year = input.filingYear ?? new Date().getFullYear();
       // Get hmdaData IDs for this year
       const hmdaIds = await db
-        .select({ id: hmdaData.id, applicationNumber: hmdaData.applicationNumber })
+        .select({ id: hmdaData.id, applicationNumber: hmdaData.uli })
         .from(hmdaData)
         .where(and(
           eq(hmdaData.tenantId, tenantId),
-          eq(hmdaData.activityYear, year),
+          eq(hmdaData.filingYear, year),
         ));
       if (hmdaIds.length === 0) return { entries: [] };
       const idMap = new Map(hmdaIds.map(r => [r.id, r.applicationNumber]));
@@ -1581,11 +1581,11 @@ export const hmdaRouter = router({
       const db = await getDb();
       const year = input.filingYear ?? new Date().getFullYear();
       const hmdaIds = await db
-        .select({ id: hmdaData.id, applicationNumber: hmdaData.applicationNumber })
+        .select({ id: hmdaData.id, applicationNumber: hmdaData.uli })
         .from(hmdaData)
         .where(and(
           eq(hmdaData.tenantId, tenantId),
-          eq(hmdaData.activityYear, year),
+          eq(hmdaData.filingYear, year),
         ));
       const header = 'Application Number,Review Status,Reviewer,Reviewer Email,Notes,Reviewed At';
       if (hmdaIds.length === 0) return { csv: header + '\n' };

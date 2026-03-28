@@ -1406,6 +1406,8 @@ export default function HmdaLar() {
   // Batch 72: Triage History panel
   const [showTriageHistory, setShowTriageHistory] = useState(false);
   const [triageFilterMe, setTriageFilterMe] = useState(false);
+  // Batch 74: Date-range filter — 0 = All, 7/30/90 = last N days
+  const [triageDateRange, setTriageDateRange] = useState<0 | 7 | 30 | 90>(0);
   const { data: triageHistoryData, isLoading: triageHistoryLoading } = trpc.hmda.listTriageHistoryByYear.useQuery(
     { filingYear: year },
     { enabled: showTriageHistory },
@@ -1416,8 +1418,16 @@ export default function HmdaLar() {
       { filingYear: year },
       { enabled: false },
     );
-  // Batch 73: Pending review count for dismissible banner
-  const [pendingBannerDismissed, setPendingBannerDismissed] = useState(false);
+  // Batch 73/74: Pending review count for dismissible banner
+  // Batch 74: Persist dismissal to localStorage keyed by filing year
+  const BANNER_DISMISS_KEY = `hmda-pending-banner-dismissed-${year}`;
+  const [pendingBannerDismissed, setPendingBannerDismissed] = useState(
+    () => localStorage.getItem(BANNER_DISMISS_KEY) === "1"
+  );
+  const dismissBanner = () => {
+    localStorage.setItem(BANNER_DISMISS_KEY, "1");
+    setPendingBannerDismissed(true);
+  };
   const { data: pendingReviewData } = trpc.hmda.pendingReviewCount.useQuery(
     { filingYear: year },
     { staleTime: 60_000 },
@@ -1536,7 +1546,7 @@ export default function HmdaLar() {
             </Button>
             <button
               className="text-amber-500 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-200 p-1 rounded"
-              onClick={() => setPendingBannerDismissed(true)}
+              onClick={() => dismissBanner()}
               aria-label="Dismiss"
             >
               <X className="h-4 w-4" />
@@ -2229,6 +2239,22 @@ export default function HmdaLar() {
               <span className="text-xs text-muted-foreground">— review status changes for {year}</span>
             </div>
             <div className="flex items-center gap-2">
+              {/* Batch 74: Date-range filter pill group */}
+              <div className="flex items-center gap-0.5 rounded-md border border-input bg-background px-1 h-7">
+                {([0, 7, 30, 90] as const).map(d => (
+                  <button
+                    key={d}
+                    className={`h-5 px-2 text-xs rounded transition-colors ${
+                      triageDateRange === d
+                        ? "bg-primary text-primary-foreground font-medium"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                    onClick={() => setTriageDateRange(d)}
+                  >
+                    {d === 0 ? "All" : `${d}d`}
+                  </button>
+                ))}
+              </div>
               {/* Batch 73: Reviewed-by-me filter */}
               <Button
                 variant={triageFilterMe ? "default" : "outline"}
@@ -2280,13 +2306,24 @@ export default function HmdaLar() {
             ) : !triageHistoryData?.entries.length ? (
               <p className="text-xs text-muted-foreground py-4 text-center">No triage activity recorded yet for {year}.</p>
             ) : (() => {
-              const displayEntries = triageFilterMe
-                ? (triageHistoryData?.entries ?? []).filter(e =>
-                    e.reviewerEmail === user?.email || e.reviewerName === user?.name
-                  )
-                : (triageHistoryData?.entries ?? []);
+              // Batch 74: apply date-range + reviewed-by-me filters
+              const cutoff = triageDateRange > 0
+                ? Date.now() - triageDateRange * 24 * 60 * 60 * 1000
+                : null;
+              const displayEntries = (triageHistoryData?.entries ?? []).filter(e => {
+                if (triageFilterMe && e.reviewerEmail !== user?.email && e.reviewerName !== user?.name) return false;
+                if (cutoff && e.updatedAt && new Date(e.updatedAt).getTime() < cutoff) return false;
+                return true;
+              });
+              const emptyMsg = triageFilterMe && triageDateRange > 0
+                ? `No triage activity by you in the last ${triageDateRange} days for ${year}.`
+                : triageFilterMe
+                ? `No triage activity by you for ${year}.`
+                : triageDateRange > 0
+                ? `No triage activity in the last ${triageDateRange} days for ${year}.`
+                : `No triage activity recorded yet for ${year}.`;
               return displayEntries.length === 0 ? (
-                <p className="text-xs text-muted-foreground py-4 text-center">No triage activity by you for {year}.</p>
+                <p className="text-xs text-muted-foreground py-4 text-center">{emptyMsg}</p>
               ) : (
               <Table>
                 <TableHeader>
@@ -2301,7 +2338,16 @@ export default function HmdaLar() {
                 <TableBody>
                   {displayEntries.map(entry => (
                     <TableRow key={entry.id} className="text-xs">
-                      <TableCell className="font-mono">{entry.applicationNumber ?? `ID ${entry.hmdaDataId}`}</TableCell>
+                      {/* Batch 74: Jump-to-record — opens the edit dialog */}
+                      <TableCell className="font-mono">
+                        <button
+                          className="text-primary underline underline-offset-2 hover:text-primary/80 text-left"
+                          onClick={() => openFixForm(entry.hmdaDataId)}
+                          title="Open record for editing"
+                        >
+                          {entry.applicationNumber ?? `ID ${entry.hmdaDataId}`}
+                        </button>
+                      </TableCell>
                       <TableCell>
                         <Badge
                           variant="outline"

@@ -4802,3 +4802,11 @@
 - [x] CSV export button on Triage History full-year view
 - [x] Dismissible HMDA pending review alert banner in HmdaLar.tsx
 - [x] 16/16 tests pass (batch73.test.ts)
+
+## Batch 74 — Triage History UX Enhancements
+- [x] Persist HMDA pending review banner dismissal to localStorage (survives page refresh)
+- [x] "Jump to record" link in each Triage History row (opens record edit form)
+- [x] Date-range filter on Triage History panel (Last 7 / 30 / 90 days presets + All)
+- [x] 26/26 tests pass (batch74.test.ts)
+- [x] Fix: activityYear → filingYear, recordStatus → status in pendingReviewCount/listTriageHistoryByYear procedures
+- [x] Fix: applicationNumber → uli in triage history procedures
