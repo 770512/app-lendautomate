@@ -109,6 +109,7 @@ async function startServer() {
   app.post("/api/webhooks/stripe", express.raw({ type: "application/json" }), async (req, res) => {
     const { handleStripeWebhook } = await import("../webhooks/stripeWebhook");
     const { handleAddonWebhookEvent } = await import("../webhooks/addonWebhook");
+    const { logWebhookEvent } = await import("../services/webhookLogger");
     const rawBuf = req.body as Buffer;
     (req as typeof req & { rawBody: Buffer }).rawBody = rawBuf;
     // Test events — return immediately per Stripe integration guidelines
@@ -120,6 +121,7 @@ async function startServer() {
       parsedId = parsed?.id ?? "";
     } catch { /* ignore */ }
     if (parsedId.startsWith("evt_test_")) {
+      void logWebhookEvent({ id: parsedId, type: parsedType, livemode: false }, "skipped").catch(() => {});
       res.json({ verified: true });
       return;
     }
@@ -134,11 +136,20 @@ async function startServer() {
           const sig = req.headers["stripe-signature"] as string;
           const event = stripe.webhooks.constructEvent(rawBuf, sig, webhookSecret);
           const handled = await handleAddonWebhookEvent(event, res);
-          if (handled) return;
+          if (handled) {
+            void logWebhookEvent(event, "processed").catch(() => {});
+            return;
+          }
         } catch { /* signature mismatch or not a platform event — fall through */ }
       }
     }
-    await handleStripeWebhook(req, res);
+    try {
+      await handleStripeWebhook(req, res);
+      if (parsedId) void logWebhookEvent({ id: parsedId, type: parsedType, livemode: false }, "processed").catch(() => {});
+    } catch (err: any) {
+      if (parsedId) void logWebhookEvent({ id: parsedId, type: parsedType, livemode: false }, "failed", err?.message).catch(() => {});
+      throw err;
+    }
   });
   // Webhook endpoints for email service integrations
   app.use("/api/webhooks", webhookRouter);

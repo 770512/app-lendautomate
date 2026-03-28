@@ -2206,6 +2206,63 @@ export const appRouter = router({
         });
         return { url: portalUrl };
       }),
+
+    changePlan: protectedProcedure
+      .input(z.object({ newPlanCode: z.enum(["originate", "lend", "fund"]) }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        const { newPlanCode } = input;
+        const tierOrder: Record<string, number> = { originate: 1, lend: 2, fund: 3 };
+
+        // Get current plan
+        const [sub] = await db
+          .select({ planCode: subscriptionPlans.code, planId: subscriptionPlans.id })
+          .from(tenantSubscriptions)
+          .innerJoin(subscriptionPlans, eq(tenantSubscriptions.planId, subscriptionPlans.id))
+          .where(and(eq(tenantSubscriptions.tenantId, ctx.user.tenantId), eq(tenantSubscriptions.status, "active")))
+          .limit(1);
+        const currentCode = sub?.planCode ?? "originate";
+        if (currentCode === newPlanCode) throw new TRPCError({ code: "BAD_REQUEST", message: "Already on this plan" });
+
+        const isDowngrade = (tierOrder[newPlanCode] ?? 0) < (tierOrder[currentCode] ?? 1);
+
+        // Module updates per tier
+        const lendModules = {
+          funds: true, investors: true, investorPortal: true, automation: true,
+          workflowBuilder: true, integrations: true, taxForms: true, creditDecisioning: true,
+          rolesPermissions: true, drawsAccess: true, escrowAccess: true, copilotAccess: true,
+          docAnnotation: true, syndication: false,
+        };
+        const originateModules = {
+          funds: false, investors: false, investorPortal: false, automation: false,
+          workflowBuilder: false, integrations: false, taxForms: false, creditDecisioning: false,
+          rolesPermissions: false, drawsAccess: false, escrowAccess: false, copilotAccess: false,
+          docAnnotation: false, syndication: false,
+        };
+        const fundModules = { ...lendModules, syndication: true };
+        const moduleUpdates = newPlanCode === "fund" ? fundModules : newPlanCode === "lend" ? lendModules : originateModules;
+
+        // Get new plan ID
+        const [newPlan] = await db.select().from(subscriptionPlans).where(eq(subscriptionPlans.code, newPlanCode)).limit(1);
+        if (!newPlan) throw new TRPCError({ code: "NOT_FOUND", message: `Plan '${newPlanCode}' not found` });
+
+        // Update subscription
+        await db.update(tenantSubscriptions)
+          .set({ planId: newPlan.id, updatedAt: new Date() })
+          .where(and(eq(tenantSubscriptions.tenantId, ctx.user.tenantId), eq(tenantSubscriptions.status, "active")));
+
+        // Re-provision tenantProducts
+        await db.update(tenantProducts).set(moduleUpdates).where(eq(tenantProducts.tenantId, ctx.user.tenantId));
+
+        // Notify owner
+        const lockedModules = Object.entries(moduleUpdates).filter(([, v]) => !v).map(([k]) => k);
+        await notifyOwner({
+          title: `Tenant Plan Changed: ${currentCode} → ${newPlanCode}`,
+          content: `Tenant ID ${ctx.user.tenantId} changed from ${currentCode} to ${newPlanCode}. ${isDowngrade ? `Locked: ${lockedModules.join(", ")}` : "All modules upgraded."}`,
+        });
+
+        return { isDowngrade, newPlan: newPlanCode, lockedModules };
+      }),
   }),
   noteSales: noteSalesRouter,
   collectionsAgent: collectionsAgentRouter,

@@ -6476,3 +6476,25 @@ export const tenantAddonSubscriptions = mysqlTable("tenant_addon_subscriptions",
 ]);
 export type TenantAddonSubscription = typeof tenantAddonSubscriptions.$inferSelect;
 export type InsertTenantAddonSubscription = typeof tenantAddonSubscriptions.$inferInsert;
+
+// ─────────────────────────────────────────────
+// STRIPE WEBHOOK EVENTS (audit log)
+// Records every incoming Stripe webhook event for debugging.
+// ─────────────────────────────────────────────
+export const stripeWebhookEvents = mysqlTable("stripe_webhook_events", {
+  id: int("id").primaryKey().autoincrement(),
+  stripeEventId: varchar("stripeEventId", { length: 100 }).notNull(),
+  eventType: varchar("eventType", { length: 100 }).notNull(),
+  status: mysqlEnum("status", ["processed", "failed", "skipped"]).notNull(),
+  livemode: boolean("livemode").default(false).notNull(),
+  summary: text("summary"),
+  errorMessage: text("errorMessage"),
+  receivedAt: timestamp("receivedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_swe_stripeEventId").on(t.stripeEventId),
+  index("idx_swe_eventType").on(t.eventType),
+  index("idx_swe_status").on(t.status),
+  index("idx_swe_receivedAt").on(t.receivedAt),
+]);
+export type StripeWebhookEvent = typeof stripeWebhookEvents.$inferSelect;
+export type InsertStripeWebhookEvent = typeof stripeWebhookEvents.$inferInsert;

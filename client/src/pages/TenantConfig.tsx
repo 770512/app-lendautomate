@@ -20,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp, AlertTriangle, Sun, Moon, Bell, MessageSquare, RefreshCw } from "lucide-react"
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp, AlertTriangle, Sun, Moon, Bell, MessageSquare, RefreshCw, ArrowDown, ArrowUp, Layers } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 
@@ -366,6 +366,130 @@ function AddOnModulesSection({ tenantId }: { tenantId: number }) {
 }
 
 // ── Billing Tab ──────────────────────────────────────────────────────────────
+
+// ── Plan Change Card ──────────────────────────────────────────────────────────
+const TIER_INFO: Record<string, { label: string; price: string; features: string[]; color: string }> = {
+  originate: {
+    label: "Originate",
+    price: "$299/mo",
+    features: ["Loan origination", "Basic pipeline", "Up to 5 automation rules", "Standard support"],
+    color: "text-slate-400",
+  },
+  lend: {
+    label: "Lend",
+    price: "$599/mo",
+    features: ["Everything in Originate", "Investor portal", "Funds management", "Workflow builder", "Credit decisioning", "Draws & escrow", "AI Copilot", "Doc annotation"],
+    color: "text-blue-400",
+  },
+  fund: {
+    label: "Fund",
+    price: "$999/mo",
+    features: ["Everything in Lend", "Syndication", "Tranche management", "Advanced reporting"],
+    color: "text-amber-400",
+  },
+};
+const TIER_ORDER: Record<string, number> = { originate: 1, lend: 2, fund: 3 };
+
+function PlanChangeCard() {
+  const utils = trpc.useUtils();
+  const { data: products } = trpc.myProducts.getMyProducts.useQuery();
+  const { data: addonSubs = [] } = trpc.myProducts.getAddonSubscriptions.useQuery();
+  const [selectedTier, setSelectedTier] = React.useState<string | null>(null);
+  const [showConfirm, setShowConfirm] = React.useState(false);
+  const changePlanMutation = trpc.myProducts.changePlan.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Plan changed to ${result.newPlan}${result.isDowngrade ? ". Some modules have been locked." : "!"}`);
+      utils.myProducts.getMyProducts.invalidate();
+      utils.myProducts.getAddonSubscriptions.invalidate();
+      setShowConfirm(false);
+      setSelectedTier(null);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  // Determine current plan from addonSubs or products
+  const currentTier = (products as any)?.planCode ?? "originate";
+  const targetTier = selectedTier ?? "";
+  const isDowngrade = TIER_ORDER[targetTier] < TIER_ORDER[currentTier];
+
+  // Features that will be locked on downgrade
+  const lockedFeatures = isDowngrade
+    ? (TIER_INFO[currentTier]?.features ?? []).filter(f => !(TIER_INFO[targetTier]?.features ?? []).includes(f))
+    : [];
+
+  return (
+    <>
+      <div className="grid grid-cols-3 gap-3">
+        {(["originate", "lend", "fund"] as const).map(tier => {
+          const info = TIER_INFO[tier];
+          const isCurrent = tier === currentTier;
+          const isSelected = tier === selectedTier;
+          return (
+            <button
+              key={tier}
+              disabled={isCurrent}
+              onClick={() => { setSelectedTier(tier); setShowConfirm(true); }}
+              className={`rounded-lg border p-4 text-left transition-all ${isCurrent ? "border-primary/50 bg-primary/5 cursor-default" : isSelected ? "border-primary ring-1 ring-primary" : "border-border hover:border-primary/40 hover:bg-muted/30"}`}
+            >
+              <div className={`font-semibold text-sm ${info.color}`}>{info.label}</div>
+              <div className="text-lg font-bold mt-1">{info.price}</div>
+              {isCurrent && <div className="mt-1 text-xs text-primary font-medium">Current Plan</div>}
+              <ul className="mt-2 space-y-0.5">
+                {info.features.slice(0, 3).map(f => (
+                  <li key={f} className="text-xs text-muted-foreground flex items-center gap-1">
+                    <CheckCircle className="w-3 h-3 text-emerald-500 shrink-0" />{f}
+                  </li>
+                ))}
+                {info.features.length > 3 && <li className="text-xs text-muted-foreground">+{info.features.length - 3} more</li>}
+              </ul>
+            </button>
+          );
+        })}
+      </div>
+
+      <Dialog open={showConfirm} onOpenChange={setShowConfirm}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {isDowngrade ? <ArrowDown className="w-5 h-5 text-amber-500" /> : <ArrowUp className="w-5 h-5 text-emerald-500" />}
+              {isDowngrade ? "Confirm Downgrade" : "Confirm Upgrade"} to {TIER_INFO[targetTier]?.label}
+            </DialogTitle>
+            <DialogDescription>
+              {isDowngrade
+                ? `Downgrading from ${TIER_INFO[currentTier]?.label} to ${TIER_INFO[targetTier]?.label} will lock the following modules immediately:`
+                : `Upgrading to ${TIER_INFO[targetTier]?.label} will unlock additional modules.`}
+            </DialogDescription>
+          </DialogHeader>
+          {isDowngrade && lockedFeatures.length > 0 && (
+            <div className="rounded-md border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 p-3">
+              <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-medium text-sm mb-2">
+                <AlertTriangle className="w-4 h-4" /> Modules that will be locked:
+              </div>
+              <ul className="space-y-1">
+                {lockedFeatures.map(f => (
+                  <li key={f} className="text-sm text-amber-600 dark:text-amber-300 flex items-center gap-1.5">
+                    <X className="w-3 h-3" />{f}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowConfirm(false)}>Cancel</Button>
+            <Button
+              variant={isDowngrade ? "destructive" : "default"}
+              onClick={() => changePlanMutation.mutate({ newPlanCode: targetTier as "originate" | "lend" | "fund" })}
+              disabled={changePlanMutation.isPending}
+            >
+              {changePlanMutation.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Processing…</> : isDowngrade ? "Confirm Downgrade" : "Confirm Upgrade"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 function BillingTab() {
   const portalMutation = trpc.myProducts.createPortalSession.useMutation({
     onSuccess: (data) => { window.open(data.url, "_blank"); },
@@ -552,6 +676,19 @@ function BillingTab() {
               </TableBody>
             </Table>
           )}
+        </CardContent>
+      </Card>
+      {/* ── Plan Change ── */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Layers className="w-5 h-5 text-primary" />
+            Change Plan
+          </CardTitle>
+          <CardDescription>Upgrade or downgrade your subscription tier. Downgrading will lock certain modules.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <PlanChangeCard />
         </CardContent>
       </Card>
     </div>

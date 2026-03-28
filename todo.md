@@ -4839,3 +4839,9 @@
 - [x] Frontend: BillingTab updated with Invoice History card (date, description, amount, status, PDF download, hosted URL)
 - [x] Frontend: BillingTab fixed addonKey→addon column name mapping
 - [x] Tests: 13 unit tests for reactivateAddon, getAddonInvoices, CancellationBanner, and Price ID settings (all passing)
+## Session: Webhook Event Log + Downgrade Flow (completed)
+- [x] stripe_webhook_events table + migration
+- [x] webhookLogger service
+- [x] Super Admin Webhook Log tab
+- [x] changePlan procedure + PlanChangeCard modal
+- [x] 20 unit tests (all passing)

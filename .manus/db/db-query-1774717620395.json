@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `stripe_webhook_events` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `stripeEventId` varchar(100) NOT NULL,\n  `eventType` varchar(100) NOT NULL,\n  `status` enum('processed','failed','skipped') NOT NULL,\n  `livemode` tinyint(1) NOT NULL DEFAULT 0,\n  `summary` text,\n  `errorMessage` text,\n  `receivedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  PRIMARY KEY (`id`),\n  INDEX `idx_swe_stripeEventId` (`stripeEventId`),\n  INDEX `idx_swe_eventType` (`eventType`),\n  INDEX `idx_swe_status` (`status`),\n  INDEX `idx_swe_receivedAt` (`receivedAt`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute CREATE TABLE IF NOT EXISTS `stripe_webhook_events` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `stripeEventId` varchar(100) NOT NULL,\n  `eventType` varchar(100) NOT NULL,\n  `status` enum('processed','failed','skipped') NOT NULL,\n  `livemode` tinyint(1) NOT NULL DEFAULT 0,\n  `summary` text,\n  `errorMessage` text,\n  `receivedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  PRIMARY KEY (`id`),\n  INDEX `idx_swe_stripeEventId` (`stripeEventId`),\n  INDEX `idx_swe_eventType` (`eventType`),\n  INDEX `idx_swe_status` (`status`),\n  INDEX `idx_swe_receivedAt` (`receivedAt`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1584
+}

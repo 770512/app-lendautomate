@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe, Bot, CreditCard, Tag } from "lucide-react";
+import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe, Bot, CreditCard, Tag, Webhook, Trash2, XCircle } from "lucide-react";
 
 const categoryColors: Record<string, string> = {
   email: "bg-blue-900/50 text-blue-400 border-blue-700",
@@ -729,6 +729,10 @@ export default function PlatformConfig() {
               <CreditCard className="h-4 w-4 mr-2" />
               Payment Settings
             </TabsTrigger>
+            <TabsTrigger value="webhooklog" className="data-[state=active]:bg-slate-700 text-slate-300 data-[state=active]:text-white">
+              <Webhook className="h-4 w-4 mr-2" />
+              Webhook Log
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="email">
@@ -747,6 +751,9 @@ export default function PlatformConfig() {
           <TabsContent value="payment">
             <PaymentSettings />
           </TabsContent>
+          <TabsContent value="webhooklog">
+            <WebhookLogTab />
+          </TabsContent>
         </Tabs>
       </div>
     </SuperAdminLayout>
@@ -754,6 +761,94 @@ export default function PlatformConfig() {
 }
 
 // ─── Copilot Settings ─────────────────────────────────────────────────────────
+
+// --- Webhook Event Log ---
+function WebhookLogTab() {
+  const [statusFilter, setStatusFilter] = React.useState("all");
+  const [search, setSearch] = React.useState("");
+  const { data, isLoading, refetch } = trpc.superAdmin.listWebhookEvents.useQuery({
+    limit: 100,
+    status: statusFilter as "all" | "processed" | "failed" | "skipped",
+  });
+  const clearMutation = trpc.superAdmin.clearWebhookEvents.useMutation({
+    onSuccess: () => { toast.success("Old events cleared"); refetch(); },
+  });
+  const filtered = (data ?? []).filter(e =>
+    !search || e.eventType.toLowerCase().includes(search.toLowerCase()) || e.stripeEventId.includes(search)
+  );
+  const statusBadge = (status: string) => {
+    if (status === "processed") return <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-green-900/40 text-green-400"><CheckCircle className="h-3 w-3" />Processed</span>;
+    if (status === "failed") return <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-red-900/40 text-red-400"><XCircle className="h-3 w-3" />Failed</span>;
+    return <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-slate-700 text-slate-400">Skipped</span>;
+  };
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-lg font-semibold text-white">Stripe Webhook Event Log</h3>
+          <p className="text-sm text-slate-400">Last 100 incoming Stripe events. Use this to debug failed webhook deliveries.</p>
+        </div>
+        <div className="flex gap-2">
+          <button onClick={() => refetch()} className="flex items-center gap-1 px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 text-sm">
+            <RefreshCw className="h-3 w-3" /> Refresh
+          </button>
+          <button onClick={() => clearMutation.mutate()} disabled={clearMutation.isPending} className="flex items-center gap-1 px-3 py-1.5 rounded bg-red-900/40 hover:bg-red-800/50 text-red-400 text-sm">
+            <Trash2 className="h-3 w-3" /> Clear Old
+          </button>
+        </div>
+      </div>
+      <div className="flex gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search event type or ID..." className="w-full pl-9 pr-3 py-2 bg-slate-800 border border-slate-700 rounded text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-blue-500" />
+        </div>
+        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="px-3 py-2 bg-slate-800 border border-slate-700 rounded text-sm text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+          <option value="all">All Statuses</option>
+          <option value="processed">Processed</option>
+          <option value="failed">Failed</option>
+          <option value="skipped">Skipped</option>
+        </select>
+      </div>
+      {isLoading ? (
+        <div className="flex items-center justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
+      ) : filtered.length === 0 ? (
+        <div className="text-center py-12 text-slate-500">
+          <Webhook className="h-8 w-8 mx-auto mb-2 opacity-40" />
+          <p>No webhook events found.</p>
+          <p className="text-xs mt-1">Events will appear here once Stripe sends webhooks to your endpoint.</p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded border border-slate-700">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-800 text-slate-400">
+              <tr>
+                <th className="text-left px-4 py-2 font-medium">Event Type</th>
+                <th className="text-left px-4 py-2 font-medium">Event ID</th>
+                <th className="text-left px-4 py-2 font-medium">Status</th>
+                <th className="text-left px-4 py-2 font-medium">Mode</th>
+                <th className="text-left px-4 py-2 font-medium">Received</th>
+                <th className="text-left px-4 py-2 font-medium">Error</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-700/50">
+              {filtered.map(event => (
+                <tr key={event.id} className="bg-slate-900 hover:bg-slate-800/50">
+                  <td className="px-4 py-2 font-mono text-xs text-blue-300">{event.eventType}</td>
+                  <td className="px-4 py-2 font-mono text-xs text-slate-400 truncate max-w-[160px]">{event.stripeEventId}</td>
+                  <td className="px-4 py-2">{statusBadge(event.status)}</td>
+                  <td className="px-4 py-2 text-xs text-slate-400">{event.livemode ? "Live" : "Test"}</td>
+                  <td className="px-4 py-2 text-xs text-slate-400">{new Date(event.receivedAt).toLocaleString()}</td>
+                  <td className="px-4 py-2 text-xs text-red-400 max-w-[200px] truncate">{event.errorMessage ?? "---"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CopilotSettings() {
   const { data, isLoading } = trpc.superAdmin.getCopilotConfig.useQuery();
   const saveMutation = trpc.superAdmin.saveCopilotConfig.useMutation({

@@ -6,7 +6,7 @@ import {
   tenants, users, subscriptionPlans, tenantSubscriptions,
   platformConfig, systemJobsLog, impersonationSessions, auditLog, tenantInvites,
   loans, deals, funds, investors, leads, paymentTransactions, tenantProducts, emailLog,
-  tenantSettings, planModuleChangeLog, digestSendLog
+  tenantSettings, planModuleChangeLog, digestSendLog, stripeWebhookEvents
 } from "../../drizzle/schema";
 import { randomBytes } from "crypto";
 import { notifyOwner } from "../_core/notification";
@@ -1766,5 +1766,32 @@ export const superAdminRouter = router({
         content: `Tenant ${input.tenantId} had the ${LABELS[input.addon]} add-on ${input.enabled ? "granted" : "revoked"} by a Super Admin.`,
       });
       return { success: true, tenantId: input.tenantId, addon: input.addon, enabled: input.enabled };
+    }),
+
+  listWebhookEvents: superAdminProcedure
+    .input(z.object({
+      limit: z.number().min(1).max(200).default(50),
+      status: z.enum(["processed", "failed", "skipped", "all"]).default("all"),
+    }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      let query = db.select().from(stripeWebhookEvents).$dynamic();
+      if (input.status !== "all") {
+        query = query.where(eq(stripeWebhookEvents.status, input.status));
+      }
+      const rows = await query
+        .orderBy(desc(stripeWebhookEvents.receivedAt))
+        .limit(input.limit);
+      return rows;
+    }),
+
+  clearWebhookEvents: superAdminProcedure
+    .mutation(async () => {
+      const db = await requireDb();
+      const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      await db.delete(stripeWebhookEvents).where(
+        sql`${stripeWebhookEvents.receivedAt} < ${cutoff}`
+      );
+      return { success: true };
     }),
 });
