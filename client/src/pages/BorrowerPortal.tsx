@@ -845,7 +845,7 @@ export default function BorrowerPortal() {
 
       {/* Header */}
       <header className="border-b border-slate-700/50 bg-slate-900/80 backdrop-blur-sm sticky top-0 z-40">
-        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+        <div className="max-w-5xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             {loan.tenantLogoUrl ? (
               <img src={loan.tenantLogoUrl} alt={loan.tenantName ?? "Lender"} className="h-8 w-auto max-w-[120px] object-contain" />
@@ -855,7 +855,7 @@ export default function BorrowerPortal() {
               </div>
             )}
             <div>
-              <p className="text-white font-semibold text-sm leading-tight">{loan.tenantName ?? "Borrower Portal"}</p>
+              <p className="text-white font-semibold text-sm leading-tight truncate max-w-[120px] sm:max-w-none">{loan.tenantName ?? "Borrower Portal"}</p>
               <p className="text-slate-400 text-xs">{loan.loanNumber}</p>
             </div>
           </div>
@@ -869,8 +869,8 @@ export default function BorrowerPortal() {
                 </span>
               )}
             </button>
-            <Button variant="ghost" size="sm" onClick={() => logoutMutation.mutate({ token })} className="text-slate-400 hover:text-white hover:bg-slate-700/50">
-              <LogOut className="h-4 w-4 mr-1.5" />Sign Out
+              <Button variant="ghost" size="sm" onClick={() => logoutMutation.mutate({ token })} className="text-slate-400 hover:text-white hover:bg-slate-700/50 px-2 sm:px-3">
+              <LogOut className="h-4 w-4 sm:mr-1.5" /><span className="hidden sm:inline">Sign Out</span>
             </Button>
           </div>
         </div>
@@ -921,9 +921,9 @@ export default function BorrowerPortal() {
         </div>
       )}
 
-      <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">
+      <div className="max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-6 space-y-4 sm:space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-white">Welcome back, {loan.borrowerFirstName ?? "Borrower"}</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-white">Welcome back, {loan.borrowerFirstName ?? "Borrower"}</h1>
           <p className="text-slate-400 text-sm mt-0.5">{loan.productType?.replace(/_/g, " ")} · {loan.status?.replace(/_/g, " ")}</p>
         </div>
 
@@ -944,7 +944,7 @@ export default function BorrowerPortal() {
         )}
 
         {/* KPI Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
           {[
             { icon: <DollarSign className="h-4 w-4 text-teal-400" />, label: "Outstanding Balance", value: fmtCurrency(loan.currentPrincipal), sub: `of ${fmtCurrency(loan.originalPrincipal)}` },
             { icon: <TrendingDown className="h-4 w-4 text-purple-400" />, label: "Interest Rate", value: fmtPct(loan.interestRate), sub: loan.paymentFrequency ?? "monthly" },
@@ -962,31 +962,31 @@ export default function BorrowerPortal() {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="bg-slate-800/60 border border-slate-700 w-full justify-start overflow-x-auto">
-            <TabsTrigger value="overview" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1.5">
-              <Home className="h-3.5 w-3.5" /> Overview
+          <TabsList className="bg-slate-800/60 border border-slate-700 w-full justify-start overflow-x-auto flex-nowrap">
+            <TabsTrigger value="overview" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1 sm:gap-1.5 px-2 sm:px-3 shrink-0">
+              <Home className="h-3.5 w-3.5" /><span className="hidden sm:inline">Overview</span>
             </TabsTrigger>
-            <TabsTrigger value="payments" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1.5">
-              <CreditCard className="h-3.5 w-3.5" /> Payments
+            <TabsTrigger value="payments" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1 sm:gap-1.5 px-2 sm:px-3 shrink-0">
+              <CreditCard className="h-3.5 w-3.5" /><span className="hidden sm:inline">Payments</span>
             </TabsTrigger>
-            <TabsTrigger value="documents" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1.5">
-              <FileText className="h-3.5 w-3.5" /> Documents
-              {pendingDocs > 0 && <span className="ml-1 bg-amber-500 text-white text-xs rounded-full px-1.5">{pendingDocs}</span>}
+            <TabsTrigger value="documents" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1 sm:gap-1.5 px-2 sm:px-3 shrink-0">
+              <FileText className="h-3.5 w-3.5" /><span className="hidden sm:inline">Documents</span>
+              {pendingDocs > 0 && <span className="ml-0.5 bg-amber-500 text-white text-xs rounded-full px-1.5">{pendingDocs}</span>}
             </TabsTrigger>
-            <TabsTrigger value="messages" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1.5">
-              <MessageSquare className="h-3.5 w-3.5" /> Messages
-              {unreadMessages > 0 && <span className="ml-1 bg-teal-500 text-white text-xs rounded-full px-1.5">{unreadMessages}</span>}
+            <TabsTrigger value="messages" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1 sm:gap-1.5 px-2 sm:px-3 shrink-0">
+              <MessageSquare className="h-3.5 w-3.5" /><span className="hidden sm:inline">Messages</span>
+              {unreadMessages > 0 && <span className="ml-0.5 bg-teal-500 text-white text-xs rounded-full px-1.5">{unreadMessages}</span>}
             </TabsTrigger>
-            <TabsTrigger value="faq" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1.5">
-              <HelpCircle className="h-3.5 w-3.5" /> FAQ
+            <TabsTrigger value="faq" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1 sm:gap-1.5 px-2 sm:px-3 shrink-0">
+              <HelpCircle className="h-3.5 w-3.5" /><span className="hidden sm:inline">FAQ</span>
             </TabsTrigger>
-            <TabsTrigger value="modifications" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1.5">
-              <FileEdit className="h-3.5 w-3.5" /> Modifications
-              {pendingMods > 0 && <span className="ml-1 bg-amber-500 text-white text-xs rounded-full px-1.5 py-0.5 leading-none">{pendingMods}</span>}
+            <TabsTrigger value="modifications" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1 sm:gap-1.5 px-2 sm:px-3 shrink-0">
+              <FileEdit className="h-3.5 w-3.5" /><span className="hidden sm:inline">Modifications</span>
+              {pendingMods > 0 && <span className="ml-0.5 bg-amber-500 text-white text-xs rounded-full px-1.5 py-0.5 leading-none">{pendingMods}</span>}
             </TabsTrigger>
-            <TabsTrigger value="support" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1.5" onClick={() => setUnreadSupportReplies(0)}>
-              <HelpCircle className="h-3.5 w-3.5" /> Support
-              {unreadSupportReplies > 0 && <span className="ml-1 bg-red-500 text-white text-xs rounded-full px-1.5">{unreadSupportReplies}</span>}
+            <TabsTrigger value="support" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1 sm:gap-1.5 px-2 sm:px-3 shrink-0" onClick={() => setUnreadSupportReplies(0)}>
+              <HelpCircle className="h-3.5 w-3.5" /><span className="hidden sm:inline">Support</span>
+              {unreadSupportReplies > 0 && <span className="ml-0.5 bg-red-500 text-white text-xs rounded-full px-1.5">{unreadSupportReplies}</span>}
             </TabsTrigger>
           </TabsList>
 
@@ -1382,7 +1382,7 @@ export default function BorrowerPortal() {
 
             {/* Payment Summary Stats */}
             {paymentSummary && (
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
                 {[
                   { label: "Total Paid", value: fmtCurrency(paymentSummary.totalPaid), color: "text-emerald-400", icon: <DollarSign className="h-4 w-4 text-emerald-400" /> },
                   { label: "Total Principal Paid", value: fmtCurrency(paymentSummary.totalPrincipalPaid), color: "text-teal-400", icon: <TrendingDown className="h-4 w-4 text-teal-400" /> },

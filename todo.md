@@ -3059,13 +3059,13 @@
 
 ## Sprint 40 — Scheduled Reports, Borrower Portal, TS Cleanup
 
-- [ ] Scheduled Reports UI: Schedule button on Reports page
-- [ ] Scheduled Reports UI: Subscription management (list, edit, delete)
-- [ ] Scheduled Reports UI: Delivery settings (frequency, email, format)
-- [ ] Borrower Portal: Loan status overview page
-- [ ] Borrower Portal: Payment history page
-- [ ] Borrower Portal: Document upload page
-- [ ] TypeScript cleanup: first batch 50-100 errors in server core files
+- [x] Scheduled Reports UI: Schedule button on Reports page
+- [x] Scheduled Reports UI: Subscription management (list, edit, delete)
+- [x] Scheduled Reports UI: Delivery settings (frequency, email, format)
+- [x] Borrower Portal: Loan status overview page
+- [x] Borrower Portal: Payment history page
+- [x] Borrower Portal: Document upload page
+- [x] TypeScript cleanup: first batch 50-100 errors in server core files (0 errors — passes clean)
 
 ## Sprint 41 Follow-up Features
 - [x] Notification preferences UI: gear icon in NotificationBell drawer footer, event-type toggles (in-app/email), quiet hours config
@@ -4512,18 +4512,18 @@
 - [ ] Loan Modification: auto-reject cron for expired pending modifications
 
 ## Borrower Portal Full Audit Fixes
-- [ ] BP-1: Add downloadable repayment statement (PDF) — server procedure + UI button in Payments tab
-- [ ] BP-2: Add structured support/callback request flow — server procedure + UI in Messages tab
-- [ ] BP-3: Add "Send Portal Link" email button in BorrowerPortalTab (per-loan)
-- [ ] BP-4: Add bulk portal link send to BorrowerPortalBranding admin page
-- [ ] BP-5: Mobile-responsive polish — BorrowerLogin, BorrowerPortal tabs, BorrowerPortalBranding
+- [x] BP-1: Add downloadable repayment statement (PDF) — server procedure + UI button in Payments tab
+- [x] BP-2: Add structured support/callback request flow — server procedure + UI in Messages tab
+- [x] BP-3: Add "Send Portal Link" email button in BorrowerPortalTab (per-loan)
+- [x] BP-4: Add bulk portal link send to BorrowerPortalBranding admin page
+- [x] BP-5: Mobile-responsive polish — BorrowerLogin, BorrowerPortal tabs, BorrowerPortalBranding
 
 ## Borrower Portal Full Audit Fixes
-- [ ] BP-1: Add downloadable repayment statement (PDF) server procedure + UI button in Payments tab
-- [ ] BP-2: Add structured support/callback request flow server procedure + UI in Messages tab
-- [ ] BP-3: Add Send Portal Link email button in BorrowerPortalTab per-loan
-- [ ] BP-4: Add bulk portal link send to BorrowerPortalBranding admin page
-- [ ] BP-5: Mobile-responsive polish BorrowerLogin BorrowerPortal tabs BorrowerPortalBranding
+- [x] BP-1: Add downloadable repayment statement (PDF) server procedure + UI button in Payments tab
+- [x] BP-2: Add structured support/callback request flow server procedure + UI in Messages tab
+- [x] BP-3: Add Send Portal Link email button in BorrowerPortalTab per-loan
+- [x] BP-4: Add bulk portal link send to BorrowerPortalBranding admin page
+- [x] BP-5: Mobile-responsive polish BorrowerLogin BorrowerPortal tabs BorrowerPortalBranding
 
 ## Batch 20 — Support Reply Threading, PDF Branding, Tour Reset
 

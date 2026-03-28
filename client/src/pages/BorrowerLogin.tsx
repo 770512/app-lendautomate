@@ -213,7 +213,7 @@ export default function BorrowerLogin() {
 
   return (
     <div className="min-h-screen px-4 sm:px-6 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
-      <div className="w-full max-w-md mx-auto space-y-6">
+      <div className="w-full max-w-md mx-auto space-y-4 sm:space-y-6">
         <div className="text-center space-y-2">
           {branding?.logoUrl ? (
             <img src={branding.logoUrl} alt={branding.companyName ?? "Lender"} className="h-12 w-auto max-w-[160px] object-contain mx-auto mb-2" />
@@ -225,7 +225,7 @@ export default function BorrowerLogin() {
               <Building2 className="h-7 w-7" style={{ color: brandColor }} />
             </div>
           )}
-          <h1 className="text-2xl font-bold text-white">{branding?.companyName ?? "Borrower Portal"}</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-white">{branding?.companyName ?? "Borrower Portal"}</h1>
           {branding?.welcomeMessage ? (
             <p className="text-slate-300 text-sm mt-1 max-w-sm mx-auto">{branding.welcomeMessage}</p>
           ) : (
