@@ -1668,6 +1668,9 @@ export const superAdminRouter = router({
       nsfAutoAssessFee: settings?.nsfAutoAssessFee ?? true,
       nsfAutoSendLetter: settings?.nsfAutoSendLetter ?? true,
       autoPayEnabled: settings?.autoPayEnabled ?? false,
+      addonPriceAiCredit: settings?.addonPriceAiCredit ?? "",
+      addonPriceSmsAutomation: settings?.addonPriceSmsAutomation ?? "",
+      addonPriceCompliancePack: settings?.addonPriceCompliancePack ?? "",
     };
   }),
 
@@ -1682,6 +1685,9 @@ export const superAdminRouter = router({
       nsfAutoAssessFee: z.boolean().optional(),
       nsfAutoSendLetter: z.boolean().optional(),
       autoPayEnabled: z.boolean().optional(),
+      addonPriceAiCredit: z.string().max(200).optional(),
+      addonPriceSmsAutomation: z.string().max(200).optional(),
+      addonPriceCompliancePack: z.string().max(200).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const db = await requireDb();
@@ -1694,6 +1700,9 @@ export const superAdminRouter = router({
       if (input.nsfAutoAssessFee !== undefined) updates.nsfAutoAssessFee = input.nsfAutoAssessFee;
       if (input.nsfAutoSendLetter !== undefined) updates.nsfAutoSendLetter = input.nsfAutoSendLetter;
       if (input.autoPayEnabled !== undefined) updates.autoPayEnabled = input.autoPayEnabled;
+      if (input.addonPriceAiCredit !== undefined) updates.addonPriceAiCredit = input.addonPriceAiCredit;
+      if (input.addonPriceSmsAutomation !== undefined) updates.addonPriceSmsAutomation = input.addonPriceSmsAutomation;
+      if (input.addonPriceCompliancePack !== undefined) updates.addonPriceCompliancePack = input.addonPriceCompliancePack;
       if (Object.keys(updates).length === 0) return { success: true };
       await db.update(tenantSettings).set(updates as Parameters<typeof db.update>[0] extends infer T ? T : never);
       // Audit log — never log secret key values

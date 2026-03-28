@@ -46,7 +46,7 @@ import { bonusPayoutAutomationRouter } from "./routers/bonusPayoutAutomation";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenantAddonSubscriptions, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog, onboardingStats, loans } from "../drizzle/schema";
-import { createAddonCheckoutSession, cancelAddonAtPeriodEnd, createStripePortalSession, ADDON_LABELS, ADDON_PRICES_DISPLAY, type AddonKey } from "./services/addonBilling";
+import { createAddonCheckoutSession, cancelAddonAtPeriodEnd, reactivateAddonSubscription, createStripePortalSession, getAddonStripe, ADDON_LABELS, ADDON_PRICES_DISPLAY, type AddonKey } from "./services/addonBilling";
 import { sendEmail, buildUserInviteEmail, buildInviteReminderEmail, type EmailAttachment } from "./_core/email";
 import { randomBytes, createHash } from "crypto";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, gte, lte, sql as drizzleSql } from "drizzle-orm";
@@ -2103,6 +2103,87 @@ export const appRouter = router({
       return db.select().from(tenantAddonSubscriptions)
         .where(eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId));
     }),
+    /**
+     * Fetch the last 10 Stripe invoices for the current tenant's add-on subscriptions.
+     * Returns simplified invoice objects: id, amount, currency, status, created, pdf, hostedUrl.
+     */
+    getAddonInvoices: protectedProcedure.query(async ({ ctx }) => {
+      if (!ctx.user.tenantId) return [];
+      const stripe = (() => {
+        try { return getAddonStripe(); } catch { return null; }
+      })();
+      if (!stripe) return [];
+      // Find the Stripe customer ID from existing addon subscriptions
+      const db = await getDb();
+      if (!db) return [];
+      const [addonSub] = await db.select({ stripeSubscriptionId: tenantAddonSubscriptions.stripeSubscriptionId })
+        .from(tenantAddonSubscriptions)
+        .where(eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId))
+        .limit(1);
+      if (!addonSub?.stripeSubscriptionId) return [];
+      try {
+        const sub = await stripe.subscriptions.retrieve(addonSub.stripeSubscriptionId);
+        const customerId = typeof sub.customer === "string" ? sub.customer : sub.customer?.id;
+        if (!customerId) return [];
+        const invoices = await stripe.invoices.list({ customer: customerId, limit: 10 });
+        return invoices.data.map((inv) => ({
+          id: inv.id,
+          amount: inv.amount_paid,
+          currency: inv.currency,
+          status: inv.status,
+          created: inv.created * 1000,
+          pdf: inv.invoice_pdf ?? null,
+          hostedUrl: inv.hosted_invoice_url ?? null,
+          description: inv.lines?.data?.[0]?.description ?? null,
+        }));
+      } catch {
+        return [];
+      }
+    }),
+    /**
+     * Reactivate an add-on subscription that is pending cancellation.
+     * Calls stripe.subscriptions.update({ cancel_at_period_end: false }).
+     */
+    reactivateAddon: protectedProcedure
+      .input(z.object({
+        addon: z.enum(["aiCredit", "smsAutomation", "compliancePack"]),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        if (!ctx.user.tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+        if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Only tenant admins can reactivate add-ons." });
+        }
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        // Find the subscription record that is pending cancellation
+        const [addonSub] = await db.select()
+          .from(tenantAddonSubscriptions)
+          .where(and(
+            eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId),
+            eq(tenantAddonSubscriptions.addon, input.addon),
+            eq(tenantAddonSubscriptions.cancelAtPeriodEnd, true),
+          )).limit(1);
+        if (!addonSub) throw new TRPCError({ code: "NOT_FOUND", message: "No pending-cancellation subscription found for this add-on." });
+        await reactivateAddonSubscription(addonSub.stripeSubscriptionId);
+        await db.update(tenantAddonSubscriptions)
+          .set({ cancelAtPeriodEnd: false, cancelAt: null, updatedAt: new Date() })
+          .where(eq(tenantAddonSubscriptions.id, addonSub.id));
+        const label = ADDON_LABELS[input.addon as AddonKey];
+        const adminEmail = ctx.user.email ?? "";
+        const adminName = ctx.user.name ?? "Tenant Admin";
+        if (adminEmail) {
+          void sendEmail({
+            to: adminEmail,
+            subject: `Add-on Reactivated: ${label}`,
+            html: `<p>Hi ${adminName},</p><p>Your <strong>${label}</strong> add-on subscription has been reactivated. Your access will continue uninterrupted.</p>`,
+          });
+        }
+        void notifyOwner({
+          title: `Add-on Reactivated: ${label}`,
+          content: `Tenant ${ctx.user.tenantId} (${adminName}) reactivated the ${label} add-on subscription.`,
+        });
+        return { success: true, addon: input.addon };
+      }),
     /**
      * Create a Stripe Customer Portal session so the tenant admin can manage
      * invoices, payment methods, and subscription details directly in Stripe.

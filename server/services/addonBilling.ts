@@ -13,16 +13,40 @@
  */
 import Stripe from "stripe";
 import { TRPCError } from "@trpc/server";
+import { getDb } from "../db";
+import { tenantSettings } from "../../drizzle/schema";
 
 // ─── Add-on Price IDs ─────────────────────────────────────────────────────────
-// These are Stripe Price IDs for the platform's own add-on products.
-// In test mode, these are test Price IDs created in the Stripe dashboard.
-// Replace with live Price IDs when going live.
+// Price IDs are stored in the platform tenantSettings row (set via Super Admin → Platform Config → Payment Settings).
+// Falls back to env vars, then to placeholder strings.
 export const ADDON_PRICE_IDS: Record<AddonKey, string> = {
   aiCredit:       process.env.STRIPE_ADDON_PRICE_AI_CREDIT       ?? "price_addon_ai_credit_monthly",
   smsAutomation:  process.env.STRIPE_ADDON_PRICE_SMS_AUTOMATION   ?? "price_addon_sms_automation_monthly",
   compliancePack: process.env.STRIPE_ADDON_PRICE_COMPLIANCE_PACK  ?? "price_addon_compliance_pack_monthly",
 };
+
+/**
+ * Fetch the live Stripe Price IDs from the platform tenantSettings row.
+ * Super Admin sets these via Platform Config → Payment Settings.
+ * Falls back to ADDON_PRICE_IDS (env vars / placeholders) if DB row is not found or columns are empty.
+ */
+export async function getAddonPriceIds(): Promise<Record<AddonKey, string>> {
+  try {
+    const db = await getDb();
+    const [row] = await db.select({
+      aiCredit: tenantSettings.addonPriceAiCredit,
+      smsAutomation: tenantSettings.addonPriceSmsAutomation,
+      compliancePack: tenantSettings.addonPriceCompliancePack,
+    }).from(tenantSettings).limit(1);
+    return {
+      aiCredit:       row?.aiCredit       || ADDON_PRICE_IDS.aiCredit,
+      smsAutomation:  row?.smsAutomation  || ADDON_PRICE_IDS.smsAutomation,
+      compliancePack: row?.compliancePack || ADDON_PRICE_IDS.compliancePack,
+    };
+  } catch {
+    return ADDON_PRICE_IDS;
+  }
+}
 
 export const ADDON_LABELS: Record<AddonKey, string> = {
   aiCredit:       "AI Credit Intelligence",
@@ -88,7 +112,9 @@ export async function createAddonCheckoutSession(params: CreateAddonCheckoutPara
     params.adminEmail,
   );
 
-  const priceId = ADDON_PRICE_IDS[params.addon];
+  // Fetch Price IDs from DB (set by Super Admin in Platform Config → Payment Settings)
+  const priceIds = await getAddonPriceIds();
+  const priceId = priceIds[params.addon];
 
   const session = await stripe.checkout.sessions.create({
     customer: customerId,
@@ -131,6 +157,14 @@ export async function cancelAddonAtPeriodEnd(stripeSubscriptionId: string): Prom
 export async function cancelAddonImmediately(stripeSubscriptionId: string): Promise<void> {
   const stripe = getAddonStripe();
   await stripe.subscriptions.cancel(stripeSubscriptionId);
+}
+
+// ─── Reactivate Add-on Subscription (undo pending cancellation) ──────────────
+export async function reactivateAddonSubscription(stripeSubscriptionId: string): Promise<void> {
+  const stripe = getAddonStripe();
+  await stripe.subscriptions.update(stripeSubscriptionId, {
+    cancel_at_period_end: false,
+  });
 }
 
 // ─── Create Stripe Customer Portal Session ────────────────────────────────────

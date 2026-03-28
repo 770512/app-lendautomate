@@ -372,6 +372,7 @@ function BillingTab() {
     onError: (err) => toast.error(err.message || "Failed to open billing portal"),
   });
   const { data: subscriptions = [], isLoading } = trpc.myProducts.getAddonSubscriptions.useQuery();
+  const { data: invoices = [], isLoading: invoicesLoading } = trpc.myProducts.getAddonInvoices.useQuery();
 
   const ADDON_META: Record<string, { label: string; price: string }> = {
     aiCredit:       { label: "AI Credit Intelligence",    price: "$299/mo" },
@@ -383,8 +384,13 @@ function BillingTab() {
     portalMutation.mutate({ returnUrl: window.location.href });
   }
 
+  function formatCurrency(amount: number, currency: string) {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: currency.toUpperCase() }).format(amount / 100);
+  }
+
   return (
     <div className="space-y-6">
+      {/* ── Active Subscriptions ── */}
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
@@ -428,26 +434,28 @@ function BillingTab() {
               </TableHeader>
               <TableBody>
                 {subscriptions.map((sub) => {
-                  const meta = ADDON_META[sub.addonKey] ?? { label: sub.addonKey, price: "—" };
+                  // DB column is `addon`, not `addonKey`
+                  const addonKey = (sub as any).addon ?? (sub as any).addonKey ?? "";
+                  const meta = ADDON_META[addonKey] ?? { label: addonKey, price: "—" };
                   const isPendingCancel = sub.cancelAtPeriodEnd;
-                  const cancelDate = sub.cancelAt ? new Date(sub.cancelAt as string).toLocaleDateString() : null;
+                  const cancelDate = sub.cancelAt ? new Date(sub.cancelAt as string | number).toLocaleDateString() : null;
                   return (
                     <TableRow key={sub.id}>
                       <TableCell className="font-medium">{meta.label}</TableCell>
                       <TableCell className="text-muted-foreground">{meta.price}</TableCell>
                       <TableCell>
                         {isPendingCancel ? (
-                          <Badge variant="outline" className="text-amber-600 border-amber-300 bg-amber-50">
+                          <Badge variant="outline" className="text-amber-600 border-amber-300 bg-amber-50 dark:bg-amber-950/30">
                             <Clock className="w-3 h-3 mr-1" />Cancels {cancelDate ?? "at period end"}
                           </Badge>
                         ) : (
-                          <Badge variant="outline" className="text-emerald-600 border-emerald-300 bg-emerald-50">
+                          <Badge variant="outline" className="text-emerald-600 border-emerald-300 bg-emerald-50 dark:bg-emerald-950/30">
                             <CheckCircle className="w-3 h-3 mr-1" />Active
                           </Badge>
                         )}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd as string).toLocaleDateString() : "—"}
+                        {(sub as any).currentPeriodEnd ? new Date((sub as any).currentPeriodEnd as string | number).toLocaleDateString() : "—"}
                       </TableCell>
                       <TableCell className="text-right">
                         <Button variant="ghost" size="sm" onClick={openPortal} disabled={portalMutation.isPending}>
@@ -462,15 +470,88 @@ function BillingTab() {
           )}
         </CardContent>
       </Card>
+
+      {/* ── Invoice History ── */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm font-medium text-muted-foreground">Need help with billing?</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            <FileText className="w-5 h-5 text-primary" />
+            Invoice History
+          </CardTitle>
+          <CardDescription>Your last 10 add-on invoices from Stripe.</CardDescription>
         </CardHeader>
-        <CardContent className="pt-0">
-          <p className="text-sm text-muted-foreground">
-            Use the <strong>Stripe Billing Portal</strong> above to view invoices, update payment methods,
-            and manage subscription cancellations. For platform-level billing questions, contact support.
-          </p>
+        <CardContent>
+          {invoicesLoading ? (
+            <div className="flex items-center gap-2 text-muted-foreground py-4">
+              <Loader2 className="w-4 h-4 animate-spin" />Loading invoices…
+            </div>
+          ) : invoices.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <FileText className="w-10 h-10 mx-auto mb-3 opacity-30" />
+              <p className="text-sm">No invoices yet.</p>
+              <p className="text-xs mt-1">Invoices will appear here after your first add-on payment.</p>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Description</TableHead>
+                  <TableHead>Amount</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Download</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {invoices.map((inv) => (
+                  <TableRow key={inv.id}>
+                    <TableCell className="text-muted-foreground text-sm">
+                      {new Date(inv.created).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}
+                    </TableCell>
+                    <TableCell className="text-sm max-w-[200px] truncate">
+                      {inv.description ?? "Add-on subscription"}
+                    </TableCell>
+                    <TableCell className="font-medium">
+                      {formatCurrency(inv.amount, inv.currency)}
+                    </TableCell>
+                    <TableCell>
+                      {inv.status === "paid" ? (
+                        <Badge variant="outline" className="text-emerald-600 border-emerald-300 bg-emerald-50 dark:bg-emerald-950/30">
+                          <CheckCircle className="w-3 h-3 mr-1" />Paid
+                        </Badge>
+                      ) : inv.status === "open" ? (
+                        <Badge variant="outline" className="text-amber-600 border-amber-300 bg-amber-50 dark:bg-amber-950/30">
+                          <Clock className="w-3 h-3 mr-1" />Open
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-muted-foreground">
+                          {inv.status}
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        {inv.pdf && (
+                          <Button variant="ghost" size="sm" asChild className="h-7 px-2">
+                            <a href={inv.pdf} target="_blank" rel="noopener noreferrer">
+                              <Download className="w-3.5 h-3.5 mr-1" />PDF
+                            </a>
+                          </Button>
+                        )}
+                        {inv.hostedUrl && (
+                          <Button variant="ghost" size="sm" asChild className="h-7 px-2">
+                            <a href={inv.hostedUrl} target="_blank" rel="noopener noreferrer">
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
     </div>

@@ -427,6 +427,10 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   hmdaCompletenessGoal: int("hmdaCompletenessGoal").default(95).notNull(),
   // Batch 61: HMDA filing deadline (ISO date string "YYYY-MM-DD", empty = not set)
   hmdaFilingDeadline: varchar("hmdaFilingDeadline", { length: 10 }).default("").notNull(),
+  // Add-on Stripe Price IDs (set by Super Admin in Platform Config -> Payment Settings)
+  addonPriceAiCredit: varchar("addonPriceAiCredit", { length: 200 }).default("").notNull(),
+  addonPriceSmsAutomation: varchar("addonPriceSmsAutomation", { length: 200 }).default("").notNull(),
+  addonPriceCompliancePack: varchar("addonPriceCompliancePack", { length: 200 }).default("").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

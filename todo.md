@@ -4819,3 +4819,23 @@
 - [x] Frontend: add CancellationBanner component shown on gated pages when cancelAtPeriodEnd is true for that module
 - [x] Frontend: wire cancellation banner to Compliance Pack, Investor Portal, Copilot Search pages
 - [x] Tests: 10 unit tests for createStripePortalSession, env var fallbacks, and CancellationBanner logic (all passing)
+
+## Session: Stripe Price ID Secrets, Reactivate Addon, Invoice History
+- [ ] Stripe: register STRIPE_PRICE_AI_CREDIT, STRIPE_PRICE_SMS_AUTOMATION, STRIPE_PRICE_COMPLIANCE_PACK as configurable secrets
+- [ ] Server: add myProducts.reactivateAddon procedure (stripe.subscriptions.update cancel_at_period_end: false)
+- [ ] Frontend: add Reactivate button to CancellationBanner wired to reactivateAddon mutation
+- [ ] Server: add myProducts.getAddonInvoices procedure (stripe.invoices.list for customer)
+- [ ] Frontend: add invoice history card to Billing tab showing last 5 invoices with amount, date, PDF link
+- [ ] Tests: write unit tests for reactivateAddon and getAddonInvoices procedures
+
+## Session: Stripe Price ID Admin Panel, Reactivate Button, Invoice History
+- [x] SuperAdmin: Stripe Price ID settings panel in PlatformConfig Payment tab (DB-backed, editable from UI)
+- [x] Schema: add addonPriceAiCredit, addonPriceSmsAutomation, addonPriceCompliancePack columns to tenantSettings
+- [x] Server: getPaymentSettings and savePaymentSettings updated to include addon price ID fields
+- [x] Server: getAddonStripe() helper reads DB price IDs from tenantSettings at runtime, falls back to env vars
+- [x] Server: myProducts.reactivateAddon procedure — calls stripe.subscriptions.update({ cancel_at_period_end: false })
+- [x] Server: myProducts.getAddonInvoices procedure — fetches last 10 Stripe invoices for tenant's add-on subscriptions
+- [x] Frontend: CancellationBanner updated with one-click Reactivate button (calls myProducts.reactivateAddon)
+- [x] Frontend: BillingTab updated with Invoice History card (date, description, amount, status, PDF download, hosted URL)
+- [x] Frontend: BillingTab fixed addonKey→addon column name mapping
+- [x] Tests: 13 unit tests for reactivateAddon, getAddonInvoices, CancellationBanner, and Price ID settings (all passing)

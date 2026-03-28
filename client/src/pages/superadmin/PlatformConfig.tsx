@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe, Bot, CreditCard } from "lucide-react";
+import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe, Bot, CreditCard, Tag } from "lucide-react";
 
 const categoryColors: Record<string, string> = {
   email: "bg-blue-900/50 text-blue-400 border-blue-700",
@@ -912,6 +912,9 @@ function PaymentSettings() {
       setNsfAutoAssessFee(data.nsfAutoAssessFee ?? true);
       setNsfAutoSendLetter(data.nsfAutoSendLetter ?? true);
       setAutoPayEnabled(data.autoPayEnabled ?? false);
+      setAddonPriceAiCredit(data.addonPriceAiCredit ?? "");
+      setAddonPriceSmsAutomation(data.addonPriceSmsAutomation ?? "");
+      setAddonPriceCompliancePack(data.addonPriceCompliancePack ?? "");
     }
   }, [data]);
 
@@ -923,6 +926,9 @@ function PaymentSettings() {
       nsfAutoAssessFee,
       nsfAutoSendLetter,
       autoPayEnabled,
+      addonPriceAiCredit,
+      addonPriceSmsAutomation,
+      addonPriceCompliancePack,
     };
     if (stripeSecretKey) payload.stripeSecretKey = stripeSecretKey;
     if (stripeWebhookSecret) payload.stripeWebhookSecret = stripeWebhookSecret;
@@ -1076,6 +1082,54 @@ function PaymentSettings() {
         </CardContent>
       </Card>
 
+      {/* Add-on Stripe Price IDs */}
+      <Card className="bg-slate-900 border-slate-800">
+        <CardHeader>
+          <CardTitle className="text-white flex items-center gap-2">
+            <Tag className="h-5 w-5 text-violet-400" />
+            Add-on Module Price IDs
+          </CardTitle>
+          <CardDescription className="text-slate-400">
+            Enter the Stripe Price IDs for each paid add-on module. These are used when tenants subscribe to add-ons from their Settings page.
+            Create products in your <a href="https://dashboard.stripe.com/products" target="_blank" rel="noopener noreferrer" className="text-violet-400 underline hover:text-violet-300">Stripe Dashboard</a>, then paste the recurring Price IDs here.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label className="text-slate-300">AI Credit Intelligence Price ID</Label>
+            <Input
+              placeholder="price_..."
+              value={addonPriceAiCredit}
+              onChange={(e) => setAddonPriceAiCredit(e.target.value)}
+              className="bg-slate-800 border-slate-700 text-white font-mono text-sm"
+            />
+            <p className="text-xs text-slate-500">Recurring monthly price for the AI Credit Intelligence add-on ($299/mo).</p>
+          </div>
+          <div className="space-y-2">
+            <Label className="text-slate-300">SMS & Campaign Automation Price ID</Label>
+            <Input
+              placeholder="price_..."
+              value={addonPriceSmsAutomation}
+              onChange={(e) => setAddonPriceSmsAutomation(e.target.value)}
+              className="bg-slate-800 border-slate-700 text-white font-mono text-sm"
+            />
+            <p className="text-xs text-slate-500">Recurring monthly price for the SMS & Campaign Automation add-on ($149/mo).</p>
+          </div>
+          <div className="space-y-2">
+            <Label className="text-slate-300">Compliance Pack Price ID</Label>
+            <Input
+              placeholder="price_..."
+              value={addonPriceCompliancePack}
+              onChange={(e) => setAddonPriceCompliancePack(e.target.value)}
+              className="bg-slate-800 border-slate-700 text-white font-mono text-sm"
+            />
+            <p className="text-xs text-slate-500">Recurring monthly price for the Compliance Pack add-on ($399/mo).</p>
+          </div>
+          <div className="rounded-lg bg-slate-800/60 border border-slate-700 p-3 text-xs text-slate-400">
+            <strong className="text-slate-300">How to find Price IDs:</strong> In your Stripe Dashboard, go to Products → select a product → copy the Price ID (starts with <code className="text-violet-400">price_</code>) from the Pricing section.
+          </div>
+        </CardContent>
+      </Card>
       {/* Save button */}
       <div className="flex justify-end">
         <Button
