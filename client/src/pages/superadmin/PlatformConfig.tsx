@@ -767,6 +767,9 @@ function WebhookLogTab() {
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [search, setSearch] = React.useState("");
   const [retryingId, setRetryingId] = React.useState<number | null>(null);
+  const [retryingAll, setRetryingAll] = React.useState(false);
+  const [retryAllProgress, setRetryAllProgress] = React.useState<{ done: number; total: number } | null>(null);
+  const utils = trpc.useUtils();
   const { data, isLoading, refetch } = trpc.superAdmin.listWebhookEvents.useQuery({
     limit: 100,
     status: statusFilter as "all" | "processed" | "failed" | "skipped",
@@ -775,7 +778,7 @@ function WebhookLogTab() {
     onSuccess: () => { toast.success("Old events cleared"); refetch(); },
   });
   const retryMutation = trpc.superAdmin.retryWebhookEvent.useMutation({
-    onSuccess: (result, variables) => {
+    onSuccess: (result) => {
       setRetryingId(null);
       if (result.success) {
         toast.success("Event re-dispatched successfully");
@@ -789,6 +792,35 @@ function WebhookLogTab() {
       toast.error(`Retry failed: ${err.message}`);
     },
   });
+
+  // Sequentially retry all failed events to avoid overwhelming the handler
+  const handleRetryAll = React.useCallback(async () => {
+    const failedEvents = (data ?? []).filter(e => e.status === "failed");
+    if (failedEvents.length === 0) return;
+    setRetryingAll(true);
+    setRetryAllProgress({ done: 0, total: failedEvents.length });
+    let succeeded = 0;
+    let failed = 0;
+    for (let i = 0; i < failedEvents.length; i++) {
+      const event = failedEvents[i];
+      try {
+        const result = await utils.client.superAdmin.retryWebhookEvent.mutate({ eventId: event.id });
+        if (result.success) succeeded++; else failed++;
+      } catch {
+        failed++;
+      }
+      setRetryAllProgress({ done: i + 1, total: failedEvents.length });
+    }
+    setRetryingAll(false);
+    setRetryAllProgress(null);
+    refetch();
+    if (failed === 0) {
+      toast.success(`All ${succeeded} failed event${succeeded !== 1 ? 's' : ''} re-dispatched successfully.`);
+    } else {
+      toast.warning(`Retry complete: ${succeeded} succeeded, ${failed} failed. Check individual rows for details.`);
+    }
+  }, [data, utils, refetch]);
+
   const filtered = (data ?? []).filter(e =>
     !search || e.eventType.toLowerCase().includes(search.toLowerCase()) || e.stripeEventId.includes(search)
   );
@@ -809,6 +841,22 @@ function WebhookLogTab() {
           )}
         </div>
         <div className="flex gap-2">
+          {failedCount > 0 && (
+            <button
+              onClick={handleRetryAll}
+              disabled={retryingAll}
+              className="flex items-center gap-1 px-3 py-1.5 rounded bg-amber-900/40 hover:bg-amber-800/50 text-amber-400 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
+              title={`Re-dispatch all ${failedCount} failed events through the addon webhook handler`}
+            >
+              {retryingAll ? (
+                <><Loader2 className="h-3 w-3 animate-spin" />
+                  {retryAllProgress ? `Retrying ${retryAllProgress.done}/${retryAllProgress.total}…` : "Retrying…"}
+                </>
+              ) : (
+                <><RotateCcw className="h-3 w-3" /> Retry All Failed ({failedCount})</>
+              )}
+            </button>
+          )}
           <button onClick={() => refetch()} className="flex items-center gap-1 px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 text-sm">
             <RefreshCw className="h-3 w-3" /> Refresh
           </button>

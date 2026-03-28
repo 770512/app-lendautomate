@@ -461,10 +461,11 @@ export const superAdminRouter = router({
       maxStorageGb: z.number().optional(),
       features: z.array(z.string()).optional(),
       isActive: z.boolean().optional(),
+      stripePriceId: z.string().optional(), // Stripe Price ID for billing sync
     }))
     .mutation(async ({ input }) => {
       const db = await requireDb();
-      const { id, monthlyPrice, annualPrice, name, maxUsers, maxLoans, maxFunds, maxStorageGb, features, isActive } = input;
+      const { id, monthlyPrice, annualPrice, name, maxUsers, maxLoans, maxFunds, maxStorageGb, features, isActive, stripePriceId } = input;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const updates: any = {};
       if (name !== undefined) updates.name = name;
@@ -476,6 +477,7 @@ export const superAdminRouter = router({
       if (maxStorageGb !== undefined) updates.maxStorageGb = maxStorageGb;
       if (features !== undefined) updates.features = features;
       if (isActive !== undefined) updates.isActive = isActive;
+      if (stripePriceId !== undefined) updates.stripePriceId = stripePriceId.trim();
       await db.update(subscriptionPlans).set(updates).where(eq(subscriptionPlans.id, id));
       return { success: true };
     }),

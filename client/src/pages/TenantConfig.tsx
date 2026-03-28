@@ -398,7 +398,19 @@ function PlanChangeCard() {
   const [showConfirm, setShowConfirm] = React.useState(false);
   const changePlanMutation = trpc.myProducts.changePlan.useMutation({
     onSuccess: (result) => {
-      toast.success(`Plan changed to ${result.newPlan}${result.isDowngrade ? ". Some modules have been locked." : "!"}`);
+      // Primary message
+      const baseMsg = `Plan changed to ${result.newPlan}${result.isDowngrade ? ". Some modules have been locked." : "!"}`;
+      if (result.stripeUpdated) {
+        toast.success(baseMsg + " Billing updated in Stripe.", {
+          description: "Your subscription has been updated. Prorated charges will appear on your next invoice.",
+          duration: 5000,
+        });
+      } else {
+        toast.success(baseMsg, {
+          description: "Note: Stripe billing could not be updated automatically. Please verify your billing details or contact support.",
+          duration: 8000,
+        });
+      }
       utils.myProducts.getMyProducts.invalidate();
       utils.myProducts.getAddonSubscriptions.invalidate();
       setShowConfirm(false);

@@ -32,7 +32,7 @@ export default function SubscriptionManagement() {
   const [editPlan, setEditPlan] = useState<{
     id: number; name: string; monthlyPrice: number; annualPrice: number;
     maxUsers: number; maxLoans: number; maxFunds: number; maxStorageGb: number;
-    features: string[]; isActive: boolean;
+    features: string[]; isActive: boolean; stripePriceId: string;
   } | null>(null);
   const [newFeature, setNewFeature] = useState("");
   const [createForm, setCreateForm] = useState({
@@ -242,6 +242,7 @@ export default function SubscriptionManagement() {
                                 maxUsers: plan.maxUsers, maxLoans: plan.maxLoans,
                                 maxFunds: plan.maxFunds ?? 0, maxStorageGb: plan.maxStorageGb,
                                 features: (plan.features as string[]) ?? [], isActive: plan.isActive ?? true,
+                                stripePriceId: (plan as any).stripePriceId ?? "",
                               })}>
                               <Pencil className="w-3.5 h-3.5" />
                             </Button>
@@ -880,6 +881,18 @@ export default function SubscriptionManagement() {
                   ))}
                 </div>
               </div>
+              <div>
+                <Label className="text-slate-300 text-xs">Stripe Price ID</Label>
+                <Input
+                  value={editPlan.stripePriceId}
+                  onChange={e => setEditPlan(p => p ? { ...p, stripePriceId: e.target.value } : p)}
+                  placeholder="price_xxxxxxxxxxxxxxxxxxxx"
+                  className="mt-1 bg-slate-800 border-slate-700 text-white placeholder:text-slate-500 font-mono text-xs"
+                />
+                <p className="text-xs text-slate-500 mt-1">
+                  Paste the Stripe Price ID for this plan (from Stripe Dashboard → Products). Required for automatic billing sync when tenants change plans.
+                </p>
+              </div>
               <div className="flex items-center gap-3">
                 <Switch checked={editPlan.isActive} onCheckedChange={v => setEditPlan(p => p ? { ...p, isActive: v } : p)} />
                 <Label className="text-slate-300 text-sm">Plan Active</Label>
@@ -894,6 +907,7 @@ export default function SubscriptionManagement() {
                   maxUsers: editPlan.maxUsers, maxLoans: editPlan.maxLoans,
                   maxFunds: editPlan.maxFunds, maxStorageGb: editPlan.maxStorageGb,
                   features: editPlan.features, isActive: editPlan.isActive,
+                  stripePriceId: editPlan.stripePriceId,
                 })}>
                 {updateMutation.isPending ? "Saving..." : "Save Changes"}
               </Button>

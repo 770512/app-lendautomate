@@ -4855,3 +4855,6 @@
 - [x] Add Retry button per failed row in Webhook Log tab — amber Retry button with spinner, calls retryWebhookEvent, shows toast on result, refreshes list; failed count hint shown below header
 - [x] Add failed event count badge on Super Admin sidebar Configuration nav item — red pill badge, polls every 60s, shows 99+ cap, tooltip with count
 - [x] Write vitest tests for all three features (12 tests, all passing)
+- [x] Add stripePriceId input field to Super Admin plan edit form (updatePlan backend + SubscriptionManagement.tsx UI)
+- [x] Add bulk "Retry All Failed" button to Webhook Log tab with sequential retry and progress counter
+- [x] Surface stripeUpdated in tenant-side plan-change toast (different description + duration for success vs failure)
