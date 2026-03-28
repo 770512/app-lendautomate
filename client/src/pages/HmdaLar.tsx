@@ -1871,11 +1871,35 @@ export default function HmdaLar() {
           )}
           {/* Review filter active badge (Batch 65) */}
           {valReviewFilter !== "all" && (
-            <div className="flex items-center gap-2 text-sm">
+            <div className="flex items-center gap-2 text-sm flex-wrap">
               <span className="text-muted-foreground">Review filter:</span>
-              <span className="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 font-medium">
+              <span className="rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 px-2 py-0.5 font-medium">
                 {valReviewFilter === "needs_correction" ? "Needs Correction" : valReviewFilter.charAt(0).toUpperCase() + valReviewFilter.slice(1)}
               </span>
+              {/* Batch 68: Select-all shortcut — only shown when filter is needs_correction */}
+              {valReviewFilter === "needs_correction" && (() => {
+                const needsCorrectionIds = filteredRecs
+                  .filter(r => r.reviewStatus === "needs_correction")
+                  .map(r => r.id);
+                const allSelected = needsCorrectionIds.length > 0 &&
+                  needsCorrectionIds.every(id => selectedIds.has(id));
+                return needsCorrectionIds.length > 0 ? (
+                  <button
+                    className="text-amber-700 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-200 text-xs underline font-medium"
+                    onClick={() => {
+                      if (allSelected) {
+                        setSelectedIds(new Set());
+                      } else {
+                        setSelectedIds(new Set(needsCorrectionIds));
+                      }
+                    }}
+                  >
+                    {allSelected
+                      ? `Deselect all (${needsCorrectionIds.length})`
+                      : `Select all ${needsCorrectionIds.length} Needs Correction`}
+                  </button>
+                ) : null;
+              })()}
               <button className="text-muted-foreground hover:text-foreground text-xs underline" onClick={() => setValReviewFilter("all")}>Clear</button>
             </div>
           )}

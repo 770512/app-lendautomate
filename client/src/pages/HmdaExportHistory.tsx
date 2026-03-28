@@ -27,6 +27,9 @@ import {
   Download, RefreshCw, FileDown, History, ChevronLeft, ChevronRight,
   Pencil, Check, X,
 } from "lucide-react";
+import {
+  Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
+} from "@/components/ui/tooltip";
 import DashboardLayout from "@/components/DashboardLayout";
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -374,7 +377,27 @@ export default function HmdaExportHistory() {
                         {totalCount} export{totalCount !== 1 ? "s" : ""}
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
-                        {new Set(allRows.map(r => r.userId)).size} exporter{new Set(allRows.map(r => r.userId)).size !== 1 ? "s" : ""}
+                        {/* Batch 68: Last exported by tooltip */}
+                        {(() => {
+                          const uniqueCount = new Set(allRows.map(r => r.userId)).size;
+                          const lastExporter = allRows[0]?.userName ?? (allRows[0]?.userId ? `User #${allRows[0].userId}` : null);
+                          return lastExporter ? (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <span className="cursor-help underline decoration-dotted">
+                                    {uniqueCount} exporter{uniqueCount !== 1 ? "s" : ""}
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent side="top" className="text-xs">
+                                  Last exported by: <strong>{lastExporter}</strong>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          ) : (
+                            <span>{uniqueCount} exporter{uniqueCount !== 1 ? "s" : ""}</span>
+                          );
+                        })()}
                       </TableCell>
                       <TableCell />
                     </TableRow>

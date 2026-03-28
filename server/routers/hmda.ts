@@ -652,6 +652,39 @@ export const hmdaRouter = router({
           exportFormat: "pipe",
           exportedAt: exportedAt,
         });
+
+        // ── Batch 68: Notify tenant admins of the export ─────────────────
+        try {
+          const adminUsers = await db
+            .select({ id: users.id, name: users.name, email: users.email })
+            .from(users)
+            .where(and(eq(users.tenantId, tenantId), eq(users.role, "admin")));
+
+          const exporterName = ctx.user.name ?? ctx.user.email ?? `User #${ctx.user.id}`;
+          const exportedAtStr = exportedAt.toLocaleString("en-US", { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" });
+
+          for (const admin of adminUsers) {
+            if (!admin.email) continue;
+            await sendEmail({
+              to: admin.email,
+              subject: `HMDA Annual Filing Exported — ${input.filingYear} (${rows.length} records)`,
+              html: `
+                <p>Hello ${admin.name ?? "Admin"},</p>
+                <p>A new HMDA Annual Filing export has been completed:</p>
+                <table style="border-collapse:collapse;font-family:sans-serif;font-size:14px;">
+                  <tr><td style="padding:4px 12px 4px 0;color:#6b7280;">Filing Year</td><td style="padding:4px 0;"><strong>${input.filingYear}</strong></td></tr>
+                  <tr><td style="padding:4px 12px 4px 0;color:#6b7280;">Records Exported</td><td style="padding:4px 0;"><strong>${rows.length}</strong></td></tr>
+                  <tr><td style="padding:4px 12px 4px 0;color:#6b7280;">Exported By</td><td style="padding:4px 0;">${exporterName}</td></tr>
+                  <tr><td style="padding:4px 12px 4px 0;color:#6b7280;">Exported At</td><td style="padding:4px 0;">${exportedAtStr} UTC</td></tr>
+                </table>
+                <p style="margin-top:16px;font-size:12px;color:#9ca3af;">This is an automated compliance notification from LendAutomate.</p>
+              `,
+            });
+          }
+        } catch (emailErr) {
+          // Non-fatal — log but do not fail the export
+          console.error("[HmdaExport] Failed to send admin notification email:", emailErr);
+        }
       }
 
       return {

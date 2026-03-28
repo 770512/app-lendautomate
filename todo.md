@@ -4748,3 +4748,9 @@
 - [x] Filing year summary row at bottom of Export History table (total records, export count, unique exporters)
 - [x] Note character counter (N / 500) in inline note editor — turns amber when ≤50 chars remain, enforces hard 500-char limit
 - [x] 20/20 Batch 67 tests pass
+
+## Batch 68 — Select All NC, Last Exported By Tooltip, Export Email Notification
+- [x] "Select all N Needs Correction" / "Deselect all" shortcut link in review filter badge (only when filter = needs_correction)
+- [x] "Last exported by" tooltip on Unique Exporters cell in Export History summary row
+- [x] Export History email notification to all tenant admins on every Annual Filing export (non-fatal on failure)
+- [x] 20/20 Batch 68 tests pass
