@@ -1,3 +1,4 @@
+import React from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { cn } from "@/lib/utils";
@@ -79,6 +80,13 @@ export function SuperAdminLayout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const logoutMutation = trpc.auth.logout.useMutation({ onSuccess: logout });
 
+  // Poll for failed webhook events in last 24h every 60s for sidebar badge
+  const { data: failedWebhookData } = trpc.superAdmin.getFailedWebhookCount.useQuery(undefined, {
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+  const failedWebhookCount = failedWebhookData?.count ?? 0;
+
   return (
     <div className="flex h-screen bg-slate-950 text-slate-100 overflow-hidden">
       {/* Sidebar */}
@@ -102,6 +110,8 @@ export function SuperAdminLayout({ children }: { children: React.ReactNode }) {
             const isActive = item.href === "/super-admin"
               ? location === "/super-admin"
               : location.startsWith(item.href);
+            const isConfigItem = item.href === "/super-admin/config";
+            const showFailedBadge = isConfigItem && failedWebhookCount > 0;
             return (
               <Link key={item.href} href={item.href}>
                 <div
@@ -113,8 +123,16 @@ export function SuperAdminLayout({ children }: { children: React.ReactNode }) {
                   )}
                 >
                   <item.icon className={cn("w-4 h-4 flex-shrink-0", isActive ? "text-violet-400" : "")} />
-                  {item.label}
-                  {isActive && <ChevronRight className="w-3 h-3 ml-auto text-violet-400" />}
+                  <span className="flex-1">{item.label}</span>
+                  {showFailedBadge && (
+                    <span
+                      className="ml-auto inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold bg-red-600 text-white leading-none"
+                      title={`${failedWebhookCount} failed webhook event${failedWebhookCount !== 1 ? 's' : ''} in the last 24h`}
+                    >
+                      {failedWebhookCount > 99 ? '99+' : failedWebhookCount}
+                    </span>
+                  )}
+                  {isActive && !showFailedBadge && <ChevronRight className="w-3 h-3 ml-auto text-violet-400" />}
                 </div>
               </Link>
             );

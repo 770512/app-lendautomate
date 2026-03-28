@@ -2515,6 +2515,7 @@ export const subscriptionPlans = mysqlTable("subscription_plans", {
   maxStorageGb: int("maxStorageGb").notNull(),
   features: json("features").notNull(),   // JSON array of feature keys enabled
   isActive: boolean("isActive").default(true).notNull(),
+  stripePriceId: varchar("stripePriceId", { length: 200 }).default("").notNull(), // Stripe Price ID for this plan
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -2533,6 +2534,8 @@ export const tenantSubscriptions = mysqlTable("tenant_subscriptions", {
   trialEndsAt: timestamp("trialEndsAt"),
   cancelledAt: timestamp("cancelledAt"),
   notes: text("notes"),
+  stripeSubscriptionId: varchar("stripeSubscriptionId", { length: 200 }).default("").notNull(),
+  stripeCustomerId: varchar("stripeCustomerId", { length: 200 }).default("").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [

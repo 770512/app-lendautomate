@@ -1794,4 +1794,71 @@ export const superAdminRouter = router({
       );
       return { success: true };
     }),
+
+  /**
+   * Super Admin: Retry a failed webhook event by re-dispatching it through
+   * the addon webhook handler. Only events with status='failed' can be retried.
+   */
+  retryWebhookEvent: superAdminProcedure
+    .input(z.object({ eventId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      const [event] = await db.select()
+        .from(stripeWebhookEvents)
+        .where(eq(stripeWebhookEvents.id, input.eventId))
+        .limit(1);
+      if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "Webhook event not found" });
+      if (event.status !== "failed") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Only failed events can be retried" });
+      }
+      const stripeKey = process.env.STRIPE_SECRET_KEY;
+      if (!stripeKey) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Stripe not configured" });
+
+      let retrySuccess = false;
+      let retryError: string | null = null;
+      try {
+        // Re-fetch the original event from Stripe to get the full payload
+        const Stripe = (await import("stripe")).default;
+        const stripe = new Stripe(stripeKey, { apiVersion: "2024-06-20" as any });
+        const stripeEvent = await stripe.events.retrieve(event.stripeEventId);
+        // Re-dispatch through the addon webhook handler (no HTTP response needed)
+        const { handleAddonWebhookEvent } = await import("../webhooks/addonWebhook");
+        const fakeRes = { status: () => ({ json: () => {} }), json: () => {} } as any;
+        retrySuccess = await handleAddonWebhookEvent(stripeEvent, fakeRes);
+        if (!retrySuccess) retryError = "Event not handled by addon handler (may not be an addon event)";
+      } catch (err) {
+        retryError = err instanceof Error ? err.message : String(err);
+      }
+
+      // Update the event record
+      await db.update(stripeWebhookEvents)
+        .set({
+          status: retrySuccess ? "processed" : "failed",
+          errorMessage: retrySuccess ? null : `Retry failed: ${retryError}`,
+          summary: (event.summary ?? event.eventType) + " [retried]",
+        })
+        .where(eq(stripeWebhookEvents.id, input.eventId));
+
+      return { success: retrySuccess, error: retryError };
+    }),
+
+  /**
+   * Super Admin: Get count of failed webhook events in the last 24 hours.
+   * Used for the sidebar badge on the Configuration nav item.
+   */
+  getFailedWebhookCount: superAdminProcedure
+    .query(async () => {
+      const db = await requireDb();
+      const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const [row] = await db
+        .select({ count: count() })
+        .from(stripeWebhookEvents)
+        .where(
+          and(
+            eq(stripeWebhookEvents.status, "failed"),
+            gte(stripeWebhookEvents.receivedAt, cutoff)
+          )
+        );
+      return { count: row?.count ?? 0 };
+    }),
 });

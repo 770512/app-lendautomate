@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe, Bot, CreditCard, Tag, Webhook, Trash2, XCircle } from "lucide-react";
+import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe, Bot, CreditCard, Tag, Webhook, Trash2, XCircle, RotateCcw } from "lucide-react";
 
 const categoryColors: Record<string, string> = {
   email: "bg-blue-900/50 text-blue-400 border-blue-700",
@@ -766,6 +766,7 @@ export default function PlatformConfig() {
 function WebhookLogTab() {
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [search, setSearch] = React.useState("");
+  const [retryingId, setRetryingId] = React.useState<number | null>(null);
   const { data, isLoading, refetch } = trpc.superAdmin.listWebhookEvents.useQuery({
     limit: 100,
     status: statusFilter as "all" | "processed" | "failed" | "skipped",
@@ -773,9 +774,25 @@ function WebhookLogTab() {
   const clearMutation = trpc.superAdmin.clearWebhookEvents.useMutation({
     onSuccess: () => { toast.success("Old events cleared"); refetch(); },
   });
+  const retryMutation = trpc.superAdmin.retryWebhookEvent.useMutation({
+    onSuccess: (result, variables) => {
+      setRetryingId(null);
+      if (result.success) {
+        toast.success("Event re-dispatched successfully");
+      } else {
+        toast.error(`Retry completed but event not handled: ${result.error ?? "unknown reason"}`);
+      }
+      refetch();
+    },
+    onError: (err) => {
+      setRetryingId(null);
+      toast.error(`Retry failed: ${err.message}`);
+    },
+  });
   const filtered = (data ?? []).filter(e =>
     !search || e.eventType.toLowerCase().includes(search.toLowerCase()) || e.stripeEventId.includes(search)
   );
+  const failedCount = (data ?? []).filter(e => e.status === "failed").length;
   const statusBadge = (status: string) => {
     if (status === "processed") return <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-green-900/40 text-green-400"><CheckCircle className="h-3 w-3" />Processed</span>;
     if (status === "failed") return <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-red-900/40 text-red-400"><XCircle className="h-3 w-3" />Failed</span>;
@@ -787,6 +804,9 @@ function WebhookLogTab() {
         <div>
           <h3 className="text-lg font-semibold text-white">Stripe Webhook Event Log</h3>
           <p className="text-sm text-slate-400">Last 100 incoming Stripe events. Use this to debug failed webhook deliveries.</p>
+          {failedCount > 0 && (
+            <p className="text-xs text-red-400 mt-1">{failedCount} failed event{failedCount !== 1 ? 's' : ''} — click Retry to re-dispatch through the addon handler.</p>
+          )}
         </div>
         <div className="flex gap-2">
           <button onClick={() => refetch()} className="flex items-center gap-1 px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 text-sm">
@@ -828,6 +848,7 @@ function WebhookLogTab() {
                 <th className="text-left px-4 py-2 font-medium">Mode</th>
                 <th className="text-left px-4 py-2 font-medium">Received</th>
                 <th className="text-left px-4 py-2 font-medium">Error</th>
+                <th className="text-left px-4 py-2 font-medium">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-700/50">
@@ -839,6 +860,19 @@ function WebhookLogTab() {
                   <td className="px-4 py-2 text-xs text-slate-400">{event.livemode ? "Live" : "Test"}</td>
                   <td className="px-4 py-2 text-xs text-slate-400">{new Date(event.receivedAt).toLocaleString()}</td>
                   <td className="px-4 py-2 text-xs text-red-400 max-w-[200px] truncate">{event.errorMessage ?? "---"}</td>
+                  <td className="px-4 py-2">
+                    {event.status === "failed" && (
+                      <button
+                        onClick={() => { setRetryingId(event.id); retryMutation.mutate({ eventId: event.id }); }}
+                        disabled={retryingId === event.id}
+                        className="flex items-center gap-1 px-2 py-1 rounded text-xs bg-amber-900/40 hover:bg-amber-800/50 text-amber-400 disabled:opacity-50 disabled:cursor-not-allowed"
+                        title="Re-dispatch this event through the addon webhook handler"
+                      >
+                        {retryingId === event.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
+                        Retry
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

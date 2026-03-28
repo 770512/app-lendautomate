@@ -46,7 +46,7 @@ import { bonusPayoutAutomationRouter } from "./routers/bonusPayoutAutomation";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenantAddonSubscriptions, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog, onboardingStats, loans } from "../drizzle/schema";
-import { createAddonCheckoutSession, cancelAddonAtPeriodEnd, reactivateAddonSubscription, createStripePortalSession, getAddonStripe, ADDON_LABELS, ADDON_PRICES_DISPLAY, type AddonKey } from "./services/addonBilling";
+import { createAddonCheckoutSession, cancelAddonAtPeriodEnd, reactivateAddonSubscription, createStripePortalSession, getAddonStripe, findOrCreateStripeCustomer, ADDON_LABELS, ADDON_PRICES_DISPLAY, type AddonKey } from "./services/addonBilling";
 import { sendEmail, buildUserInviteEmail, buildInviteReminderEmail, type EmailAttachment } from "./_core/email";
 import { randomBytes, createHash } from "crypto";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, gte, lte, sql as drizzleSql } from "drizzle-orm";
@@ -2242,13 +2242,68 @@ export const appRouter = router({
         const fundModules = { ...lendModules, syndication: true };
         const moduleUpdates = newPlanCode === "fund" ? fundModules : newPlanCode === "lend" ? lendModules : originateModules;
 
-        // Get new plan ID
+        // Get new plan (with stripePriceId)
         const [newPlan] = await db.select().from(subscriptionPlans).where(eq(subscriptionPlans.code, newPlanCode)).limit(1);
         if (!newPlan) throw new TRPCError({ code: "NOT_FOUND", message: `Plan '${newPlanCode}' not found` });
 
-        // Update subscription
+        // Get current tenant subscription (with Stripe IDs)
+        const [currentSub] = await db
+          .select({
+            id: tenantSubscriptions.id,
+            stripeSubscriptionId: tenantSubscriptions.stripeSubscriptionId,
+            stripeCustomerId: tenantSubscriptions.stripeCustomerId,
+          })
+          .from(tenantSubscriptions)
+          .where(and(eq(tenantSubscriptions.tenantId, ctx.user.tenantId), eq(tenantSubscriptions.status, "active")))
+          .limit(1);
+
+        // ── Stripe subscription update ────────────────────────────────────────
+        let stripeUpdateResult: { stripeSubscriptionId: string; stripeCustomerId: string } | null = null;
+        const stripeKey = process.env.STRIPE_SECRET_KEY;
+        if (stripeKey && newPlan.stripePriceId) {
+          try {
+            const stripe = getAddonStripe();
+            const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, ctx.user.tenantId)).limit(1);
+            const customerId = currentSub?.stripeCustomerId
+              || await findOrCreateStripeCustomer(stripe, ctx.user.tenantId, tenant?.name ?? "Tenant", ctx.user.email);
+
+            if (currentSub?.stripeSubscriptionId) {
+              // Existing Stripe subscription — swap the price item
+              const stripeSub = await stripe.subscriptions.retrieve(currentSub.stripeSubscriptionId);
+              const itemId = stripeSub.items.data[0]?.id;
+              if (itemId) {
+                await stripe.subscriptions.update(currentSub.stripeSubscriptionId, {
+                  items: [{ id: itemId, price: newPlan.stripePriceId }],
+                  proration_behavior: isDowngrade ? "none" : "create_prorations",
+                  metadata: { tenantId: String(ctx.user.tenantId), planCode: newPlanCode },
+                });
+              }
+              stripeUpdateResult = { stripeSubscriptionId: currentSub.stripeSubscriptionId, stripeCustomerId: customerId };
+            } else {
+              // No existing Stripe subscription — create one for the new plan
+              const newStripeSub = await stripe.subscriptions.create({
+                customer: customerId,
+                items: [{ price: newPlan.stripePriceId }],
+                metadata: { tenantId: String(ctx.user.tenantId), planCode: newPlanCode },
+              });
+              stripeUpdateResult = { stripeSubscriptionId: newStripeSub.id, stripeCustomerId: customerId };
+            }
+          } catch (stripeErr) {
+            // Log but don't fail — local plan change still proceeds
+            console.error("[changePlan] Stripe update failed (non-fatal):", stripeErr);
+          }
+        }
+
+        // Update local subscription record
         await db.update(tenantSubscriptions)
-          .set({ planId: newPlan.id, updatedAt: new Date() })
+          .set({
+            planId: newPlan.id,
+            ...(stripeUpdateResult ? {
+              stripeSubscriptionId: stripeUpdateResult.stripeSubscriptionId,
+              stripeCustomerId: stripeUpdateResult.stripeCustomerId,
+            } : {}),
+            updatedAt: new Date(),
+          })
           .where(and(eq(tenantSubscriptions.tenantId, ctx.user.tenantId), eq(tenantSubscriptions.status, "active")));
 
         // Re-provision tenantProducts
@@ -2256,12 +2311,15 @@ export const appRouter = router({
 
         // Notify owner
         const lockedModules = Object.entries(moduleUpdates).filter(([, v]) => !v).map(([k]) => k);
+        const stripeNote = stripeUpdateResult
+          ? ` Stripe subscription updated.`
+          : (stripeKey && newPlan.stripePriceId ? ` (Stripe update failed — check logs)` : ` (No Stripe Price ID configured)`);
         await notifyOwner({
           title: `Tenant Plan Changed: ${currentCode} → ${newPlanCode}`,
-          content: `Tenant ID ${ctx.user.tenantId} changed from ${currentCode} to ${newPlanCode}. ${isDowngrade ? `Locked: ${lockedModules.join(", ")}` : "All modules upgraded."}`,
+          content: `Tenant ID ${ctx.user.tenantId} changed from ${currentCode} to ${newPlanCode}. ${isDowngrade ? `Locked: ${lockedModules.join(", ")}` : "All modules upgraded."}${stripeNote}`,
         });
 
-        return { isDowngrade, newPlan: newPlanCode, lockedModules };
+        return { isDowngrade, newPlan: newPlanCode, lockedModules, stripeUpdated: !!stripeUpdateResult };
       }),
   }),
   noteSales: noteSalesRouter,

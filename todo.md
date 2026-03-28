@@ -4845,3 +4845,13 @@
 - [x] Super Admin Webhook Log tab
 - [x] changePlan procedure + PlanChangeCard modal
 - [x] 20 unit tests (all passing)
+
+## Sprint: Stripe Plan Sync + Webhook Retry + Sidebar Badge
+- [x] Wire changePlan to Stripe subscription update — calls stripe.subscriptions.update({ items: [{ id: itemId, price: newPriceId }] }) on upgrade (create_prorations) and downgrade (none); creates new Stripe subscription if none exists; saves stripeSubscriptionId + stripeCustomerId back to tenant_subscriptions; graceful fallback if no Stripe key or no stripePriceId configured
+- [x] Add stripePriceId column to subscription_plans table (VARCHAR 200, default '')
+- [x] Add stripeSubscriptionId + stripeCustomerId columns to tenant_subscriptions table
+- [x] Add retryWebhookEvent tRPC procedure to superAdmin router — re-fetches event from Stripe by ID, re-dispatches through handleAddonWebhookEvent, updates event status, returns success/error
+- [x] Add getFailedWebhookCount tRPC procedure to superAdmin router — returns count of failed events in last 24h
+- [x] Add Retry button per failed row in Webhook Log tab — amber Retry button with spinner, calls retryWebhookEvent, shows toast on result, refreshes list; failed count hint shown below header
+- [x] Add failed event count badge on Super Admin sidebar Configuration nav item — red pill badge, polls every 60s, shows 99+ cap, tooltip with count
+- [x] Write vitest tests for all three features (12 tests, all passing)
