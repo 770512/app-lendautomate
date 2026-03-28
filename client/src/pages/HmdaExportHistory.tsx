@@ -38,6 +38,8 @@ function formatDate(ts: Date | string | number | null | undefined): string {
   return new Date(ts).toLocaleString();
 }
 
+const NOTE_MAX = 500;
+
 /** Inline note editor for a single row */
 function NoteCell({
   rowId,
@@ -78,17 +80,25 @@ function NoteCell({
     );
   }
 
+  const remaining = NOTE_MAX - draft.length;
+  const nearLimit = remaining <= 50;
+
   return (
     <div className="flex flex-col gap-1 min-w-[200px]">
       <Textarea
         ref={textareaRef}
         value={draft}
-        onChange={e => setDraft(e.target.value)}
+        onChange={e => setDraft(e.target.value.slice(0, NOTE_MAX))}
         rows={2}
-        maxLength={500}
         className="text-xs resize-none"
         placeholder="e.g. Pre-submission dry run"
       />
+      {/* Character counter */}
+      <p className={`text-right text-xs ${
+        nearLimit ? "text-amber-600 dark:text-amber-400 font-medium" : "text-muted-foreground"
+      }`}>
+        {draft.length} / {NOTE_MAX}
+      </p>
       <div className="flex gap-1">
         <Button
           size="sm"
@@ -314,7 +324,8 @@ export default function HmdaExportHistory() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  rows.map((row, idx) => (
+                  <>
+                  {rows.map((row, idx) => (
                     <TableRow key={row.id}>
                       <TableCell className="text-muted-foreground text-xs">
                         {(page - 1) * PAGE_SIZE + idx + 1}
@@ -342,7 +353,33 @@ export default function HmdaExportHistory() {
                         />
                       </TableCell>
                     </TableRow>
-                  ))
+                  ))}
+                  {/* Batch 67: Filing year summary row */}
+                  {totalCount > 0 && (
+                    <TableRow className="bg-muted/40 font-semibold border-t-2">
+                      <TableCell colSpan={2} className="text-xs text-muted-foreground">
+                        {filingYear ? `${filingYear} Totals` : "All Years Totals"}
+                      </TableCell>
+                      <TableCell>
+                        {filingYear ? (
+                          <Badge variant="secondary">{filingYear}</Badge>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">All</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="font-bold">
+                        {allRows.reduce((s, r) => s + (r.recordCount ?? 0), 0).toLocaleString()}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {totalCount} export{totalCount !== 1 ? "s" : ""}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {new Set(allRows.map(r => r.userId)).size} exporter{new Set(allRows.map(r => r.userId)).size !== 1 ? "s" : ""}
+                      </TableCell>
+                      <TableCell />
+                    </TableRow>
+                  )}
+                  </>
                 )}
               </TableBody>
             </Table>

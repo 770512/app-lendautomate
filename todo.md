@@ -4742,3 +4742,9 @@
 - [x] Export History page rebuilt with pagination controls (top + bottom), Notes column, summary cards
 - [x] exportLogCsv updated to include Notes column in CSV output
 - [x] 13/13 Batch 66 tests pass
+
+## Batch 67 — Resolve Selected, Summary Row, Note Counter
+- [x] "Resolve Selected" green shortcut button in bulk action bar (appears only when ≥1 selected record has needs_correction status)
+- [x] Filing year summary row at bottom of Export History table (total records, export count, unique exporters)
+- [x] Note character counter (N / 500) in inline note editor — turns amber when ≤50 chars remain, enforces hard 500-char limit
+- [x] 20/20 Batch 67 tests pass

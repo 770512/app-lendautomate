@@ -1881,8 +1881,27 @@ export default function HmdaLar() {
           )}
           {/* Bulk action bar (Batch 64) */}
           {selectedIds.size > 0 && (
-            <div className="flex items-center gap-3 rounded-md border border-primary/30 bg-primary/5 px-3 py-2">
+            <div className="flex items-center gap-3 flex-wrap rounded-md border border-primary/30 bg-primary/5 px-3 py-2">
               <span className="text-sm font-medium">{selectedIds.size} record{selectedIds.size !== 1 ? "s" : ""} selected</span>
+              {/* Batch 67: Resolved shortcut — marks all selected Needs-Correction records as Reviewed in one click */}
+              {Array.from(selectedIds).some(id => {
+                const rec = filteredRecs.find(r => r.id === id);
+                return rec?.reviewStatus === "needs_correction";
+              }) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 border-green-500 text-green-700 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/20"
+                  disabled={bulkUpdateReviewMutation.isPending}
+                  onClick={() => {
+                    setBulkStatusTarget("reviewed");
+                    setShowBulkConfirm(true);
+                  }}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+                  Resolve Selected
+                </Button>
+              )}
               <Select value={bulkStatusTarget} onValueChange={v => setBulkStatusTarget(v as typeof bulkStatusTarget)}>
                 <SelectTrigger className="w-44 h-8 text-xs">
                   <SelectValue />
