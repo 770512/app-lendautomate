@@ -6445,3 +6445,30 @@ export const hmdaReviewLog = mysqlTable("hmda_review_log", {
 ]);
 export type HmdaReviewLog = typeof hmdaReviewLog.$inferSelect;
 export type InsertHmdaReviewLog = typeof hmdaReviewLog.$inferInsert;
+
+// ─────────────────────────────────────────────
+// TENANT ADD-ON SUBSCRIPTIONS (Stripe billing)
+// Tracks Stripe subscription IDs per add-on per tenant.
+// ─────────────────────────────────────────────
+export const tenantAddonSubscriptions = mysqlTable("tenant_addon_subscriptions", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  addon: mysqlEnum("addon", ["aiCredit", "smsAutomation", "compliancePack"]).notNull(),
+  stripeCustomerId: varchar("stripeCustomerId", { length: 100 }).notNull(),
+  stripeSubscriptionId: varchar("stripeSubscriptionId", { length: 100 }).notNull(),
+  stripeSessionId: varchar("stripeSessionId", { length: 200 }),
+  status: mysqlEnum("status", ["active", "cancelled", "pending"]).default("pending").notNull(),
+  cancelAtPeriodEnd: boolean("cancelAtPeriodEnd").default(false).notNull(),
+  cancelAt: timestamp("cancelAt"),
+  activatedAt: timestamp("activatedAt"),
+  cancelledAt: timestamp("cancelledAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_tas_tenantId").on(t.tenantId),
+  index("idx_tas_addon").on(t.addon),
+  index("idx_tas_stripeSubscriptionId").on(t.stripeSubscriptionId),
+  uniqueIndex("idx_tas_tenant_addon").on(t.tenantId, t.addon),
+]);
+export type TenantAddonSubscription = typeof tenantAddonSubscriptions.$inferSelect;
+export type InsertTenantAddonSubscription = typeof tenantAddonSubscriptions.$inferInsert;

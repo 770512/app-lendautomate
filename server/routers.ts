@@ -45,7 +45,10 @@ import { mentorshipProgramRouter } from "./routers/mentorshipProgram";
 import { bonusPayoutAutomationRouter } from "./routers/bonusPayoutAutomation";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
-import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog, onboardingStats, loans } from "../drizzle/schema";
+import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenantAddonSubscriptions, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog, onboardingStats, loans } from "../drizzle/schema";
+import { createAddonCheckoutSession, cancelAddonAtPeriodEnd, ADDON_LABELS, ADDON_PRICES_DISPLAY, type AddonKey } from "./services/addonBilling";
+import { sendEmail } from "./_core/email";
+import { notifyOwner } from "./_core/notification";
 import { randomBytes, createHash } from "crypto";
 import { sendEmail, buildUserInviteEmail, buildInviteReminderEmail, type EmailAttachment } from "./_core/email";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, gte, lte, sql as drizzleSql } from "drizzle-orm";
@@ -1983,21 +1986,125 @@ export const appRouter = router({
       }))
       .mutation(async ({ ctx, input }) => {
         if (!ctx.user.tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-        // Only tenant admins can toggle add-ons
         if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
           throw new TRPCError({ code: "FORBIDDEN", message: "Only tenant admins can manage add-ons." });
         }
         const db = await getDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-        // Ensure a tenantProducts row exists
         const [existing] = await db.select({ id: tenantProducts.id })
           .from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId)).limit(1);
         if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Tenant products not configured." });
         await db.update(tenantProducts)
           .set({ [input.addon]: input.enabled })
           .where(eq(tenantProducts.tenantId, ctx.user.tenantId));
+        // Send email notification
+        const label = ADDON_LABELS[input.addon as AddonKey];
+        const adminEmail = ctx.user.email ?? "";
+        const adminName = ctx.user.name ?? "Tenant Admin";
+        if (adminEmail) {
+          void sendEmail({
+            to: adminEmail,
+            subject: `Add-on ${input.enabled ? "Enabled" : "Disabled"}: ${label}`,
+            html: `<p>Hi ${adminName},</p><p>The <strong>${label}</strong> add-on has been <strong>${input.enabled ? "enabled" : "disabled"}</strong> for your account.</p><p>If you did not make this change, please contact support immediately.</p>`,
+          });
+        }
+        void notifyOwner({
+          title: `Add-on ${input.enabled ? "Enabled" : "Disabled"}: ${label}`,
+          content: `Tenant ${ctx.user.tenantId} (${adminName}) ${input.enabled ? "enabled" : "disabled"} the ${label} add-on.`,
+        });
         return { success: true, addon: input.addon, enabled: input.enabled };
       }),
+
+    /**
+     * Create a Stripe Checkout Session for a tenant add-on subscription.
+     * Returns a checkout URL that the frontend opens in a new tab.
+     */
+    purchaseAddon: protectedProcedure
+      .input(z.object({
+        addon: z.enum(["aiCredit", "smsAutomation", "compliancePack"]),
+        origin: z.string().url(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        if (!ctx.user.tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+        if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Only tenant admins can purchase add-ons." });
+        }
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        // Get tenant name
+        const [tenant] = await db.select({ name: tenants.name }).from(tenants)
+          .where(eq(tenants.id, ctx.user.tenantId)).limit(1);
+        const tenantName = tenant?.name ?? `Tenant ${ctx.user.tenantId}`;
+        const adminEmail = ctx.user.email ?? "";
+        const adminName = ctx.user.name ?? "Tenant Admin";
+        const successUrl = `${input.origin}/tenants?addon=${input.addon}&checkout=success`;
+        const cancelUrl = `${input.origin}/tenants?addon=${input.addon}&checkout=cancelled`;
+        const checkoutUrl = await createAddonCheckoutSession({
+          tenantId: ctx.user.tenantId,
+          tenantName,
+          adminEmail,
+          adminName,
+          addon: input.addon as AddonKey,
+          successUrl,
+          cancelUrl,
+        });
+        return { checkoutUrl };
+      }),
+
+    /**
+     * Cancel a tenant add-on subscription at period end.
+     */
+    cancelAddon: protectedProcedure
+      .input(z.object({
+        addon: z.enum(["aiCredit", "smsAutomation", "compliancePack"]),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        if (!ctx.user.tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+        if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Only tenant admins can cancel add-ons." });
+        }
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        // Find active subscription record
+        const [addonSub] = await db.select()
+          .from(tenantAddonSubscriptions)
+          .where(and(
+            eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId),
+            eq(tenantAddonSubscriptions.addon, input.addon),
+            eq(tenantAddonSubscriptions.status, "active"),
+          )).limit(1);
+        if (!addonSub) throw new TRPCError({ code: "NOT_FOUND", message: "No active subscription found for this add-on." });
+        const { cancelAt } = await cancelAddonAtPeriodEnd(addonSub.stripeSubscriptionId);
+        await db.update(tenantAddonSubscriptions)
+          .set({ cancelAtPeriodEnd: true, cancelAt: cancelAt ?? undefined, updatedAt: new Date() })
+          .where(eq(tenantAddonSubscriptions.id, addonSub.id));
+        const label = ADDON_LABELS[input.addon as AddonKey];
+        const adminEmail = ctx.user.email ?? "";
+        const adminName = ctx.user.name ?? "Tenant Admin";
+        if (adminEmail) {
+          void sendEmail({
+            to: adminEmail,
+            subject: `Add-on Cancellation Scheduled: ${label}`,
+            html: `<p>Hi ${adminName},</p><p>Your <strong>${label}</strong> add-on has been scheduled for cancellation at the end of the current billing period${cancelAt ? ` (${cancelAt.toLocaleDateString()})` : ""}.</p><p>You will continue to have access until then.</p>`,
+          });
+        }
+        void notifyOwner({
+          title: `Add-on Cancellation Scheduled: ${label}`,
+          content: `Tenant ${ctx.user.tenantId} (${adminName}) scheduled cancellation of the ${label} add-on.${cancelAt ? ` Cancels on ${cancelAt.toLocaleDateString()}.` : ""}`,
+        });
+        return { success: true, addon: input.addon, cancelAt };
+      }),
+
+    /**
+     * Get add-on subscription records for the current tenant.
+     */
+    getAddonSubscriptions: protectedProcedure.query(async ({ ctx }) => {
+      if (!ctx.user.tenantId) return [];
+      const db = await getDb();
+      if (!db) return [];
+      return db.select().from(tenantAddonSubscriptions)
+        .where(eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId));
+    }),
   }),
   noteSales: noteSalesRouter,
   collectionsAgent: collectionsAgentRouter,

@@ -4799,3 +4799,15 @@
 - [x] Wire ModuleGate to gated page routes in App.tsx (funds, investorPortal, workflowBuilder, creditDecisioning, copilotAccess, compliancePack, compliance-reports)
 - [x] Add-on toggle UI in Tenant Settings (aiCredit, smsAutomation, compliancePack self-service) — AddOnModulesSection component + myProducts.toggleAddon tRPC procedure
 - [x] Tests: 16 unit tests for toggleAddon schema, RBAC, and ModuleGate logic (all passing)
+
+## Session: Add-on Billing, Notifications & Super Admin Panel
+- [x] Stripe: create add-on Price IDs in products.ts (aiCredit, smsAutomation, compliancePack)
+- [x] Stripe: myProducts.purchaseAddon procedure — create checkout session for add-on subscription
+- [x] Stripe: myProducts.cancelAddon procedure — schedule cancellation at period end via Stripe API
+- [x] Stripe: webhook handler for checkout.session.completed to activate add-on in tenantProducts
+- [x] Stripe: webhook handler for customer.subscription.deleted to deactivate add-on in tenantProducts
+- [x] Frontend: update AddOnModulesSection to show "Subscribe" CTA and "Cancel" for active paid add-ons
+- [x] Email: send confirmation email to tenant admin on add-on enable/disable via Resend
+- [x] Email: send owner notification on add-on enable/disable
+- [x] SuperAdmin: add add-on quick-toggle columns (aiCredit, smsAutomation, compliancePack) to Tenant Directory table
+- [x] Tests: 10 unit tests for addonBilling service and addonWebhook handler (all passing)

@@ -265,30 +265,47 @@ function AddOnModulesSection({ tenantId }: { tenantId: number }) {
   const { data: products, refetch: refetchProducts } = trpc.myProducts.get.useQuery(undefined, {
     staleTime: 30_000,
   });
-  const toggleAddon = trpc.myProducts.toggleAddon.useMutation({
-    onSuccess: ({ addon, enabled }) => {
-      toast.success(`${ADDON_META.find(a => a.key === addon)?.label ?? addon} ${enabled ? "enabled" : "disabled"}`);
+  const { data: addonSubs } = trpc.myProducts.getAddonSubscriptions.useQuery(undefined, {
+    staleTime: 30_000,
+  });
+  const purchaseAddon = trpc.myProducts.purchaseAddon.useMutation({
+    onSuccess: ({ checkoutUrl, addon }) => {
+      toast.success(`Redirecting to checkout for ${ADDON_META.find(a => a.key === addon)?.label ?? addon}…`);
+      window.open(checkoutUrl, "_blank");
+    },
+    onError: (err) => toast.error(err.message ?? "Failed to start checkout"),
+  });
+  const cancelAddon = trpc.myProducts.cancelAddon.useMutation({
+    onSuccess: ({ addon, cancelAt }) => {
+      const label = ADDON_META.find(a => a.key === addon)?.label ?? addon;
+      const dateStr = cancelAt ? new Date(cancelAt as string).toLocaleDateString() : "end of billing period";
+      toast.success(`${label} will be cancelled on ${dateStr}`);
       refetchProducts();
     },
-    onError: (err) => toast.error(err.message ?? "Failed to update add-on"),
+    onError: (err) => toast.error(err.message ?? "Failed to cancel add-on"),
   });
-
   const productsMap = products as Record<string, unknown> | undefined;
-
+  const subsMap = ((addonSubs ?? []) as Array<{ addon: string; cancelAtPeriodEnd: boolean | null; cancelAt: unknown }>).reduce<Record<string, { cancelAtPeriodEnd: boolean; cancelAt?: string | null }>>((acc, s) => {
+    acc[s.addon] = { cancelAtPeriodEnd: s.cancelAtPeriodEnd ?? false, cancelAt: s.cancelAt ? String(s.cancelAt) : null };
+    return acc;
+  }, {});
   return (
     <div className="mt-8">
       <div className="mb-4">
         <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Add-on Modules</h3>
         <p className="text-xs text-muted-foreground mt-0.5">
-          Purchasable add-ons that extend your plan. Contact{" "}
-          <a href="mailto:sales@mortgageautomator.com" className="underline">sales@mortgageautomator.com</a>{" "}
-          to activate billing for any add-on.
+          Purchasable add-ons that extend your plan. Clicking <strong>Add</strong> opens a Stripe checkout.{" "}
+          Test with card <code className="text-xs bg-muted px-1 rounded">4242 4242 4242 4242</code>.
         </p>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {ADDON_META.map((addon) => {
           const isEnabled = productsMap ? productsMap[addon.key] === true : false;
-          const isPending = toggleAddon.isPending && (toggleAddon.variables as { addon: string } | undefined)?.addon === addon.key;
+          const sub = subsMap[addon.key];
+          const isCancelScheduled = sub?.cancelAtPeriodEnd;
+          const isPurchasePending = purchaseAddon.isPending && (purchaseAddon.variables as { addon: string } | undefined)?.addon === addon.key;
+          const isCancelMutPending = cancelAddon.isPending && (cancelAddon.variables as { addon: string } | undefined)?.addon === addon.key;
+          const isPending = isPurchasePending || isCancelMutPending;
           return (
             <Card key={addon.key} className={`border shadow-sm transition-opacity ${!isEnabled ? "opacity-75" : ""}`}>
               <CardHeader className="pb-3">
@@ -302,21 +319,41 @@ function AddOnModulesSection({ tenantId }: { tenantId: number }) {
                   </div>
                   {isPending ? (
                     <Loader2 className="w-4 h-4 animate-spin text-muted-foreground shrink-0 mt-0.5" />
+                  ) : isEnabled ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-6 px-2 text-xs text-red-500 border-red-200 hover:bg-red-50"
+                      onClick={() => cancelAddon.mutate({ addon: addon.key })}
+                      disabled={!!isCancelScheduled}
+                    >
+                      {isCancelScheduled ? "Cancelling…" : "Cancel"}
+                    </Button>
                   ) : (
-                    <Switch
-                      checked={isEnabled}
-                      onCheckedChange={(v) => toggleAddon.mutate({ addon: addon.key, enabled: v })}
-                      disabled={toggleAddon.isPending}
-                    />
+                    <Button
+                      size="sm"
+                      className="h-6 px-2 text-xs"
+                      onClick={() => purchaseAddon.mutate({ addon: addon.key, origin: window.location.origin })}
+                    >
+                      Add
+                    </Button>
                   )}
                 </div>
               </CardHeader>
               <CardContent className="pt-0">
                 <p className="text-xs text-muted-foreground leading-relaxed">{addon.description}</p>
-                {isEnabled && (
+                {isEnabled && !isCancelScheduled && (
                   <div className="flex items-center gap-1 mt-2">
                     <CheckCircle className="w-3 h-3 text-emerald-500" />
                     <span className="text-xs text-emerald-600 font-medium">Active</span>
+                  </div>
+                )}
+                {isCancelScheduled && sub?.cancelAt && (
+                  <div className="flex items-center gap-1 mt-2">
+                    <AlertTriangle className="w-3 h-3 text-amber-500" />
+                    <span className="text-xs text-amber-600 font-medium">
+                      Cancels {new Date(sub.cancelAt).toLocaleDateString()}
+                    </span>
                   </div>
                 )}
               </CardContent>
@@ -327,7 +364,6 @@ function AddOnModulesSection({ tenantId }: { tenantId: number }) {
     </div>
   );
 }
-
 export default function TenantConfig() {
   const helpTemplate = useHelpTemplate('admin');
   const { localUser } = useLocalAuth();

@@ -108,7 +108,36 @@ async function startServer() {
   // Stripe webhook — must be registered BEFORE json body parser with raw body capture
   app.post("/api/webhooks/stripe", express.raw({ type: "application/json" }), async (req, res) => {
     const { handleStripeWebhook } = await import("../webhooks/stripeWebhook");
-    (req as typeof req & { rawBody: Buffer }).rawBody = req.body as Buffer;
+    const { handleAddonWebhookEvent } = await import("../webhooks/addonWebhook");
+    const rawBuf = req.body as Buffer;
+    (req as typeof req & { rawBody: Buffer }).rawBody = rawBuf;
+    // Test events — return immediately per Stripe integration guidelines
+    let parsedType = "";
+    let parsedId = "";
+    try {
+      const parsed = JSON.parse(rawBuf.toString()) as { type?: string; id?: string };
+      parsedType = parsed?.type ?? "";
+      parsedId = parsed?.id ?? "";
+    } catch { /* ignore */ }
+    if (parsedId.startsWith("evt_test_")) {
+      res.json({ verified: true });
+      return;
+    }
+    // Route add-on checkout/subscription events using platform-level webhook secret
+    if (parsedType === "checkout.session.completed" || parsedType === "customer.subscription.deleted") {
+      const stripeKey = process.env.STRIPE_SECRET_KEY;
+      const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+      if (stripeKey && webhookSecret) {
+        try {
+          const Stripe = (await import("stripe")).default;
+          const stripe = new Stripe(stripeKey, { apiVersion: "2025-01-27.acacia" });
+          const sig = req.headers["stripe-signature"] as string;
+          const event = stripe.webhooks.constructEvent(rawBuf, sig, webhookSecret);
+          const handled = await handleAddonWebhookEvent(event, res);
+          if (handled) return;
+        } catch { /* signature mismatch or not a platform event — fall through */ }
+      }
+    }
     await handleStripeWebhook(req, res);
   });
   // Webhook endpoints for email service integrations

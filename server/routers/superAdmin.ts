@@ -207,6 +207,10 @@ export const superAdminRouter = router({
         subTrialEndsAt: tenantSubscriptions.trialEndsAt,
         // Per-tenant audit log retention days from tenantSettings (default 90)
         auditLogRetentionDays: sql<number>`(SELECT COALESCE(ts.auditLogRetentionDays, 90) FROM tenant_settings ts WHERE ts.tenantId = ${tenants.id} LIMIT 1)`,
+        // Add-on flags from tenantProducts
+        addonAiCredit: sql<boolean>`(SELECT COALESCE(tp.aiCredit, 0) FROM tenantProducts tp WHERE tp.tenantId = ${tenants.id} LIMIT 1)`,
+        addonSmsAutomation: sql<boolean>`(SELECT COALESCE(tp.smsAutomation, 0) FROM tenantProducts tp WHERE tp.tenantId = ${tenants.id} LIMIT 1)`,
+        addonCompliancePack: sql<boolean>`(SELECT COALESCE(tp.compliancePack, 0) FROM tenantProducts tp WHERE tp.tenantId = ${tenants.id} LIMIT 1)`,
       })
         .from(tenants)
         .leftJoin(tenantSubscriptions, eq(tenantSubscriptions.tenantId, tenants.id))
@@ -1724,4 +1728,34 @@ export const superAdminRouter = router({
       message: `Re-sent digest to ${failedAdmins.length} user${failedAdmins.length !== 1 ? 's' : ''} with failed status.`,
     };
   }),
+
+  /**
+   * Super Admin: Quick-toggle an add-on module for any tenant.
+   * Used in the Tenant Directory for fast grant/revoke without navigating to TenantDetail.
+   */
+  toggleTenantAddon: superAdminProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      addon: z.enum(["aiCredit", "smsAutomation", "compliancePack"]),
+      enabled: z.boolean(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      const [existing] = await db.select({ id: tenantProducts.id })
+        .from(tenantProducts).where(eq(tenantProducts.tenantId, input.tenantId)).limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Tenant products not configured." });
+      await db.update(tenantProducts)
+        .set({ [input.addon]: input.enabled, updatedAt: new Date() })
+        .where(eq(tenantProducts.tenantId, input.tenantId));
+      const LABELS: Record<string, string> = {
+        aiCredit: "AI Credit Intelligence",
+        smsAutomation: "SMS & Campaign Automation",
+        compliancePack: "Compliance Pack",
+      };
+      void notifyOwner({
+        title: `Super Admin: Add-on ${input.enabled ? "Granted" : "Revoked"}: ${LABELS[input.addon]}`,
+        content: `Tenant ${input.tenantId} had the ${LABELS[input.addon]} add-on ${input.enabled ? "granted" : "revoked"} by a Super Admin.`,
+      });
+      return { success: true, tenantId: input.tenantId, addon: input.addon, enabled: input.enabled };
+    }),
 });

@@ -16,7 +16,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Building2, Search, Plus, Users, PauseCircle, PlayCircle, Eye, Mail, Clipboard, XCircle, RotateCcw } from "lucide-react";
+import { Building2, Search, Plus, Users, PauseCircle, PlayCircle, Eye, Mail, Clipboard, XCircle, RotateCcw, Zap } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDistanceToNow } from "date-fns";
 import { Link } from "wouter";
@@ -132,6 +133,13 @@ export default function TenantManagement() {
     onError: (e) => toast.error(e.message),
   });
 
+  const toggleAddonMutation = trpc.superAdmin.toggleTenantAddon.useMutation({
+    onSuccess: (data) => {
+      utils.superAdmin.listTenants.invalidate();
+      toast.success(`Add-on ${data.enabled ? "enabled" : "disabled"} for tenant ${data.tenantId}`);
+    },
+    onError: (err) => toast.error(err.message),
+  });
   const bulkResetRetentionMutation = trpc.superAdmin.bulkResetRetentionDays.useMutation({
     onSuccess: (res) => {
       utils.superAdmin.listTenants.invalidate();
@@ -252,6 +260,7 @@ export default function TenantManagement() {
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Users</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Created</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Log Retention</th>
+                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Add-ons</th>
                         <th className="text-right text-xs text-slate-400 font-medium px-5 py-3">Actions</th>
                       </tr>
                     </thead>
@@ -316,6 +325,34 @@ export default function TenantManagement() {
                             ) : (
                               <span className="text-xs text-slate-500">90d</span>
                             )}
+                          </td>
+                          <td className="px-4 py-4">
+                            <div className="flex items-center gap-3">
+                              {(["aiCredit", "smsAutomation", "compliancePack"] as const).map((addon) => {
+                                const addonKey = `addon${addon.charAt(0).toUpperCase() + addon.slice(1)}` as "addonAiCredit" | "addonSmsAutomation" | "addonCompliancePack";
+                                const labels: Record<string, string> = { aiCredit: "AI", smsAutomation: "SMS", compliancePack: "CMP" };
+                                const enabled = !!(row as Record<string, unknown>)[addonKey];
+                                return (
+                                  <TooltipProvider key={addon}>
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <div className="flex flex-col items-center gap-0.5">
+                                          <Switch
+                                            checked={enabled}
+                                            onCheckedChange={(val) => toggleAddonMutation.mutate({ tenantId: row.id, addon, enabled: val })}
+                                            className="scale-75"
+                                          />
+                                          <span className={`text-[10px] font-medium ${enabled ? "text-violet-400" : "text-slate-600"}`}>{labels[addon]}</span>
+                                        </div>
+                                      </TooltipTrigger>
+                                      <TooltipContent side="top">
+                                        <span className="flex items-center gap-1"><Zap className="w-3 h-3" />{addon === "aiCredit" ? "AI Credit Intelligence" : addon === "smsAutomation" ? "SMS & Campaign Automation" : "Compliance Pack"}: {enabled ? "Enabled" : "Disabled"}</span>
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  </TooltipProvider>
+                                );
+                              })}
+                            </div>
                           </td>
                           <td className="px-5 py-4">
                             <div className="flex items-center justify-end gap-2">
