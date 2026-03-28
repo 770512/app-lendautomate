@@ -441,7 +441,18 @@ function SidebarGroup({
                             </span>
                           </TooltipTrigger>
                           <TooltipContent side="right">
-                            <p>{hmdaPendingCount} HMDA record{hmdaPendingCount !== 1 ? "s" : ""} pending review</p>
+                            {/* Batch 70: breakdown tooltip */}
+                            <div className="space-y-0.5 text-xs">
+                              {hmdaPendingOnly > 0 && (
+                                <p>{hmdaPendingOnly} Pending</p>
+                              )}
+                              {hmdaNeedsCorrection > 0 && (
+                                <p>{hmdaNeedsCorrection} Needs Correction</p>
+                              )}
+                              {hmdaPendingOnly === 0 && hmdaNeedsCorrection === 0 && (
+                                <p>{hmdaPendingCount} HMDA record{hmdaPendingCount !== 1 ? "s" : ""} pending review</p>
+                              )}
+                            </div>
                           </TooltipContent>
                         </Tooltip>
                       </TooltipProvider>
@@ -693,6 +704,9 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
     { retry: false, refetchInterval: 5 * 60_000, enabled: !!localUser && isAdmin, staleTime: 5 * 60_000 }
   );
   const hmdaPendingCount = hmdaPendingData?.count ?? 0;
+  // Batch 70: breakdown for tooltip
+  const hmdaPendingOnly = hmdaPendingData?.pendingCount ?? 0;
+  const hmdaNeedsCorrection = hmdaPendingData?.needsCorrectionCount ?? 0;
 
   // Onboarding wizardd — show for tenant users who haven't completed setup
   const { data: onboardingStatus, refetch: refetchOnboarding } = trpc.onboarding.getStatus.useQuery(undefined, {

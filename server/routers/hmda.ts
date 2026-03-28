@@ -1456,7 +1456,33 @@ export const hmdaRouter = router({
           .map(r => r.hmdaDataId)
       );
 
-      const pendingCount = ids.filter(id => !reviewedSet.has(id)).length;
-      return { count: pendingCount };
+      // Batch 70: break down by explicit status for richer tooltip
+      const needsCorrectionSet = new Set(
+        reviewRows
+          .filter(r => r.reviewStatus === "needs_correction")
+          .map(r => r.hmdaDataId)
+      );
+
+      // "Pending" = no review row at all, or explicit "pending" status
+      const explicitPendingSet = new Set(
+        reviewRows
+          .filter(r => r.reviewStatus === "pending")
+          .map(r => r.hmdaDataId)
+      );
+
+      const pendingCount = ids.filter(id => {
+        if (reviewedSet.has(id)) return false;
+        if (needsCorrectionSet.has(id)) return false;
+        return true; // no row = pending, or explicit pending
+      }).length;
+
+      const needsCorrectionCount = ids.filter(id => needsCorrectionSet.has(id)).length;
+      const totalPending = pendingCount + needsCorrectionCount;
+
+      return {
+        count: totalPending,
+        pendingCount,
+        needsCorrectionCount,
+      };
     }),
 });

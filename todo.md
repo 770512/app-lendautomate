@@ -4760,3 +4760,10 @@
 - [x] Export History notification email includes deep-link to /hmda/export-history?year=N
 - [x] Amber pending-review count badge on HMDA sidebar nav item (pendingReviewCount tRPC query)
 - [x] 19/19 batch69 tests pass
+
+## Batch 70 — HMDA Review Complete Polish
+- [x] Review Complete banner: "Jump to Annual Filing" green button opens Annual Filing dialog directly
+- [x] Review Complete banner: "Mark all N as Reviewed" button bulk-marks remaining pending/NC visible records
+- [x] Amber sidebar badge tooltip shows breakdown: "N Pending · M Needs Correction"
+- [x] pendingReviewCount server procedure returns pendingCount + needsCorrectionCount breakdown
+- [x] 17/17 batch70 tests pass

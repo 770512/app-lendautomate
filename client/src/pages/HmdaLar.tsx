@@ -1930,16 +1930,44 @@ export default function HmdaLar() {
               return rs === "reviewed" || rs === "approved";
             });
             if (!allDone) return null;
+            // Batch 70: IDs of all visible records not yet reviewed/approved (for Mark all as Reviewed)
+            const unreviewedVisibleIds = visibleRecs
+              .filter(r => {
+                const rs = reviewStatusMap[r.id];
+                return rs !== "reviewed" && rs !== "approved";
+              })
+              .map(r => r.id);
             return (
-              <div className="flex items-center gap-3 rounded-lg border border-green-300 dark:border-green-700 bg-green-50 dark:bg-green-950/30 px-4 py-3">
-                <PartyPopper className="h-5 w-5 text-green-600 dark:text-green-400 flex-shrink-0" />
-                <div className="flex-1">
+              <div className="flex items-start gap-3 rounded-lg border border-green-300 dark:border-green-700 bg-green-50 dark:bg-green-950/30 px-4 py-3">
+                <PartyPopper className="h-5 w-5 text-green-600 dark:text-green-400 flex-shrink-0 mt-0.5" />
+                <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-green-800 dark:text-green-300">
                     Review complete — all {visibleRecs.length} visible record{visibleRecs.length !== 1 ? "s" : ""} marked Reviewed or Approved
                   </p>
                   <p className="text-xs text-green-700 dark:text-green-400 mt-0.5">
                     You’re ready to proceed to Annual Filing export.
                   </p>
+                  <div className="flex items-center gap-2 mt-2 flex-wrap">
+                    {/* Batch 70: Jump to Annual Filing */}
+                    <button
+                      className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md bg-green-700 dark:bg-green-600 text-white hover:bg-green-800 dark:hover:bg-green-700"
+                      onClick={() => { setAnnualFilingDryRun(null); setShowAnnualFiling(true); }}
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Jump to Annual Filing
+                    </button>
+                    {/* Batch 70: Mark all as Reviewed — only shown when some visible records are not yet reviewed */}
+                    {unreviewedVisibleIds.length > 0 && (
+                      <button
+                        className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md border border-green-600 dark:border-green-500 text-green-800 dark:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/30 disabled:opacity-50"
+                        disabled={bulkUpdateReviewMutation.isPending}
+                        onClick={() => bulkUpdateReviewMutation.mutate({ ids: unreviewedVisibleIds, reviewStatus: "reviewed" })}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {bulkUpdateReviewMutation.isPending ? "Marking…" : `Mark all ${unreviewedVisibleIds.length} as Reviewed`}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             );
