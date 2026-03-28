@@ -4822,3 +4822,9 @@
 - [x] Active filter summary in CSV filename (e.g. hmda-triage-history-2026-last30d-mine.csv)
 - [x] "Reset filters" button visible only when date-range ≠ All or "Reviewed by me" is on
 - [x] 24/24 tests pass (batch76.test.ts)
+
+## Batch 77 — Triage History Deep-link Round-trip & Copy UX
+- [x] Handle ?record= on page load — auto-open edit dialog for that HMDA record ID
+- [x] "Copy all links" button in Triage History header — copies all visible deep-links as newline list
+- [x] "Copied!" tooltip on per-row Copy link button (1.5s, inline, no need to look away)
+- [x] 23/23 tests pass (batch77.test.ts)

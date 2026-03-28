@@ -7,7 +7,7 @@
  *  - Multi-step data entry form (6 sections)
  *  - LAR export (FFIEC pipe-delimited CSV)
  */
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { toast } from "sonner";
@@ -1436,6 +1436,27 @@ export default function HmdaLar() {
     { staleTime: 60_000 },
   );
 
+  // Batch 77: "Copied!" tooltip state — tracks which row's copy button was last clicked
+  const [copiedRowId, setCopiedRowId] = useState<number | null>(null);
+
+  // Batch 77: Deep-link on mount — read ?record= and auto-open the edit dialog
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const recordId = params.get("record");
+    if (recordId) {
+      const id = parseInt(recordId, 10);
+      if (!isNaN(id)) {
+        void openFixForm(id);
+        // Clean up the URL so refreshing doesn't re-open the dialog
+        const url = new URL(window.location.href);
+        url.searchParams.delete("record");
+        window.history.replaceState({}, "", url.toString());
+      }
+    }
+  // openFixForm is stable (defined above), year is stable for the page lifetime
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const batchPrefillMutation = trpc.hmda.batchPrefillFromDeals.useMutation({
     onSuccess: (data) => {
       if (data.created > 0) {
@@ -2282,6 +2303,36 @@ export default function HmdaLar() {
                   Reset filters
                 </Button>
               )}
+              {/* Batch 77: Copy all visible deep-links as newline-separated list */}
+              {showTriageHistory && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs text-muted-foreground hover:text-foreground"
+                  title="Copy all visible record links"
+                  onClick={() => {
+                    const entries = triageHistoryData?.entries ?? [];
+                    const cutoff = triageDateRange > 0
+                      ? Date.now() - triageDateRange * 24 * 60 * 60 * 1000
+                      : null;
+                    const visible = entries.filter(e => {
+                      if (triageFilterMe && e.reviewerEmail !== user?.email && e.reviewerName !== user?.name) return false;
+                      if (cutoff && e.updatedAt && new Date(e.updatedAt).getTime() < cutoff) return false;
+                      return true;
+                    });
+                    if (visible.length === 0) { toast.info("No visible entries to copy."); return; }
+                    const links = visible
+                      .map(e => `${window.location.origin}/hmda?year=${year}&record=${e.hmdaDataId}`)
+                      .join("\n");
+                    navigator.clipboard.writeText(links)
+                      .then(() => toast.success(`Copied ${visible.length} link${visible.length !== 1 ? "s" : ""} to clipboard.`))
+                      .catch(() => toast.error("Could not copy links."));
+                  }}
+                >
+                  <Copy className="h-3 w-3 mr-1" />
+                  Copy all links
+                </Button>
+              )}
               {/* Batch 73/76: CSV export — filename includes active filter summary */}
               <Button
                 variant="outline"
@@ -2409,22 +2460,31 @@ export default function HmdaLar() {
                       <TableCell className="text-muted-foreground max-w-xs truncate">
                         {entry.notes ?? "—"}
                       </TableCell>
-                      {/* Batch 76: Copy deep-link to clipboard */}
+                      {/* Batch 76/77: Copy deep-link with "Copied!" tooltip */}
                       <TableCell>
-                        <button
-                          className="text-muted-foreground hover:text-foreground transition-colors"
-                          title="Copy link to this record"
-                          onClick={() => {
-                            const url = `${window.location.origin}/hmda?year=${year}&record=${entry.hmdaDataId}`;
-                            navigator.clipboard.writeText(url).then(() => {
-                              toast.success("Link copied to clipboard.");
-                            }).catch(() => {
-                              toast.error("Could not copy link.");
-                            });
-                          }}
-                        >
-                          <Link2 className="h-3 w-3" />
-                        </button>
+                        <div className="relative inline-flex items-center">
+                          <button
+                            className="text-muted-foreground hover:text-foreground transition-colors"
+                            title="Copy link to this record"
+                            onClick={() => {
+                              const url = `${window.location.origin}/hmda?year=${year}&record=${entry.hmdaDataId}`;
+                              navigator.clipboard.writeText(url).then(() => {
+                                setCopiedRowId(entry.hmdaDataId);
+                                setTimeout(() => setCopiedRowId(null), 1500);
+                                toast.success("Link copied to clipboard.");
+                              }).catch(() => {
+                                toast.error("Could not copy link.");
+                              });
+                            }}
+                          >
+                            <Link2 className="h-3 w-3" />
+                          </button>
+                          {copiedRowId === entry.hmdaDataId && (
+                            <span className="absolute -top-6 left-1/2 -translate-x-1/2 bg-foreground text-background text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap pointer-events-none z-10">
+                              Copied!
+                            </span>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
