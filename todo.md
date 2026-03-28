@@ -440,13 +440,13 @@
 - [x] CSV export on Deals page
 
 ## Features (Review Round 4)
-- [ ] Payoff request workflow (DB table, backend procedure, Maturing Soon UI button)
+- [x] Payoff request workflow (DB table, backend procedure, Maturing Soon UI button)
 - [ ] Send Test Digest Now button in Tenant Config Daily Deals Digest card
 - [ ] HTML email template for borrower maturity notices
 
 ## Payoff Request Workflow
-- [ ] Payoff Requests list page (status: pending/quoted/completed, filter, search, sidebar link)
-- [ ] PDF payoff letter generation (loan number, per-diem, good-through date, wire instructions)
+- [x] Payoff Requests list page (status: pending/quoted/completed, filter, search, sidebar link)
+- [x] PDF payoff letter generation (loan number, per-diem, good-through date, wire instructions)
 
 ## Custom Loan Products (Tenant Configuration)
 - [x] Create loan_products table in database (name, code, category, rates, terms, LTV, fees, etc.)
@@ -667,12 +667,12 @@
 ## Sprint 16 — Pending Functionality Batch Build
 
 ### Payoff Requests (High Priority)
-- [ ] Backend: payoff_requests table in schema + migration
-- [ ] Backend: payoffRequests router (create, list, get, quote, complete)
-- [ ] Backend: PDF payoff letter generation (loan number, per-diem, good-through date, wire instructions)
-- [ ] Frontend: PayoffRequests.tsx full list page (status filter, search, sidebar link)
-- [ ] Frontend: "Request Payoff" button on LoanDetail page
-- [ ] Frontend: Payoff quote dialog with per-diem calculator
+- [x] Backend: payoff_requests table in schema + migration
+- [x] Backend: payoffRequests router (create, list, get, quote, complete)
+- [x] Backend: PDF payoff letter generation (loan number, per-diem, good-through date, wire instructions)
+- [x] Frontend: PayoffRequests.tsx full list page (status filter, search, sidebar link)
+- [x] Frontend: "Request Payoff" button on LoanDetail page
+- [x] Frontend: Payoff quote dialog with per-diem calculator
 
 ### Integration Settings (High Priority)
 - [ ] Backend: integration_settings table in schema + migration
@@ -709,11 +709,11 @@
 ## Sprint 16 — Pending Functionality Batch Build
 
 ### Payoff Requests (High Priority)
-- [ ] Backend: payoff_requests table in schema + migration
-- [ ] Backend: payoffRequests router (create, list, get, quote, complete)
-- [ ] Backend: PDF payoff letter generation
-- [ ] Frontend: PayoffRequests.tsx full list page
-- [ ] Frontend: Request Payoff button on LoanDetail page
+- [x] Backend: payoff_requests table in schema + migration
+- [x] Backend: payoffRequests router (create, list, get, quote, complete)
+- [x] Backend: PDF payoff letter generation
+- [x] Frontend: PayoffRequests.tsx full list page
+- [x] Frontend: Request Payoff button on LoanDetail page
 
 ### Integration Settings (High Priority)
 - [ ] Backend: integration_settings table in schema + migration
@@ -819,10 +819,10 @@
 
 ## Sprint 19 — Payoff Letter, Email Notifications, Leads Archive (Feb 23 2026)
 
-- [ ] Seed default Payoff Letter doc template with merge fields (loanNumber, payoffAmount, perDiem, goodThroughDate, wireInstructions)
-- [ ] Add "Generate Payoff Letter" button on Payoff Requests tab in LoanDetail (one-click generate + download PDF)
+- [x] Seed default Payoff Letter doc template with merge fields (loanNumber, payoffAmount, perDiem, goodThroughDate, wireInstructions)
+- [x] Add "Generate Payoff Letter" button on Payoff Requests tab in LoanDetail (one-click generate + download PDF)
 - [ ] Borrower email notification when e-sign envelope is created (via notifyOwner + borrower email field)
-- [ ] Borrower email notification when payoff request is approved
+- [x] Borrower email notification when payoff request is approved
 - [ ] leads.archive procedure (soft delete — set archived_at timestamp)
 - [ ] Archive Lead button on Lead detail page with confirmation dialog
 - [ ] Filter archived leads from active pipeline/list view
@@ -1030,7 +1030,7 @@
 ### Sprint C: UX Enhancements
 - [ ] Next-payment due banner in Overview tab
 - [ ] Payment history bar chart (last 12 months) in Payments tab
-- [ ] borrower.requestPayoff procedure + "Request Payoff Quote" button
+- [x] borrower.requestPayoff procedure + "Request Payoff Quote" button
 - [ ] Mobile layout fix: TabsList grid on small screens
 - [ ] In-portal FAQ / Help section in Overview tab
 
@@ -3234,21 +3234,21 @@
 
 ## Sprint: Admin Doc Review + Payoff Workflow + WebSocket Notifications
 
-- [ ] DB: payoff_requests table
+- [x] DB: payoff_requests table
 - [ ] DB: add reviewedBy, reviewedAt, reviewNote, status columns to borrower_submitted_docs
-- [ ] Backend: createPayoffRequest mutation (record + lender email)
-- [ ] Backend: getPayoffRequests query (admin list for a loan)
-- [ ] Backend: updatePayoffRequestStatus mutation (admin approve/deny)
+- [x] Backend: createPayoffRequest mutation (record + lender email)
+- [x] Backend: getPayoffRequests query (admin list for a loan)
+- [x] Backend: updatePayoffRequestStatus mutation (admin approve/deny)
 - [ ] Backend: reviewBorrowerDocument mutation (accept/reject + note)
 - [ ] Backend: getBorrowerSubmissions query (admin list for a loan)
 - [ ] Backend: WebSocket server (Socket.io) wired to Express
 - [ ] Backend: emit borrower:docStatusChanged event when document reviewed
-- [ ] Backend: emit borrower:payoffStatusChanged event when payoff request updated
-- [ ] Frontend: BorrowerPortal — "Request Payoff" button wired to createPayoffRequest mutation
-- [ ] Frontend: BorrowerPortal — "Payoff Requested" status badge on Overview tab
+- [x] Backend: emit borrower:payoffStatusChanged event when payoff request updated
+- [x] Frontend: BorrowerPortal — "Request Payoff" button wired to createPayoffRequest mutation
+- [x] Frontend: BorrowerPortal — "Payoff Requested" status badge on Overview tab
 - [ ] Frontend: LoanDetail — "Borrower Submissions" tab with accept/reject/note UI
 - [ ] Frontend: useWebSocket hook for borrower portal real-time events
-- [ ] Frontend: Real-time toast when doc status changes or payoff request is updated
+- [x] Frontend: Real-time toast when doc status changes or payoff request is updated
 - [ ] TDD: write and pass all tests for the three features
 
 ## Sprint: Admin Doc Review + Payoff Workflow + WebSocket
@@ -4769,17 +4769,17 @@
 - [x] 17/17 batch70 tests pass
 
 ## Payoff Request Workflow (Active Build)
-- [ ] DB: payoff_requests table (loanId, tenantId, requestedById, status, goodThroughDate, principalBalance, accruedInterest, perDiem, fees, totalPayoff, wireInstructions, notes, quotedAt, completedAt)
-- [ ] Server: createPayoffRequest procedure
-- [ ] Server: listPayoffRequests procedure (with status filter, search by loan/borrower)
-- [ ] Server: getPayoffRequest procedure
-- [ ] Server: updatePayoffRequestStatus procedure (pending → quoted → completed / cancelled)
-- [ ] Server: generatePayoffLetter PDF (loan number, per-diem, good-through date, wire instructions, tenant branding)
-- [ ] Server: sendBorrowerMaturityNotice email (HTML template, triggered from payoff request)
-- [ ] Client: /payoff-requests list page (status filter, search, sortable table)
-- [ ] Client: Payoff Request detail drawer/page (status timeline, PDF download, send email button)
-- [ ] Client: "Request Payoff" button on Maturing Soon loans (LoanDetail + MaturityAlerts)
-- [ ] Client: Sidebar nav link for Payoff Requests with pending count badge
+- [x] DB: payoff_requests table (loanId, tenantId, requestedById, status, goodThroughDate, principalBalance, accruedInterest, perDiem, fees, totalPayoff, wireInstructions, notes, quotedAt, completedAt)
+- [x] Server: createPayoffRequest procedure
+- [x] Server: listPayoffRequests procedure (with status filter, search by loan/borrower)
+- [x] Server: getPayoffRequest procedure
+- [x] Server: updatePayoffRequestStatus procedure (pending → quoted → completed / cancelled)
+- [x] Server: generatePayoffLetter PDF (loan number, per-diem, good-through date, wire instructions, tenant branding)
+- [x] Server: sendBorrowerMaturityNotice email (HTML template, triggered from payoff request)
+- [x] Client: /payoff-requests list page (status filter, search, sortable table)
+- [x] Client: Payoff Request detail drawer/page (status timeline, PDF download, send email button)
+- [x] Client: "Request Payoff" button on Maturing Soon loans (LoanDetail + MaturityAlerts)
+- [x] Client: Sidebar nav link for Payoff Requests with pending count badge
 - [ ] Client: "Send Test Digest Now" button in Tenant Config Daily Deals Digest card
 
 ## Audit Pass — Genuinely Unbuilt Items (Batch 71)
