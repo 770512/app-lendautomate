@@ -18,7 +18,7 @@ import { eq, and, desc, asc, gte, lte, like, sql, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../_core/trpc";
 import { getDb, getValidationSnapshots, saveValidationSnapshot, getUserById } from "../db";
-import { hmdaData, deals, loans, tenants, tenantSettings } from "../../drizzle/schema";
+import { hmdaData, deals, loans, tenants, tenantSettings, hmdaValidationSnapshots } from "../../drizzle/schema";
 import { sendEmail } from "../_core/email";
 
 // ─── Zod Schemas ─────────────────────────────────────────────────────────────
@@ -1027,6 +1027,60 @@ export const hmdaRouter = router({
       });
 
       return { ok: true, sentTo: toEmail, totalRecords: records.length };
+    }),
+
+  // ─── Snapshot Backfill ──────────────────────────────────────────────
+  /**
+   * backfillSnapshots — admin-only mutation that immediately writes a
+   * completeness snapshot for the current tenant, so the sparkline
+   * populates on day one without waiting for the Monday cron.
+   */
+  backfillSnapshots: protectedProcedure
+    .input(z.object({ filingYear: z.number().int().min(2018).max(2030) }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+      const SNAP_FIELDS = [
+        "lei", "uli", "applicationDate", "loanType", "loanPurpose",
+        "occupancyType", "loanAmount", "actionTaken", "actionTakenDate",
+        "propertyState", "propertyCounty", "censusTract",
+        "applicantEthnicity", "applicantRace", "applicantSex", "lienStatus",
+      ];
+      const snapMissing = (v: unknown): boolean => {
+        if (v === null || v === undefined) return true;
+        if (Array.isArray(v)) return (v as unknown[]).length === 0;
+        return String(v).trim() === "";
+      };
+      const calcSnap = (r: Record<string, unknown>): number => {
+        const filled = SNAP_FIELDS.filter(f => !snapMissing(r[f])).length;
+        return Math.round((filled / SNAP_FIELDS.length) * 100);
+      };
+      const records = await db
+        .select()
+        .from(hmdaData)
+        .where(and(
+          eq(hmdaData.tenantId, tenantId),
+          eq(hmdaData.filingYear, input.filingYear),
+          sql`${hmdaData.status} IN ('draft', 'submitted')`
+        ));
+      if (records.length === 0) {
+        return { snapshotsSaved: 0, message: "No draft/submitted records found for this filing year." };
+      }
+      const vals = records.map(r => calcSnap(r as Record<string, unknown>));
+      const avgCompleteness = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+      const totalRecords = records.length;
+      const invalidRecords = records.filter(r => calcSnap(r as Record<string, unknown>) < 100).length;
+      await db.insert(hmdaValidationSnapshots).values({
+        tenantId,
+        filingYear: input.filingYear,
+        avgCompleteness,
+        totalRecords,
+        invalidRecords,
+        snappedAt: new Date(),
+      });
+      return { snapshotsSaved: 1, avgCompleteness, totalRecords, invalidRecords };
     }),
 
   // ─── ULI Generator ───────────────────────────────────────────────────

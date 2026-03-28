@@ -4711,3 +4711,8 @@
 - [ ] PDF export — Download PDF button generating formatted compliance report (summary stats, top-missing-fields, per-record table)
 - [ ] Re-validate on save — invalidate/refetch validation report after each LAR form save
 - [ ] Sparkline trend chart — weekly completeness snapshots + sparkline on summary cards
+
+## Batch 61 — HMDA Enhancements
+- [ ] Snapshot backfill tRPC procedure + button in TenantConfig
+- [ ] Stacked bar chart by field category on Validation Report tab
+- [ ] Configurable HMDA filing deadline in TenantConfig + countdown banner on HMDA page

@@ -425,6 +425,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   scheduleEscalationDigest: varchar("scheduleEscalationDigest", { length: 16 }).default("off").notNull(),
   // Batch 58: HMDA LAR completeness goal percentage (0-100, default 95)
   hmdaCompletenessGoal: int("hmdaCompletenessGoal").default(95).notNull(),
+  // Batch 61: HMDA filing deadline (ISO date string "YYYY-MM-DD", empty = not set)
+  hmdaFilingDeadline: varchar("hmdaFilingDeadline", { length: 10 }).default("").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

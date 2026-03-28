@@ -513,7 +513,7 @@ export default function TenantConfig() {
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
-  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5", paymentRequestSlaDays: "3", taskReminderHours: "24", screeningTaskReminderHours: "0", taskEscalationOverdueDays: "2", scheduleEscalationDigest: "off", hmdaCompletenessGoal: "95" });
+  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5", paymentRequestSlaDays: "3", taskReminderHours: "24", screeningTaskReminderHours: "0", taskEscalationOverdueDays: "2", scheduleEscalationDigest: "off", hmdaCompletenessGoal: "95", hmdaFilingDeadline: "" });
   const [supportSlaForm, setSupportSlaForm] = useState({ slaWarnHours: "24", slaEscalateHours: "72", supportAutoCloseDays: "7" });
   const supportSlaFormInitialised = useRef(false);
   const slaFormInitialised = useRef(false);
@@ -591,6 +591,7 @@ export default function TenantConfig() {
         taskEscalationOverdueDays: (settings as any).taskEscalationOverdueDays != null ? String((settings as any).taskEscalationOverdueDays) : "2",
         scheduleEscalationDigest: (settings as any).scheduleEscalationDigest ?? "off",
         hmdaCompletenessGoal: (settings as any).hmdaCompletenessGoal != null ? String((settings as any).hmdaCompletenessGoal) : "95",
+        hmdaFilingDeadline: (settings as any).hmdaFilingDeadline ?? "",
       });
     }
     if (settings && !feeReminderTemplateInitialised.current) {
@@ -738,6 +739,7 @@ export default function TenantConfig() {
       taskEscalationOverdueDays: slaForm.taskEscalationOverdueDays !== "" ? Number(slaForm.taskEscalationOverdueDays) : undefined,
       scheduleEscalationDigest: slaForm.scheduleEscalationDigest as "daily" | "weekly" | "off",
       hmdaCompletenessGoal: slaForm.hmdaCompletenessGoal !== "" ? Number(slaForm.hmdaCompletenessGoal) : undefined,
+      hmdaFilingDeadline: slaForm.hmdaFilingDeadline || undefined,
     });
   };
   const saveModificationExpirySettings = () => {
@@ -2299,6 +2301,17 @@ export default function TenantConfig() {
                     type="number" min={1} max={30} step={1} placeholder="e.g. 2" className="max-w-[160px]"
                     value={slaForm.capitalCallLeadTimeDays}
                     onChange={e => setSlaForm(f => ({ ...f, capitalCallLeadTimeDays: e.target.value }))}
+                  />
+                </div>
+                {/* HMDA Filing Deadline */}
+                <div className="space-y-1 pt-2 border-t">
+                  <Label className="text-sm font-medium">HMDA Filing Deadline</Label>
+                  <p className="text-xs text-muted-foreground">Show a countdown banner on the HMDA page when the deadline is within 30 days (leave blank to disable).</p>
+                  <Input
+                    type="date"
+                    className="w-44"
+                    value={slaForm.hmdaFilingDeadline}
+                    onChange={e => setSlaForm(f => ({ ...f, hmdaFilingDeadline: e.target.value }))}
                   />
                 </div>
                 <div className="flex justify-end pt-1">

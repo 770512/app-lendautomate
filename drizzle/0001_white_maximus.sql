@@ -1,0 +1,1 @@
+ALTER TABLE `tenant_settings` ADD `hmdaFilingDeadline` varchar(10) DEFAULT '' NOT NULL;

@@ -1072,6 +1072,16 @@ export default function HmdaLar() {
     { enabled: !!user?.tenantId }
   );
   const goalPct: number = ((tenantSettings as Record<string, unknown> | null | undefined)?.hmdaCompletenessGoal as number) ?? 95;
+  const filingDeadlineStr: string = ((tenantSettings as Record<string, unknown> | null | undefined)?.hmdaFilingDeadline as string) ?? "";
+  const filingDeadlineDays: number | null = (() => {
+    if (!filingDeadlineStr) return null;
+    const diff = Math.ceil((new Date(filingDeadlineStr).getTime() - Date.now()) / 86400000);
+    return diff;
+  })();
+  const backfillMutation = trpc.hmda.backfillSnapshots.useMutation({
+    onSuccess: (res) => { toast.success(`Snapshot saved — avg completeness ${res.avgCompleteness}%`); },
+    onError: (e) => toast.error(`Backfill failed: ${e.message}`),
+  });
 
   // ── Email validation report mutation ───────────────────────────────────────────
   const emailReportMutation = trpc.hmda.emailValidationReport.useMutation({
@@ -1393,6 +1403,17 @@ export default function HmdaLar() {
         </div>
       </div>
 
+      {/* Filing deadline countdown banner */}
+      {filingDeadlineDays !== null && filingDeadlineDays >= 0 && filingDeadlineDays <= 30 && (
+        <div className={`flex items-center gap-3 rounded-lg border px-4 py-3 text-sm font-medium ${filingDeadlineDays <= 7 ? "border-destructive bg-destructive/10 text-destructive" : "border-amber-400 bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300"}`}>
+          <span className="text-lg">{filingDeadlineDays <= 7 ? "\u{1F6A8}" : "\u23F0"}</span>
+          <span>
+            HMDA filing deadline is <strong>{filingDeadlineDays === 0 ? "today" : `in ${filingDeadlineDays} day${filingDeadlineDays === 1 ? "" : "s"}`}</strong>
+            {" "}({filingDeadlineStr}).
+            {filingDeadlineDays <= 7 && " Ensure all records are submitted before the deadline."}
+          </span>
+        </div>
+      )}
       {/* Stats */}
       <StatsRow filingYear={filingYear} />
 
@@ -1681,6 +1702,44 @@ export default function HmdaLar() {
             </Card>
           )}
 
+          {/* Stacked bar chart: missing fields by category */}
+          {validationReport && validationReport.totalRecords > 0 && (() => {
+            const CATEGORIES: Record<string, string[]> = {
+              "Loan Info": ["loanType", "loanPurpose", "occupancyType", "loanAmount", "lienStatus", "hoepaStatus"],
+              "Property": ["propertyState", "propertyCounty", "censusTract"],
+              "Applicant": ["applicantEthnicity", "applicantRace", "applicantSex"],
+              "Action": ["actionTaken", "actionTakenDate"],
+              "Identity": ["lei", "uli", "applicationDate"],
+            };
+            const catCounts = Object.entries(CATEGORIES).map(([cat, fields]) => ({
+              cat,
+              count: validationReport.topMissingFields.filter(f => fields.includes(f.field)).reduce((s, f) => s + f.count, 0),
+            })).filter(c => c.count > 0);
+            if (catCounts.length === 0) return null;
+            const maxCount = Math.max(...catCounts.map(c => c.count));
+            const COLORS = ["bg-red-400", "bg-orange-400", "bg-amber-400", "bg-blue-400", "bg-violet-400"];
+            return (
+              <Card>
+                <CardHeader className="pb-2 pt-4 px-4">
+                  <CardTitle className="text-sm">Missing Fields by Category</CardTitle>
+                </CardHeader>
+                <CardContent className="px-4 pb-4 space-y-2">
+                  {catCounts.map((c, i) => (
+                    <div key={c.cat} className="flex items-center gap-3">
+                      <span className="w-20 text-xs text-muted-foreground shrink-0">{c.cat}</span>
+                      <div className="flex-1 h-4 rounded bg-muted overflow-hidden">
+                        <div
+                          className={`h-full rounded ${COLORS[i % COLORS.length]} transition-all`}
+                          style={{ width: `${Math.round((c.count / maxCount) * 100)}%` }}
+                        />
+                      </div>
+                      <span className="w-8 text-xs font-medium text-right">{c.count}</span>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            );
+          })()}
           {/* Per-record table */}
           <Card>
             <CardContent className="p-0">
