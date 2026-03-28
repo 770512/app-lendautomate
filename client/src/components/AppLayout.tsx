@@ -194,6 +194,8 @@ function SidebarGroup({
   myOpenTaskCount,
   // Batch 59: HMDA invalid records badge
   hmdaInvalidCount,
+  // Batch 69: HMDA pending review count badge
+  hmdaPendingCount,
   collapsed,
   onToggle,
   products,
@@ -221,6 +223,8 @@ function SidebarGroup({
   myOpenTaskCount: number;
   // Batch 59: HMDA invalid records badge
   hmdaInvalidCount: number;
+  // Batch 69: HMDA pending review count badge
+  hmdaPendingCount: number;
   collapsed: boolean;
   onToggle: () => void;
   products?: Record<string, boolean>;
@@ -793,6 +797,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               unreviewedSubmissionsCount={unreviewedSubmissionsCount}
               myOpenTaskCount={myOpenTaskCount}
               hmdaInvalidCount={hmdaInvalidCount}
+              hmdaPendingCount={hmdaPendingCount}
               collapsed={!!collapsed[group.id]}
               onToggle={() => toggleGroup(group.id)}
               products={myProducts as Record<string, boolean> | undefined}
