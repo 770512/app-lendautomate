@@ -214,6 +214,7 @@ export default defineConfig({
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
     rollupOptions: {
+      external: ['mermaid'],
       output: {
         manualChunks(id) {
           // Heavy diagram/markdown libs — only loaded when Copilot opens

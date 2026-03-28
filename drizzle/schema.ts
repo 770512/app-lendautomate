@@ -3410,6 +3410,7 @@ export const lenderNotificationDigestPrefs = mysqlTable("lender_notification_dig
    * NULL means the user has not set a preference (UI falls back to 7).
    */
   linkExpiryDays: int("linkExpiryDays"),
+  hmdaEmailFrequency: mysqlEnum("hmdaEmailFrequency", ["daily", "weekly", "off"]).default("off").notNull(),
   lastDigestSentAt: timestamp("lastDigestSentAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
@@ -6402,3 +6403,44 @@ export const hmdaValidationSnapshots = mysqlTable("hmda_validation_snapshots", {
 ]);
 export type HmdaValidationSnapshot = typeof hmdaValidationSnapshots.$inferSelect;
 export type InsertHmdaValidationSnapshot = typeof hmdaValidationSnapshots.$inferInsert;
+
+// ─────────────────────────────────────────────
+// HMDA EXPORT LOG (Batch 64 — audit trail)
+// Records every Annual Filing export event.
+// ─────────────────────────────────────────────
+export const hmdaExportLog = mysqlTable("hmda_export_log", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").references(() => users.id),
+  filingYear: int("filingYear").notNull(),
+  recordCount: int("recordCount").notNull().default(0),
+  exportFormat: mysqlEnum("exportFormat", ["csv", "pipe"]).default("pipe").notNull(),
+  exportedAt: timestamp("exportedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_hel_tenantId_filingYear").on(t.tenantId, t.filingYear),
+  index("idx_hel_exportedAt").on(t.exportedAt),
+]);
+export type HmdaExportLog = typeof hmdaExportLog.$inferSelect;
+export type InsertHmdaExportLog = typeof hmdaExportLog.$inferInsert;
+
+// ─────────────────────────────────────────────
+// HMDA LAR REVIEW LOG (Batch 64 — bulk status)
+// Tracks per-record review status separate from the main hmdaData table.
+// ─────────────────────────────────────────────
+export const hmdaReviewLog = mysqlTable("hmda_review_log", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  hmdaDataId: int("hmdaDataId").notNull().references(() => hmdaData.id, { onDelete: "cascade" }),
+  reviewStatus: mysqlEnum("reviewStatus", ["pending", "reviewed", "needs_correction", "approved"]).default("pending").notNull(),
+  reviewedBy: int("reviewedBy").references(() => users.id),
+  reviewedAt: timestamp("reviewedAt"),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  uniqueIndex("idx_hrl_unique").on(t.tenantId, t.hmdaDataId),
+  index("idx_hrl_tenantId").on(t.tenantId),
+  index("idx_hrl_reviewStatus").on(t.reviewStatus),
+]);
+export type HmdaReviewLog = typeof hmdaReviewLog.$inferSelect;
+export type InsertHmdaReviewLog = typeof hmdaReviewLog.$inferInsert;

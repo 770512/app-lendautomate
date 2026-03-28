@@ -169,7 +169,8 @@ export async function updateNotificationDigestPrefs(
   tenantId: number,
   digestFrequency: "daily" | "weekly" | "disabled",
   quietHours?: { enabled: boolean; start: number; end: number },
-  linkExpiryDays?: number | null
+  linkExpiryDays?: number | null,
+  hmdaEmailFrequency?: "daily" | "weekly" | "off"
 ) {
   const db = await getDb();
   if (!db) return false;
@@ -186,6 +187,9 @@ export async function updateNotificationDigestPrefs(
     }
     if (linkExpiryDays !== undefined) {
       setFields.linkExpiryDays = linkExpiryDays;
+    }
+    if (hmdaEmailFrequency !== undefined) {
+      setFields.hmdaEmailFrequency = hmdaEmailFrequency;
     }
 
     // Try to update existing prefs

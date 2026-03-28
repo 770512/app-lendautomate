@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -20,6 +20,7 @@ import { NotificationSoundPreferences } from "@/components/NotificationSoundPref
 export default function NotificationSettings() {
   const helpTemplate = useHelpTemplate('notifications');
   const [digestFrequency, setDigestFrequency] = useState<"daily" | "weekly" | "disabled">("disabled");
+  const [hmdaEmailFrequency, setHmdaEmailFrequency] = useState<"daily" | "weekly" | "off">("off");
   const [isSaving, setIsSaving] = useState(false);
   const utils = trpc.useUtils();
 
@@ -52,10 +53,18 @@ export default function NotificationSettings() {
     },
   });
 
+  // Sync hmdaEmailFrequency from fetched preferences
+  useEffect(() => {
+    if (preferences?.hmdaEmailFrequency) {
+      setHmdaEmailFrequency(preferences.hmdaEmailFrequency as "daily" | "weekly" | "off");
+    }
+  }, [preferences?.hmdaEmailFrequency]);
+
   const handleSavePreferences = async () => {
     setIsSaving(true);
     updatePrefsMutation.mutate({
       digestFrequency,
+      hmdaEmailFrequency,
     });
   };
 
@@ -317,6 +326,39 @@ export default function NotificationSettings() {
               </p>
             </div>
             <Switch defaultChecked={preferences?.notificationTypes.leaderboardUpdate?.enabled} disabled />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* HMDA Validation Email Digest */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Mail className="w-5 h-5" />
+            HMDA Validation Email Digest
+          </CardTitle>
+          <CardDescription>
+            Receive automatic HMDA LAR validation summaries by email
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="hmda-email-frequency">Digest Frequency</Label>
+            <Select value={hmdaEmailFrequency} onValueChange={(v) => setHmdaEmailFrequency(v as "daily" | "weekly" | "off")}>
+              <SelectTrigger id="hmda-email-frequency">
+                <SelectValue placeholder="Select frequency" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="off">Off — no automatic emails</SelectItem>
+                <SelectItem value="daily">Daily — every morning at 8:10 AM</SelectItem>
+                <SelectItem value="weekly">Weekly — every Monday morning</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {hmdaEmailFrequency === "off" && "You won't receive automatic HMDA validation emails. Use the \"Email Report\" button on the HMDA page for on-demand delivery."}
+              {hmdaEmailFrequency === "daily" && "You'll receive a daily HMDA LAR completeness summary with top missing fields every morning."}
+              {hmdaEmailFrequency === "weekly" && "You'll receive a weekly HMDA LAR completeness summary every Monday morning."}
+            </p>
           </div>
         </CardContent>
       </Card>

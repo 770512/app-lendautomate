@@ -67,6 +67,8 @@ export const notificationCenterRouter = {
       // Preferred link expiry for shareable fee-analytics links.
       // null means the user has not set a preference (UI falls back to 7).
       linkExpiryDays: prefs?.linkExpiryDays ?? null,
+      // HMDA validation email frequency preference (Batch 64)
+      hmdaEmailFrequency: (prefs?.hmdaEmailFrequency ?? 'off') as 'daily' | 'weekly' | 'off',
     };
   }),
 
@@ -86,6 +88,8 @@ export const notificationCenterRouter = {
         // Preferred link expiry for shareable fee-analytics links.
         // 0 = never, 1 = 1 day, 7 = 7 days, 30 = 30 days, null = unset.
         linkExpiryDays: z.number().int().min(0).max(30).nullable().optional(),
+        // HMDA validation email frequency (Batch 64)
+        hmdaEmailFrequency: z.enum(['daily', 'weekly', 'off']).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -98,7 +102,8 @@ export const notificationCenterRouter = {
         ctx.user.tenantId,
         freq,
         input.quietHours,
-        input.linkExpiryDays
+        input.linkExpiryDays,
+        input.hmdaEmailFrequency
       );
       return {
         success: true,

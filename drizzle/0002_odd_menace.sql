@@ -1,0 +1,1 @@
+ALTER TABLE `lender_notification_digest_prefs` ADD `hmdaEmailFrequency` enum('daily','weekly','off') DEFAULT 'off' NOT NULL;

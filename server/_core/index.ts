@@ -51,6 +51,7 @@ import { startTaskPriorityEscalationCron } from "../task-priority-escalation-cro
 import { startHmdaValidationDigestCron } from "../hmda-validation-digest-cron";
 import { startHmdaValidationSnapshotCron } from "../hmda-validation-snapshot-cron";
 import { startHmdaDeadlineReminderCron } from "../hmda-deadline-reminder-cron";
+import { startHmdaUserDigestCron } from "../hmda-user-digest-cron";
 import { startSupportAutoCloseCron } from "../support-auto-close-cron";
 import { startNotifPrefDigestCron } from "../notif-pref-digest-cron";
 import { runScheduledReengagementCron } from "../scheduled-reengagement-cron";
@@ -216,6 +217,7 @@ startTaskPriorityEscalationCron();
 startHmdaValidationDigestCron();
 startHmdaValidationSnapshotCron();
 startHmdaDeadlineReminderCron();
+startHmdaUserDigestCron();
 setInterval(() => runScheduledReengagementCron(), 15 * 60 * 1000);
 runScheduledReengagementCron();
 

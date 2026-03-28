@@ -18,7 +18,7 @@ import { eq, and, desc, asc, gte, lte, like, sql, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../_core/trpc";
 import { getDb, getValidationSnapshots, saveValidationSnapshot, getUserById } from "../db";
-import { hmdaData, deals, loans, tenants, tenantSettings, hmdaValidationSnapshots } from "../../drizzle/schema";
+import { hmdaData, deals, loans, tenants, tenantSettings, hmdaValidationSnapshots, hmdaExportLog, hmdaReviewLog, users } from "../../drizzle/schema";
 import { sendEmail } from "../_core/email";
 
 // ─── Zod Schemas ─────────────────────────────────────────────────────────────
@@ -641,6 +641,18 @@ export const hmdaRouter = router({
         }
       }
 
+      // ── Log the export (unless dry run) ─────────────────────────────────
+      if (!input.dryRun) {
+        await db.insert(hmdaExportLog).values({
+          tenantId,
+          userId: ctx.user.id,
+          filingYear: input.filingYear,
+          recordCount: rows.length,
+          exportFormat: "pipe",
+          exportedAt: exportedAt,
+        });
+      }
+
       return {
         filingYear: input.filingYear,
         totalRecords: rows.length,
@@ -1088,6 +1100,133 @@ export const hmdaRouter = router({
         snappedAt: new Date(),
       });
       return { snapshotsSaved: 1, avgCompleteness, totalRecords, invalidRecords };
+    }),
+
+  // ─── Batch 64: Bulk Review Status Update ────────────────────────────
+  /**
+   * bulkUpdateReviewStatus — set reviewStatus for multiple hmda_data records.
+   * Creates or updates rows in hmda_review_log.
+   */
+  bulkUpdateReviewStatus: protectedProcedure
+    .input(z.object({
+      ids: z.array(z.number().int()).min(1).max(200),
+      reviewStatus: z.enum(["pending", "reviewed", "needs_correction", "approved"]),
+      notes: z.string().max(500).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+      const now = new Date();
+
+      // Verify all records belong to this tenant
+      const records = await db
+        .select({ id: hmdaData.id })
+        .from(hmdaData)
+        .where(and(eq(hmdaData.tenantId, tenantId), inArray(hmdaData.id, input.ids)));
+
+      if (records.length !== input.ids.length) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Some records do not belong to this tenant." });
+      }
+
+      // Upsert review log rows
+      for (const id of input.ids) {
+        const existing = await db
+          .select({ id: hmdaReviewLog.id })
+          .from(hmdaReviewLog)
+          .where(and(eq(hmdaReviewLog.tenantId, tenantId), eq(hmdaReviewLog.hmdaDataId, id)))
+          .limit(1);
+
+        if (existing.length > 0) {
+          await db.update(hmdaReviewLog)
+            .set({
+              reviewStatus: input.reviewStatus,
+              reviewedBy: ctx.user.id,
+              reviewedAt: now,
+              notes: input.notes ?? null,
+              updatedAt: now,
+            })
+            .where(and(eq(hmdaReviewLog.tenantId, tenantId), eq(hmdaReviewLog.hmdaDataId, id)));
+        } else {
+          await db.insert(hmdaReviewLog).values({
+            tenantId,
+            hmdaDataId: id,
+            reviewStatus: input.reviewStatus,
+            reviewedBy: ctx.user.id,
+            reviewedAt: now,
+            notes: input.notes ?? null,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+      }
+
+      return { updated: input.ids.length, reviewStatus: input.reviewStatus };
+    }),
+
+  /**
+   * listReviewStatuses — fetch review log entries for a filing year.
+   * Returns a map of hmdaDataId -> reviewStatus.
+   */
+  listReviewStatuses: protectedProcedure
+    .input(z.object({ filingYear: z.number().int() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+
+      // Join with hmdaData to filter by filingYear
+      const rows = await db
+        .select({
+          hmdaDataId: hmdaReviewLog.hmdaDataId,
+          reviewStatus: hmdaReviewLog.reviewStatus,
+          reviewedAt: hmdaReviewLog.reviewedAt,
+          notes: hmdaReviewLog.notes,
+        })
+        .from(hmdaReviewLog)
+        .innerJoin(hmdaData, eq(hmdaReviewLog.hmdaDataId, hmdaData.id))
+        .where(and(
+          eq(hmdaReviewLog.tenantId, tenantId),
+          eq(hmdaData.filingYear, input.filingYear)
+        ));
+
+      return rows;
+    }),
+
+  // ─── Batch 64: Export Audit Log ───────────────────────────────────────
+  /**
+   * listExportLog — recent Annual Filing export events for a tenant.
+   */
+  listExportLog: protectedProcedure
+    .input(z.object({
+      filingYear: z.number().int().optional(),
+      limit: z.number().int().min(1).max(50).default(20),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+
+      const conditions = [eq(hmdaExportLog.tenantId, tenantId)];
+      if (input.filingYear) conditions.push(eq(hmdaExportLog.filingYear, input.filingYear));
+
+      const rows = await db
+        .select({
+          id: hmdaExportLog.id,
+          filingYear: hmdaExportLog.filingYear,
+          recordCount: hmdaExportLog.recordCount,
+          exportFormat: hmdaExportLog.exportFormat,
+          exportedAt: hmdaExportLog.exportedAt,
+          userId: hmdaExportLog.userId,
+          userName: users.name,
+        })
+        .from(hmdaExportLog)
+        .leftJoin(users, eq(hmdaExportLog.userId, users.id))
+        .where(and(...conditions))
+        .orderBy(desc(hmdaExportLog.exportedAt))
+        .limit(input.limit);
+
+      return rows;
     }),
 
   // ─── ULI Generator ───────────────────────────────────────────────────

@@ -18,7 +18,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -1374,6 +1374,31 @@ export default function HmdaLar() {
     },
     onError: (err) => toast.error(err.message),
   });
+  // ── Batch 64: Bulk review status ──────────────────────────────────────────
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [bulkStatusTarget, setBulkStatusTarget] = useState<"pending" | "reviewed" | "needs_correction" | "approved">("reviewed");
+  const [showBulkConfirm, setShowBulkConfirm] = useState(false);
+  const { data: reviewStatuses, refetch: refetchReviewStatuses } = trpc.hmda.listReviewStatuses.useQuery(
+    { filingYear: filingYear ?? CURRENT_YEAR },
+    { enabled: pageTab === "validation" }
+  );
+  const reviewStatusMap = Object.fromEntries((reviewStatuses ?? []).map(r => [r.hmdaDataId, r.reviewStatus]));
+  const bulkUpdateReviewMutation = trpc.hmda.bulkUpdateReviewStatus.useMutation({
+    onSuccess: (data) => {
+      toast.success(`Updated ${data.updated} record${data.updated !== 1 ? "s" : ""} to "${data.reviewStatus}"`);
+      setSelectedIds(new Set());
+      setShowBulkConfirm(false);
+      void refetchReviewStatuses();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  // ── Batch 64: Export audit log ───────────────────────────────────────────
+  const { data: exportLog, refetch: refetchExportLog } = trpc.hmda.listExportLog.useQuery(
+    { filingYear: filingYear ?? CURRENT_YEAR, limit: 10 },
+    { enabled: showAnnualFiling }
+  );
+
   const batchPrefillMutation = trpc.hmda.batchPrefillFromDeals.useMutation({
     onSuccess: (data) => {
       if (data.created > 0) {
@@ -1818,14 +1843,51 @@ export default function HmdaLar() {
               <button className="text-muted-foreground hover:text-foreground text-xs underline" onClick={() => setCategoryFilter(null)}>Clear</button>
             </div>
           )}
+          {/* Bulk action bar (Batch 64) */}
+          {selectedIds.size > 0 && (
+            <div className="flex items-center gap-3 rounded-md border border-primary/30 bg-primary/5 px-3 py-2">
+              <span className="text-sm font-medium">{selectedIds.size} record{selectedIds.size !== 1 ? "s" : ""} selected</span>
+              <Select value={bulkStatusTarget} onValueChange={v => setBulkStatusTarget(v as typeof bulkStatusTarget)}>
+                <SelectTrigger className="w-44 h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="reviewed">Mark as Reviewed</SelectItem>
+                  <SelectItem value="approved">Mark as Approved</SelectItem>
+                  <SelectItem value="needs_correction">Needs Correction</SelectItem>
+                  <SelectItem value="pending">Reset to Pending</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button size="sm" className="h-8" onClick={() => setShowBulkConfirm(true)} disabled={bulkUpdateReviewMutation.isPending}>
+                Apply to {selectedIds.size} record{selectedIds.size !== 1 ? "s" : ""}
+              </Button>
+              <Button size="sm" variant="ghost" className="h-8" onClick={() => setSelectedIds(new Set())}>
+                Clear
+              </Button>
+            </div>
+          )}
           <Card>
             <CardContent className="p-0">
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-8 px-2">
+                      <Checkbox
+                        checked={validationReport?.records && validationReport.records.length > 0 && validationReport.records.every(r => selectedIds.has(r.id))}
+                        onCheckedChange={(checked) => {
+                          if (checked) {
+                            setSelectedIds(new Set(validationReport?.records.map(r => r.id) ?? []));
+                          } else {
+                            setSelectedIds(new Set());
+                          }
+                        }}
+                        aria-label="Select all"
+                      />
+                    </TableHead>
                     <TableHead className="w-12">#</TableHead>
                     <TableHead>ULI</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Review</TableHead>
                     <TableHead>Completeness</TableHead>
                     <TableHead>Errors</TableHead>
                     <TableHead>Warnings</TableHead>
@@ -1835,9 +1897,9 @@ export default function HmdaLar() {
                 </TableHeader>
                 <TableBody>
                   {validationLoading ? (
-                    <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={10} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
                   ) : !validationReport?.records.length ? (
-                    <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No draft or submitted records for {filingYear ?? CURRENT_YEAR}.</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={10} className="text-center py-8 text-muted-foreground">No draft or submitted records for {filingYear ?? CURRENT_YEAR}.</TableCell></TableRow>
                   ) : (
                     (() => {
                       const CAT_FIELDS: Record<string, string[]> = {
@@ -1856,11 +1918,32 @@ export default function HmdaLar() {
                         : validationReport.records;
                       return filteredRecs.map(rec => (
                       <TableRow key={rec.id} className={rec.isValid ? "" : "bg-red-50/40 dark:bg-red-950/20"}>
+                        <TableCell className="px-2">
+                          <Checkbox
+                            checked={selectedIds.has(rec.id)}
+                            onCheckedChange={(checked) => {
+                              const next = new Set(selectedIds);
+                              if (checked) next.add(rec.id); else next.delete(rec.id);
+                              setSelectedIds(next);
+                            }}
+                            aria-label={`Select record ${rec.id}`}
+                          />
+                        </TableCell>
                         <TableCell className="font-mono text-xs">{rec.id}</TableCell>
                         <TableCell className="font-mono text-xs max-w-[140px] truncate">
                           {rec.uli ?? <span className="text-muted-foreground italic">no ULI</span>}
                         </TableCell>
                         <TableCell><StatusBadge status={rec.status as "draft" | "submitted" | "exported"} /></TableCell>
+                        <TableCell>
+                          {(() => {
+                            const rs = reviewStatusMap[rec.id];
+                            if (!rs || rs === "pending") return <span className="text-xs text-muted-foreground">Pending</span>;
+                            if (rs === "reviewed") return <span className="text-xs rounded px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">Reviewed</span>;
+                            if (rs === "approved") return <span className="text-xs rounded px-1.5 py-0.5 bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300">Approved</span>;
+                            if (rs === "needs_correction") return <span className="text-xs rounded px-1.5 py-0.5 bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">Needs Fix</span>;
+                            return <span className="text-xs text-muted-foreground">{rs}</span>;
+                          })()}
+                        </TableCell>
                         <TableCell><CompletenessBadge pct={rec.completeness} /></TableCell>
                         <TableCell>
                           {rec.errorCount > 0
@@ -2141,6 +2224,21 @@ export default function HmdaLar() {
                   Step 2: Generate the final LAR file. All {annualFilingDryRun.totalRecords} submitted records will be included and marked as <strong>exported</strong>.
                   {annualFilingDryRun.invalidCount > 0 && " Incomplete records will still be included — fix them before uploading to the FFIEC portal."}
                 </p>
+                {/* Export history panel (Batch 64) */}
+                {exportLog && exportLog.length > 0 && (
+                  <div className="rounded-md border bg-muted/30 p-3 space-y-1.5">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Export History — {filingYear ?? CURRENT_YEAR}</p>
+                    <div className="space-y-1 max-h-36 overflow-y-auto">
+                      {exportLog.map(entry => (
+                        <div key={entry.id} className="flex items-center justify-between text-xs">
+                          <span className="text-muted-foreground">{new Date(entry.exportedAt!).toLocaleString()}</span>
+                          <span className="font-medium">{entry.recordCount} records</span>
+                          <span className="text-muted-foreground">{entry.userName ?? `User #${entry.userId}`}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <DialogFooter>
                   <Button variant="outline" onClick={() => setAnnualFilingDryRun(null)}>Back</Button>
                   <Button variant="outline" onClick={() => setShowAnnualFiling(false)}>Cancel</Button>
@@ -2157,6 +2255,28 @@ export default function HmdaLar() {
           </div>
         </DialogContent>
       </Dialog>
+      {/* Bulk Review Status Confirm Dialog (Batch 64) */}
+      <Dialog open={showBulkConfirm} onOpenChange={setShowBulkConfirm}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Confirm Bulk Status Update</DialogTitle>
+            <DialogDescription>
+              Set <strong>{selectedIds.size}</strong> record{selectedIds.size !== 1 ? "s" : ""} to
+              &nbsp;<strong>{bulkStatusTarget.replace("_", " ")}</strong>?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowBulkConfirm(false)}>Cancel</Button>
+            <Button
+              onClick={() => bulkUpdateReviewMutation.mutate({ ids: Array.from(selectedIds), reviewStatus: bulkStatusTarget })}
+              disabled={bulkUpdateReviewMutation.isPending}
+            >
+              {bulkUpdateReviewMutation.isPending ? "Updating…" : "Confirm"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Batch Pre-fill Dialog */}
       <Dialog open={showBatchPrefill} onOpenChange={(open) => { setShowBatchPrefill(open); if (!open) setBatchDryRun(null); }}>
         <DialogContent className="max-w-lg">
