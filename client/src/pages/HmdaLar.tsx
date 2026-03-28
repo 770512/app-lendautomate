@@ -36,7 +36,7 @@ import {
   ClipboardList, Download, Plus, Search, RefreshCw, CheckCircle2,
   AlertCircle, AlertTriangle, FileText, TrendingUp, ChevronLeft, ChevronRight, Trash2,
   Send, Eye, RotateCcw, Lock, Upload, ShieldCheck, Wand2, Pencil, XCircle, Mail, PartyPopper,
-  History, User,
+  History, User, X,
 } from "lucide-react";
 
 // ─── Chart.js (12-week completeness trend) ───────────────────────────────────
@@ -1405,9 +1405,22 @@ export default function HmdaLar() {
 
   // Batch 72: Triage History panel
   const [showTriageHistory, setShowTriageHistory] = useState(false);
+  const [triageFilterMe, setTriageFilterMe] = useState(false);
   const { data: triageHistoryData, isLoading: triageHistoryLoading } = trpc.hmda.listTriageHistoryByYear.useQuery(
     { filingYear: year },
     { enabled: showTriageHistory },
+  );
+  // Batch 73: Triage CSV export
+  const { data: triageCsvData, refetch: refetchTriageCsv, isFetching: triageCsvFetching } =
+    trpc.hmda.triageHistoryCsv.useQuery(
+      { filingYear: year },
+      { enabled: false },
+    );
+  // Batch 73: Pending review count for dismissible banner
+  const [pendingBannerDismissed, setPendingBannerDismissed] = useState(false);
+  const { data: pendingReviewData } = trpc.hmda.pendingReviewCount.useQuery(
+    { filingYear: year },
+    { staleTime: 60_000 },
   );
 
   const batchPrefillMutation = trpc.hmda.batchPrefillFromDeals.useMutation({
@@ -1492,6 +1505,45 @@ export default function HmdaLar() {
       )}
       {/* Stats */}
       <StatsRow filingYear={filingYear} />
+
+      {/* Batch 73: Dismissible pending review banner */}
+      {!pendingBannerDismissed && pendingReviewData && (pendingReviewData.pendingCount + pendingReviewData.needsCorrectionCount) > 0 && (
+        <div className="flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700 px-4 py-3">
+          <div className="flex items-center gap-3">
+            <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" />
+            <div className="text-sm">
+              <span className="font-semibold text-amber-800 dark:text-amber-300">
+                {pendingReviewData.pendingCount + pendingReviewData.needsCorrectionCount} records need review
+              </span>
+              <span className="text-amber-700 dark:text-amber-400 ml-2">
+                {pendingReviewData.pendingCount > 0 && `${pendingReviewData.pendingCount} pending`}
+                {pendingReviewData.pendingCount > 0 && pendingReviewData.needsCorrectionCount > 0 && " · "}
+                {pendingReviewData.needsCorrectionCount > 0 && `${pendingReviewData.needsCorrectionCount} needs correction`}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs border-amber-400 text-amber-800 hover:bg-amber-100 dark:text-amber-300 dark:border-amber-600"
+              onClick={() => {
+                // Switch to validation tab and set the needs correction filter
+                setValReviewFilter("needs_correction");
+              }}
+            >
+              Review now
+            </Button>
+            <button
+              className="text-amber-500 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-200 p-1 rounded"
+              onClick={() => setPendingBannerDismissed(true)}
+              aria-label="Dismiss"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Page-level tabs: Records | Validation Report */}
       <Tabs value={pageTab} onValueChange={v => setPageTab(v as "records" | "validation")}>
@@ -2167,7 +2219,7 @@ export default function HmdaLar() {
         </TabsContent>
       </Tabs>
 
-      {/* Batch 72: Triage History Panel */}
+      {/* Batch 72/73: Triage History Panel */}
       <Card className="border-slate-200 dark:border-slate-700">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
@@ -2176,14 +2228,49 @@ export default function HmdaLar() {
               <CardTitle className="text-sm font-semibold">Triage History</CardTitle>
               <span className="text-xs text-muted-foreground">— review status changes for {year}</span>
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 text-xs"
-              onClick={() => setShowTriageHistory(v => !v)}
-            >
-              {showTriageHistory ? "Hide" : "Show"}
-            </Button>
+            <div className="flex items-center gap-2">
+              {/* Batch 73: Reviewed-by-me filter */}
+              <Button
+                variant={triageFilterMe ? "default" : "outline"}
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => setTriageFilterMe(v => !v)}
+              >
+                <User className="h-3 w-3 mr-1" />
+                {triageFilterMe ? "My reviews ✓" : "Reviewed by me"}
+              </Button>
+              {/* Batch 73: CSV export */}
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                disabled={triageCsvFetching}
+                onClick={async () => {
+                  const result = await refetchTriageCsv();
+                  const csv = result.data?.csv;
+                  if (!csv) { toast.error("No triage history to export."); return; }
+                  const blob = new Blob([csv], { type: "text/csv" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `hmda-triage-history-${year}.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  toast.success("Triage history CSV downloaded.");
+                }}
+              >
+                <Download className="h-3 w-3 mr-1" />
+                {triageCsvFetching ? "Exporting…" : "Export CSV"}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => setShowTriageHistory(v => !v)}
+              >
+                {showTriageHistory ? "Hide" : "Show"}
+              </Button>
+            </div>
           </div>
         </CardHeader>
         {showTriageHistory && (
@@ -2192,7 +2279,15 @@ export default function HmdaLar() {
               <p className="text-xs text-muted-foreground py-4 text-center">Loading history…</p>
             ) : !triageHistoryData?.entries.length ? (
               <p className="text-xs text-muted-foreground py-4 text-center">No triage activity recorded yet for {year}.</p>
-            ) : (
+            ) : (() => {
+              const displayEntries = triageFilterMe
+                ? (triageHistoryData?.entries ?? []).filter(e =>
+                    e.reviewerEmail === user?.email || e.reviewerName === user?.name
+                  )
+                : (triageHistoryData?.entries ?? []);
+              return displayEntries.length === 0 ? (
+                <p className="text-xs text-muted-foreground py-4 text-center">No triage activity by you for {year}.</p>
+              ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -2204,7 +2299,7 @@ export default function HmdaLar() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {triageHistoryData.entries.map(entry => (
+                  {displayEntries.map(entry => (
                     <TableRow key={entry.id} className="text-xs">
                       <TableCell className="font-mono">{entry.applicationNumber ?? `ID ${entry.hmdaDataId}`}</TableCell>
                       <TableCell>
@@ -2236,7 +2331,8 @@ export default function HmdaLar() {
                   ))}
                 </TableBody>
               </Table>
-            )}
+              );
+            })()}
           </CardContent>
         )}
       </Card>

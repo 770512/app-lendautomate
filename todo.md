@@ -4795,3 +4795,10 @@
 - [x] HMDA Pending Review count card on Dashboard (amber badge, breakdown description)
 - [x] ClipboardList icon added to Dashboard imports
 - [x] 14/14 tests pass (batch72.test.ts)
+
+## Batch 73 — Triage History CSV + Reviewed-by-me filter + Pending Review Banner
+- [x] triageHistoryCsv tRPC procedure (full-year CSV export)
+- [x] "Reviewed by me" filter toggle on Triage History panel
+- [x] CSV export button on Triage History full-year view
+- [x] Dismissible HMDA pending review alert banner in HmdaLar.tsx
+- [x] 16/16 tests pass (batch73.test.ts)
