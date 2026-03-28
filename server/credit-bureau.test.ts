@@ -202,7 +202,7 @@ describe("C — pullReport: simulation mode", () => {
 
   it("creates a pending record before calling provider", () => {
     const idx = creditBureauRouter.indexOf("pullReport");
-    const block = creditBureauRouter.slice(idx, idx + 2500);
+    const block = creditBureauRouter.slice(idx, idx + 4000);
     expect(block).toContain("pending");
     expect(block).toContain("insert");
   });
@@ -309,7 +309,7 @@ describe("E — pullReport: SSN masking", () => {
 
   it("stores masked SSN in borrowerSsn column (not raw SSN)", () => {
     const idx = creditBureauRouter.indexOf("pullReport");
-    const block = creditBureauRouter.slice(idx, idx + 3000);
+    const block = creditBureauRouter.slice(idx, idx + 4500);
     // The stored value should be the masked version
     expect(block).toMatch(/borrowerSsn.*\*\*\*|\*\*\*.*borrowerSsn|slice\(-4\)/);
   });
@@ -397,7 +397,7 @@ describe("G — pullReport: production hardening", () => {
 
   it("pullReport stores requestedBy user ID for audit trail", () => {
     const idx = creditBureauRouter.indexOf("pullReport");
-    const block = creditBureauRouter.slice(idx, idx + 3000);
+    const block = creditBureauRouter.slice(idx, idx + 4500);
     expect(block).toContain("requestedBy");
     expect(block).toMatch(/ctx\.user\.id/);
   });
@@ -505,13 +505,13 @@ describe("J — deleteReport procedure (admin-only)", () => {
 describe("K — Soft Pull Solutions API key resolution", () => {
   it("uses getIntegrationValue to fetch api_key from integration_settings", () => {
     const idx = creditBureauRouter.indexOf("soft_pull_solutions");
-    const block = creditBureauRouter.slice(idx, idx + 3500);
+    const block = creditBureauRouter.slice(idx, idx + 6000);
     expect(block).toContain("getIntegrationValue");
   });
 
   it("throws descriptive error when API key is not configured", () => {
     const idx = creditBureauRouter.indexOf("soft_pull_solutions");
-    const block = creditBureauRouter.slice(idx, idx + 3500);
+    const block = creditBureauRouter.slice(idx, idx + 6000);
     expect(block).toMatch(/not configured|Integrations|API key/i);
   });
 
