@@ -1062,7 +1062,16 @@ export default function HmdaLar() {
   const utils = trpc.useUtils();
 
   const [valStatusFilter, setValStatusFilter] = useState<"all" | "draft" | "submitted">("all");
-  const [valCategoryFilter, setValCategoryFilter] = useState<string | null>(null);
+  const [valCategoryFilter, setValCategoryFilter] = useState<string | null>(() => {
+    try { return localStorage.getItem("hmda_val_cat_filter") ?? null; } catch { return null; }
+  });
+  const setCategoryFilter = (cat: string | null) => {
+    setCategoryFilter(cat);
+    try {
+      if (cat) localStorage.setItem("hmda_val_cat_filter", cat);
+      else localStorage.removeItem("hmda_val_cat_filter");
+    } catch { /* ignore */ }
+  };
   const { data: validationReport, isLoading: validationLoading, refetch: refetchValidation } =
     trpc.hmda.larValidationReport.useQuery(
       { filingYear: filingYear ?? CURRENT_YEAR, statusFilter: valStatusFilter },
@@ -1636,7 +1645,35 @@ export default function HmdaLar() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => emailReportMutation.mutate({ filingYear: filingYear ?? CURRENT_YEAR })}
+              onClick={async () => {
+                if (!validationReport) return;
+                const yr = filingYear ?? CURRENT_YEAR;
+                const pdfBase64 = await (async () => {
+                  const { default: jsPDF } = await import("jspdf");
+                  const { default: autoTable } = await import("jspdf-autotable");
+                  const doc = new jsPDF({ orientation: "landscape" });
+                  const tn = (tenantSettings as Record<string, unknown> | null | undefined)?.name as string ?? "Your Organization";
+                  doc.setFillColor(30, 64, 175); doc.rect(0, 0, 297, 210, "F");
+                  doc.setTextColor(255, 255, 255); doc.setFontSize(28);
+                  doc.text("HMDA LAR Validation Report", 148.5, 70, { align: "center" });
+                  doc.setFontSize(16); doc.text(tn, 148.5, 90, { align: "center" });
+                  doc.setFontSize(13);
+                  doc.text(`Filing Year: ${yr}`, 148.5, 110, { align: "center" });
+                  doc.text(`Report Date: ${new Date().toLocaleDateString()}`, 148.5, 122, { align: "center" });
+                  const oc = validationReport.totalRecords > 0 ? Math.round(validationReport.records.reduce((s, r) => s + r.completeness, 0) / validationReport.totalRecords) : 0;
+                  doc.text(`Overall Completeness: ${oc}%`, 148.5, 134, { align: "center" });
+                  doc.text(`Total: ${validationReport.totalRecords}  |  Invalid: ${validationReport.invalidRecords}  |  Valid: ${validationReport.validRecords}`, 148.5, 146, { align: "center" });
+                  doc.setFontSize(9); doc.setTextColor(200, 210, 255);
+                  doc.text("Confidential — For Internal Compliance Use Only", 148.5, 195, { align: "center" });
+                  doc.addPage(); doc.setTextColor(0, 0, 0); doc.setFontSize(14);
+                  doc.text(`HMDA Validation — ${yr}`, 14, 16);
+                  autoTable(doc, { startY: 20, head: [["Total","Valid","Errors","Gaps"]], body: [[validationReport.totalRecords, validationReport.validRecords, validationReport.invalidRecords, validationReport.totalErrors + validationReport.totalWarnings]], headStyles: { fillColor: [30, 64, 175] } });
+                  const y2 = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+                  autoTable(doc, { startY: y2, head: [["ID","ULI","Status","Completeness","Errors","Warnings","Missing Fields"]], body: validationReport.records.map(r => [r.id, r.uli ?? "—", r.status, `${r.completeness}%`, r.errorCount, r.warningCount, [...r.errors, ...r.warnings].join(", ") || "—"]), headStyles: { fillColor: [30, 64, 175] }, styles: { fontSize: 7 } });
+                  return doc.output("datauristring").split(",")[1];
+                })();
+                emailReportMutation.mutate({ filingYear: yr, pdfBase64 });
+              }}
               disabled={!validationReport || validationReport.totalRecords === 0 || emailReportMutation.isPending}
             >
               <Mail className="h-3.5 w-3.5 mr-1" /> {emailReportMutation.isPending ? "Sending…" : "Email Report"}
@@ -1756,7 +1793,7 @@ export default function HmdaLar() {
                   {catCounts.map((c, i) => (
                     <div key={c.cat}
                       className={`flex items-center gap-3 rounded cursor-pointer px-1 py-0.5 transition-colors ${valCategoryFilter === c.cat ? "bg-muted/60 ring-1 ring-primary/30" : "hover:bg-muted/40"}`}
-                      onClick={() => setValCategoryFilter(prev => prev === c.cat ? null : c.cat)}
+                      onClick={() => setCategoryFilter(prev => prev === c.cat ? null : c.cat)}
                       title={valCategoryFilter === c.cat ? "Click to clear filter" : `Filter table by ${c.cat}`}
                     >
                       <span className="w-20 text-xs text-muted-foreground shrink-0">{c.cat}</span>
@@ -1778,7 +1815,7 @@ export default function HmdaLar() {
             <div className="flex items-center gap-2 text-sm">
               <span className="text-muted-foreground">Filtered by category:</span>
               <span className="rounded-full bg-primary/10 text-primary px-2 py-0.5 font-medium">{valCategoryFilter}</span>
-              <button className="text-muted-foreground hover:text-foreground text-xs underline" onClick={() => setValCategoryFilter(null)}>Clear</button>
+              <button className="text-muted-foreground hover:text-foreground text-xs underline" onClick={() => setCategoryFilter(null)}>Clear</button>
             </div>
           )}
           <Card>

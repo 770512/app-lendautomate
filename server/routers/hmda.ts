@@ -938,7 +938,7 @@ export const hmdaRouter = router({
    * logged-in user's email address.
    */
   emailValidationReport: protectedProcedure
-    .input(z.object({ filingYear: z.number().int() }))
+    .input(z.object({ filingYear: z.number().int(), pdfBase64: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
       const db = getDb();
       const records = await db
@@ -1015,15 +1015,22 @@ export const hmdaRouter = router({
       const toEmail = user?.email ?? ctx.user.email;
       if (!toEmail) throw new TRPCError({ code: "BAD_REQUEST", message: "No email address on file." });
 
+      const attachment = input.pdfBase64
+        ? {
+            filename: `hmda-validation-${input.filingYear}.pdf`,
+            content: input.pdfBase64,
+            contentType: "application/pdf",
+          }
+        : {
+            filename: `hmda-validation-${input.filingYear}.csv`,
+            content: Buffer.from(csvContent, "utf-8").toString("base64"),
+            contentType: "text/csv",
+          };
       await sendEmail({
         to: toEmail,
         subject: `HMDA LAR Validation Report — ${input.filingYear} Filing Year`,
         html: `<p>Please find attached the HMDA LAR Validation Report for the <strong>${input.filingYear}</strong> filing year.</p><p>Total records: <strong>${records.length}</strong></p>`,
-        attachments: [{
-          filename: `hmda-validation-${input.filingYear}.csv`,
-          content: Buffer.from(csvContent, "utf-8").toString("base64"),
-          contentType: "text/csv",
-        }],
+        attachments: [attachment],
       });
 
       return { ok: true, sentTo: toEmail, totalRecords: records.length };
