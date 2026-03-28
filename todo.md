@@ -1703,14 +1703,14 @@
 - [ ] Verify real-time data updates across pages
 
 ## Feature: Automated Compliance Reporting
-- [ ] Create Reports page with report templates
-- [ ] Build monthly reconciliation report generator
+- [x] Create Reports page with report templates
+- [x] Build monthly reconciliation report generator
 - [x] Build investor statement report generator
-- [ ] Build regulatory filing report generator
-- [ ] Implement PDF export functionality
-- [ ] Implement Excel export functionality
-- [ ] Implement email distribution system
-- [ ] Add report scheduling and automation
+- [x] Build regulatory filing report generator
+- [x] Implement PDF export functionality
+- [x] Implement Excel export functionality
+- [x] Implement email distribution system
+- [x] Add report scheduling and automation
 
 ## Feature: Loan Modification Workflow
 - [ ] Create LoanModificationRequest form component
@@ -1723,15 +1723,15 @@
 
 
 ## Feature: Automated Compliance Reporting
-- [ ] Create Reports page component
-- [ ] Implement monthly reconciliation report generation
+- [x] Create Reports page component
+- [x] Implement monthly reconciliation report generation
 - [x] Implement investor statements report generation
-- [ ] Implement regulatory filings report generation
-- [ ] Add PDF export functionality
-- [ ] Add Excel export functionality
+- [x] Implement regulatory filings report generation
+- [x] Add PDF export functionality
+- [x] Add Excel export functionality
 - [ ] Implement email distribution system
-- [ ] Add report scheduling and automation
-- [ ] Create report history and archival
+- [x] Add report scheduling and automation
+- [x] Create report history and archival
 
 ## Feature: Loan Modification Workflow
 - [ ] Create LoanModificationRequest component
@@ -4708,19 +4708,19 @@
 
 ## Batch 57 — HMDA Validation Report PDF + Re-validate + Sparkline
 
-- [ ] PDF export — Download PDF button generating formatted compliance report (summary stats, top-missing-fields, per-record table)
-- [ ] Re-validate on save — invalidate/refetch validation report after each LAR form save
-- [ ] Sparkline trend chart — weekly completeness snapshots + sparkline on summary cards
+- [x] PDF export — Download PDF button generating formatted compliance report (summary stats, top-missing-fields, per-record table)
+- [x] Re-validate on save — invalidate/refetch validation report after each LAR form save
+- [x] Sparkline trend chart — weekly completeness snapshots + sparkline on summary cards
 
 ## Batch 61 — HMDA Enhancements
-- [ ] Snapshot backfill tRPC procedure + button in TenantConfig
-- [ ] Stacked bar chart by field category on Validation Report tab
-- [ ] Configurable HMDA filing deadline in TenantConfig + countdown banner on HMDA page
+- [x] Snapshot backfill tRPC procedure + button in TenantConfig
+- [x] Stacked bar chart by field category on Validation Report tab
+- [x] Configurable HMDA filing deadline in TenantConfig + countdown banner on HMDA page
 
 ## Batch 62 — HMDA Validation Report Enhancements
-- [ ] Deadline reminder email cron (14-day and 7-day warnings to admin users)
-- [ ] Category drill-down filter on stacked bar chart
-- [ ] Branded PDF cover page (tenant name, filing year, snapshot date, completeness score)
+- [x] Deadline reminder email cron (14-day and 7-day warnings to admin users)
+- [x] Category drill-down filter on stacked bar chart
+- [x] Branded PDF cover page (tenant name, filing year, snapshot date, completeness score)
 
 ## Batch 65 — HMDA Follow-up Features
 
