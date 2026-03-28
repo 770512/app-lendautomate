@@ -41,6 +41,16 @@ export default function NotificationSettings() {
     },
   });
 
+  // Send digest now mutation (Batch 65)
+  const sendDigestNowMutation = trpc.hmda.sendDigestNow.useMutation({
+    onSuccess: (data) => {
+      toast.success(`HMDA digest sent to ${data.email}`);
+    },
+    onError: (err) => {
+      toast.error(err.message ?? "Failed to send digest");
+    },
+  });
+
   // Update preferences mutation
   const updatePrefsMutation = trpc.notificationCenter.updateNotificationPreferences.useMutation({
     onSuccess: () => {
@@ -359,6 +369,22 @@ export default function NotificationSettings() {
               {hmdaEmailFrequency === "daily" && "You'll receive a daily HMDA LAR completeness summary with top missing fields every morning."}
               {hmdaEmailFrequency === "weekly" && "You'll receive a weekly HMDA LAR completeness summary every Monday morning."}
             </p>
+          </div>
+          {/* Send Digest Now (Batch 65) */}
+          <div className="flex items-center justify-between rounded-md border border-dashed border-primary/30 bg-primary/5 px-4 py-3">
+            <div>
+              <p className="text-sm font-medium">Send Digest Now</p>
+              <p className="text-xs text-muted-foreground">Trigger an on-demand HMDA validation email without waiting for the next scheduled run.</p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => sendDigestNowMutation.mutate()}
+              disabled={sendDigestNowMutation.isPending}
+            >
+              <Mail className="h-3.5 w-3.5 mr-1" />
+              {sendDigestNowMutation.isPending ? "Sending…" : "Send Now"}
+            </Button>
           </div>
         </CardContent>
       </Card>

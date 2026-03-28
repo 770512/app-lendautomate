@@ -4721,3 +4721,15 @@
 - [ ] Deadline reminder email cron (14-day and 7-day warnings to admin users)
 - [ ] Category drill-down filter on stacked bar chart
 - [ ] Branded PDF cover page (tenant name, filing year, snapshot date, completeness score)
+
+## Batch 65 — HMDA Follow-up Features
+
+- [x] Fix pnpm lockfile lucide-react version mismatch (0.453 → 0.542) for clean deployment
+- [x] Review-status filter dropdown in Validation Report table (filter by Pending / Reviewed / Needs Correction / Approved)
+- [x] Active filter badge with "Clear" link when review filter is active
+- [x] Standalone HMDA Export History page at /hmda/export-history with summary cards, table, and CSV download
+- [x] HMDA Export History sidebar link under HMDA / LAR
+- [x] exportLogCsv tRPC procedure — returns full tenant export log as CSV string
+- [x] sendDigestNow tRPC mutation — triggers on-demand HMDA digest for calling user
+- [x] "Send Digest Now" button in Notification Settings HMDA card
+- [x] Batch 65 unit tests (10 tests)

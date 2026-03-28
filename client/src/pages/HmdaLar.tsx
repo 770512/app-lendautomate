@@ -1393,7 +1393,10 @@ export default function HmdaLar() {
     onError: (err) => toast.error(err.message),
   });
 
-  // ── Batch 64: Export audit log ───────────────────────────────────────────
+  //   // ── Batch 65: Review status filter ───────────────────────────────────
+  const [valReviewFilter, setValReviewFilter] = useState<"all" | "pending" | "reviewed" | "needs_correction" | "approved">("all");
+
+  // ── Batch 64: Export audit log ──────────────────────────────────────
   const { data: exportLog, refetch: refetchExportLog } = trpc.hmda.listExportLog.useQuery(
     { filingYear: filingYear ?? CURRENT_YEAR, limit: 10 },
     { enabled: showAnnualFiling }
@@ -1658,6 +1661,17 @@ export default function HmdaLar() {
                 <SelectItem value="submitted">Submitted only</SelectItem>
               </SelectContent>
             </Select>
+            {/* Review status filter (Batch 65) */}
+            <Select value={valReviewFilter} onValueChange={v => setValReviewFilter(v as typeof valReviewFilter)}>
+              <SelectTrigger className="w-44"><SelectValue placeholder="Review Status" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Review Statuses</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="reviewed">Reviewed</SelectItem>
+                <SelectItem value="needs_correction">Needs Correction</SelectItem>
+                <SelectItem value="approved">Approved</SelectItem>
+              </SelectContent>
+            </Select>
             <Button variant="outline" size="sm" onClick={() => refetchValidation()} disabled={validationLoading}>
               <RefreshCw className={`h-3.5 w-3.5 mr-1 ${validationLoading ? "animate-spin" : ""}`} /> Refresh
             </Button>
@@ -1843,6 +1857,16 @@ export default function HmdaLar() {
               <button className="text-muted-foreground hover:text-foreground text-xs underline" onClick={() => setCategoryFilter(null)}>Clear</button>
             </div>
           )}
+          {/* Review filter active badge (Batch 65) */}
+          {valReviewFilter !== "all" && (
+            <div className="flex items-center gap-2 text-sm">
+              <span className="text-muted-foreground">Review filter:</span>
+              <span className="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 font-medium">
+                {valReviewFilter === "needs_correction" ? "Needs Correction" : valReviewFilter.charAt(0).toUpperCase() + valReviewFilter.slice(1)}
+              </span>
+              <button className="text-muted-foreground hover:text-foreground text-xs underline" onClick={() => setValReviewFilter("all")}>Clear</button>
+            </div>
+          )}
           {/* Bulk action bar (Batch 64) */}
           {selectedIds.size > 0 && (
             <div className="flex items-center gap-3 rounded-md border border-primary/30 bg-primary/5 px-3 py-2">
@@ -1909,13 +1933,21 @@ export default function HmdaLar() {
                         "Action": ["actionTaken", "actionTakenDate"],
                         "Identity": ["lei", "uli", "applicationDate"],
                       };
-                      const filteredRecs = valCategoryFilter
+                      const catFiltered = valCategoryFilter
                         ? validationReport.records.filter(r =>
                             [...r.errors, ...r.warnings].some(f =>
                               (CAT_FIELDS[valCategoryFilter] ?? []).some(cf => f.toLowerCase().includes(cf.toLowerCase()))
                             )
                           )
                         : validationReport.records;
+                      // Batch 65: review status filter
+                      const filteredRecs = valReviewFilter === "all"
+                        ? catFiltered
+                        : catFiltered.filter(r => {
+                            const rs = reviewStatusMap[r.id];
+                            if (valReviewFilter === "pending") return !rs || rs === "pending";
+                            return rs === valReviewFilter;
+                          });
                       return filteredRecs.map(rec => (
                       <TableRow key={rec.id} className={rec.isValid ? "" : "bg-red-50/40 dark:bg-red-950/20"}>
                         <TableCell className="px-2">

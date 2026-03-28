@@ -103,7 +103,7 @@ function buildUserDigestHtml(opts: {
 }
 
 // ── Main runner ───────────────────────────────────────────────────────────────
-async function runHmdaUserDigest(isMonday: boolean): Promise<void> {
+export async function runHmdaUserDigest(isMonday: boolean): Promise<void> {
   const db = await getDb();
   if (!db) {
     console.error("[HmdaUserDigest] DB unavailable");

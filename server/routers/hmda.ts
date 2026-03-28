@@ -20,6 +20,7 @@ import { router, protectedProcedure } from "../_core/trpc";
 import { getDb, getValidationSnapshots, saveValidationSnapshot, getUserById } from "../db";
 import { hmdaData, deals, loans, tenants, tenantSettings, hmdaValidationSnapshots, hmdaExportLog, hmdaReviewLog, users } from "../../drizzle/schema";
 import { sendEmail } from "../_core/email";
+import { runHmdaUserDigest } from "../hmda-user-digest-cron";
 
 // ─── Zod Schemas ─────────────────────────────────────────────────────────────
 
@@ -1228,11 +1229,73 @@ export const hmdaRouter = router({
 
       return rows;
     }),
-
-  // ─── ULI Generator ───────────────────────────────────────────────────
+  // ─── Send Digest Now ─────────────────────────────────────────────────────
   /**
-   * Generate a FFIEC-compliant Universal Loan Identifier (ULI).
-   * Format: {LEI (20)}{LoanSegment (1-23)}{CheckDigits (2)} = max 45 chars.
+   * Immediately trigger the HMDA validation digest for the calling user.
+   * Runs the same logic as the nightly cron but for the current user only.
+   */
+  sendDigestNow: protectedProcedure
+    .mutation(async ({ ctx }) => {
+      const userId = ctx.user.id;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const userRows = await db
+        .select({ id: users.id, name: users.name, email: users.email })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      const user = userRows[0];
+      if (!user?.email) throw new TRPCError({ code: "BAD_REQUEST", message: "No email address on file." });
+      // Delegate to the shared cron runner (isMonday=true so weekly prefs also fire)
+      await runHmdaUserDigest(true);
+      return { sent: true, email: user.email };
+    }),
+
+  // ─── Export Log CSV ──────────────────────────────────────────────────────
+  /**
+   * Return all export log rows for the tenant as a CSV string.
+   * The client triggers a browser download from this string.
+   */
+  exportLogCsv: protectedProcedure
+    .input(z.object({ filingYear: z.number().int().optional() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+      const conditions = [eq(hmdaExportLog.tenantId, tenantId)];
+      if (input.filingYear) conditions.push(eq(hmdaExportLog.filingYear, input.filingYear));
+      const rows = await db
+        .select({
+          id: hmdaExportLog.id,
+          filingYear: hmdaExportLog.filingYear,
+          recordCount: hmdaExportLog.recordCount,
+          exportFormat: hmdaExportLog.exportFormat,
+          exportedAt: hmdaExportLog.exportedAt,
+          userId: hmdaExportLog.userId,
+          userName: users.name,
+        })
+        .from(hmdaExportLog)
+        .leftJoin(users, eq(hmdaExportLog.userId, users.id))
+        .where(and(...conditions))
+        .orderBy(desc(hmdaExportLog.exportedAt));
+      const header = "ID,Filing Year,Record Count,Format,Exported At,User ID,User Name";
+      const csvRows = rows.map(r =>
+        [
+          r.id,
+          r.filingYear,
+          r.recordCount,
+          r.exportFormat ?? "",
+          r.exportedAt ? new Date(r.exportedAt).toISOString() : "",
+          r.userId ?? "",
+          `"${(r.userName ?? "").replace(/"/g, '""')}"`,
+        ].join(",")
+      );
+      return { csv: [header, ...csvRows].join("\n"), rowCount: rows.length };
+    }),
+
+  // ─── ULI Generator ─────────────────────────────────────────────────────
+  /**
+   * Generate a FFIEC-compliant Universal Loan Identifier (ULI).   * Format: {LEI (20)}{LoanSegment (1-23)}{CheckDigits (2)} = max 45 chars.
    * Check digit: ISO 7064 MOD 97-10 (same as IBAN).
    */
   generateUli: protectedProcedure

@@ -85,6 +85,7 @@ const DocTemplates = lazy(() => import("@/pages/DocTemplates"));
 const Documents = lazy(() => import("@/pages/Documents"));
 const TaxForms = lazy(() => import("@/pages/TaxForms"));
 const HmdaLar = lazy(() => import("@/pages/HmdaLar"));
+const HmdaExportHistory = lazy(() => import("@/pages/HmdaExportHistory"));
 const DripCampaigns = lazy(() => import("./pages/DripCampaigns"));
 const PaymentVault = lazy(() => import("./pages/PaymentVault"));
 const Collections = lazy(() => import("@/pages/Collections"));
@@ -281,6 +282,7 @@ function Router() {
       <Route path="/documents" component={() => <ProtectedRoute component={Documents} skeleton={<TableSkeleton />} />} />
       <Route path="/tax-forms" component={() => <ProtectedRoute component={TaxForms} skeleton={<TableSkeleton />} />} />
       <Route path="/hmda" component={() => <ProtectedRoute component={HmdaLar} skeleton={<TableSkeleton />} />} />
+      <Route path="/hmda/export-history" component={() => <ProtectedRoute component={HmdaExportHistory} skeleton={<TableSkeleton />} />} />
       <Route path="/drip-campaigns" component={() => <ProtectedRoute component={DripCampaigns} skeleton={<TableSkeleton />} />} />
       <Route path="/payment-vault" component={() => <ProtectedRoute component={PaymentVault} skeleton={<TableSkeleton />} />} />
       <Route path="/collections" component={() => <ProtectedRoute component={Collections} skeleton={<TableSkeleton />} />} />
