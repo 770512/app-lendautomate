@@ -11,6 +11,7 @@ import {
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
   CreditCard, GitBranch, PhoneCall, Clock, CalendarClock, Hourglass,
   CheckCircle2, AlertCircle, Settings, Timer, Bell, Banknote, Send, XCircle, ShieldAlert,
+  ClipboardList,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
@@ -407,6 +408,11 @@ export default function Dashboard() {
   const { data: budgetAlerts } = trpc.draws.getBudgetVarianceAlerts.useQuery({ thresholdPct: 90 });
   const { data: highResistanceData } = trpc.dashboard.getHighResistanceEnvelopes.useQuery();
   const { data: pendingFeeAlerts } = trpc.productFeeDefaults.getPendingFeeAlerts.useQuery();
+  // Batch 72: HMDA pending review count
+  const { data: hmdaPendingReview } = trpc.hmda.pendingReviewCount.useQuery(
+    { filingYear: new Date().getFullYear() },
+    { staleTime: 60_000 },
+  );
   const { data: suspiciousData } = trpc.borrower.getSuspiciousLoanIds.useQuery(
     { tenantId: localUser?.tenantId ?? 0 },
     { enabled: !!localUser?.tenantId }
@@ -498,6 +504,17 @@ export default function Dashboard() {
       value: isLoading ? null : String(suspiciousCount),
       description: suspiciousCount > 0 ? `${suspiciousCount} loan${suspiciousCount === 1 ? "" : "s"} with suspicious IP activity` : "No suspicious login activity",
       href: suspiciousCount > 0 ? "/loans?filter=suspicious" : undefined,
+    },
+    {
+      label: "HMDA Pending Review",
+      icon: ClipboardList,
+      color: (hmdaPendingReview?.count ?? 0) > 0 ? "text-amber-600" : "text-slate-400",
+      bg: (hmdaPendingReview?.count ?? 0) > 0 ? "bg-amber-50" : "bg-slate-50",
+      value: isLoading ? null : String(hmdaPendingReview?.count ?? 0),
+      description: (hmdaPendingReview?.count ?? 0) > 0
+        ? `${hmdaPendingReview?.pendingCount ?? 0} pending · ${hmdaPendingReview?.needsCorrectionCount ?? 0} needs correction`
+        : `All ${new Date().getFullYear()} HMDA records reviewed`,
+      href: (hmdaPendingReview?.count ?? 0) > 0 ? "/hmda" : undefined,
     },
   ];
 

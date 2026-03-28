@@ -1,0 +1,19 @@
+{
+  "query": "SHOW TABLES LIKE 'integration_settings'; SHOW TABLES LIKE 'hmda_review_log';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SHOW TABLES LIKE 'integration_settings'; SHOW TABLES LIKE 'hmda_review_log';",
+  "rows": [
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "integration_settings"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (hmda_review_log)"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "hmda_review_log"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)\nintegration_settings\nTables_in_oG9uRagPPwPnvxmgfgDpwX (hmda_review_log)\nhmda_review_log\n",
+  "stderr": "",
+  "execution_time_ms": 1880
+}

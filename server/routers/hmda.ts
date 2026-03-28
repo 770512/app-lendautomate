@@ -1485,4 +1485,87 @@ export const hmdaRouter = router({
         needsCorrectionCount,
       };
     }),
+
+  // ─── Triage History (Batch 72) ────────────────────────────────────────────
+  // List review status change log for a specific LAR record
+  listTriageHistory: protectedProcedure
+    .input(z.object({
+      hmdaDataId: z.number().int(),
+      limit: z.number().int().min(1).max(100).default(50),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) return { entries: [] };
+      const db = getDb();
+      const rows = await db
+        .select({
+          id: hmdaReviewLog.id,
+          hmdaDataId: hmdaReviewLog.hmdaDataId,
+          reviewStatus: hmdaReviewLog.reviewStatus,
+          reviewedAt: hmdaReviewLog.reviewedAt,
+          notes: hmdaReviewLog.notes,
+          updatedAt: hmdaReviewLog.updatedAt,
+          createdAt: hmdaReviewLog.createdAt,
+          reviewerName: users.name,
+          reviewerEmail: users.email,
+        })
+        .from(hmdaReviewLog)
+        .leftJoin(users, eq(hmdaReviewLog.reviewedBy, users.id))
+        .where(and(
+          eq(hmdaReviewLog.tenantId, tenantId),
+          eq(hmdaReviewLog.hmdaDataId, input.hmdaDataId),
+        ))
+        .orderBy(desc(hmdaReviewLog.updatedAt))
+        .limit(input.limit);
+      return { entries: rows };
+    }),
+
+  // List triage history for all records in a filing year (for the year-level panel)
+  listTriageHistoryByYear: protectedProcedure
+    .input(z.object({
+      filingYear: z.number().int().optional(),
+      limit: z.number().int().min(1).max(200).default(100),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) return { entries: [] };
+      const db = getDb();
+      const year = input.filingYear ?? new Date().getFullYear();
+      // Get hmdaData IDs for this year
+      const hmdaIds = await db
+        .select({ id: hmdaData.id, applicationNumber: hmdaData.applicationNumber })
+        .from(hmdaData)
+        .where(and(
+          eq(hmdaData.tenantId, tenantId),
+          eq(hmdaData.activityYear, year),
+        ));
+      if (hmdaIds.length === 0) return { entries: [] };
+      const idMap = new Map(hmdaIds.map(r => [r.id, r.applicationNumber]));
+      const ids = hmdaIds.map(r => r.id);
+      const rows = await db
+        .select({
+          id: hmdaReviewLog.id,
+          hmdaDataId: hmdaReviewLog.hmdaDataId,
+          reviewStatus: hmdaReviewLog.reviewStatus,
+          reviewedAt: hmdaReviewLog.reviewedAt,
+          notes: hmdaReviewLog.notes,
+          updatedAt: hmdaReviewLog.updatedAt,
+          reviewerName: users.name,
+          reviewerEmail: users.email,
+        })
+        .from(hmdaReviewLog)
+        .leftJoin(users, eq(hmdaReviewLog.reviewedBy, users.id))
+        .where(and(
+          eq(hmdaReviewLog.tenantId, tenantId),
+          inArray(hmdaReviewLog.hmdaDataId, ids),
+        ))
+        .orderBy(desc(hmdaReviewLog.updatedAt))
+        .limit(input.limit);
+      return {
+        entries: rows.map(r => ({
+          ...r,
+          applicationNumber: idMap.get(r.hmdaDataId) ?? null,
+        })),
+      };
+    }),
 });

@@ -36,6 +36,7 @@ import {
   ClipboardList, Download, Plus, Search, RefreshCw, CheckCircle2,
   AlertCircle, AlertTriangle, FileText, TrendingUp, ChevronLeft, ChevronRight, Trash2,
   Send, Eye, RotateCcw, Lock, Upload, ShieldCheck, Wand2, Pencil, XCircle, Mail, PartyPopper,
+  History, User,
 } from "lucide-react";
 
 // ─── Chart.js (12-week completeness trend) ───────────────────────────────────
@@ -1402,6 +1403,13 @@ export default function HmdaLar() {
     { enabled: showAnnualFiling }
   );
 
+  // Batch 72: Triage History panel
+  const [showTriageHistory, setShowTriageHistory] = useState(false);
+  const { data: triageHistoryData, isLoading: triageHistoryLoading } = trpc.hmda.listTriageHistoryByYear.useQuery(
+    { filingYear: year },
+    { enabled: showTriageHistory },
+  );
+
   const batchPrefillMutation = trpc.hmda.batchPrefillFromDeals.useMutation({
     onSuccess: (data) => {
       if (data.created > 0) {
@@ -2158,6 +2166,80 @@ export default function HmdaLar() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Batch 72: Triage History Panel */}
+      <Card className="border-slate-200 dark:border-slate-700">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <History className="h-4 w-4 text-muted-foreground" />
+              <CardTitle className="text-sm font-semibold">Triage History</CardTitle>
+              <span className="text-xs text-muted-foreground">— review status changes for {year}</span>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => setShowTriageHistory(v => !v)}
+            >
+              {showTriageHistory ? "Hide" : "Show"}
+            </Button>
+          </div>
+        </CardHeader>
+        {showTriageHistory && (
+          <CardContent className="pt-0">
+            {triageHistoryLoading ? (
+              <p className="text-xs text-muted-foreground py-4 text-center">Loading history…</p>
+            ) : !triageHistoryData?.entries.length ? (
+              <p className="text-xs text-muted-foreground py-4 text-center">No triage activity recorded yet for {year}.</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="text-xs w-32">Application #</TableHead>
+                    <TableHead className="text-xs w-36">Status Set</TableHead>
+                    <TableHead className="text-xs">Reviewer</TableHead>
+                    <TableHead className="text-xs w-44">Changed At</TableHead>
+                    <TableHead className="text-xs">Notes</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {triageHistoryData.entries.map(entry => (
+                    <TableRow key={entry.id} className="text-xs">
+                      <TableCell className="font-mono">{entry.applicationNumber ?? `ID ${entry.hmdaDataId}`}</TableCell>
+                      <TableCell>
+                        <Badge
+                          variant="outline"
+                          className={{
+                            reviewed: "border-green-500 text-green-700 dark:text-green-400",
+                            approved: "border-blue-500 text-blue-700 dark:text-blue-400",
+                            needs_correction: "border-red-500 text-red-700 dark:text-red-400",
+                            pending: "border-amber-500 text-amber-700 dark:text-amber-400",
+                          }[entry.reviewStatus] ?? ""}
+                        >
+                          {entry.reviewStatus.replace("_", " ")}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1">
+                          <User className="h-3 w-3 text-muted-foreground" />
+                          <span>{entry.reviewerName ?? entry.reviewerEmail ?? "Unknown"}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {entry.updatedAt ? new Date(entry.updatedAt).toLocaleString() : "—"}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground max-w-xs truncate">
+                        {entry.notes ?? "—"}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        )}
+      </Card>
 
       {/* HMDA Compliance Note */}
       <Card className="border-amber-200 bg-amber-50 dark:bg-amber-950/20">

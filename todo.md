@@ -4787,3 +4787,11 @@
 - [x] Wire refetchValidation() after upsert success in handleSave (re-validate on save)
 - [x] Fix hmdaPendingOnly + hmdaNeedsCorrection missing from SidebarGroup props (runtime error)
 - [x] Add robots.txt to client/public (disallow all indexing during development)
+
+## Batch 72 — Triage History + Dashboard HMDA Pending Count
+- [x] listTriageHistory tRPC procedure (per-record, tenant-scoped)
+- [x] listTriageHistoryByYear tRPC procedure (full year view)
+- [x] Triage History panel in Validation Report (HmdaLar.tsx)
+- [x] HMDA Pending Review count card on Dashboard (amber badge, breakdown description)
+- [x] ClipboardList icon added to Dashboard imports
+- [x] 14/14 tests pass (batch72.test.ts)
