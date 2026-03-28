@@ -513,7 +513,7 @@ export default function TenantConfig() {
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
-  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5", paymentRequestSlaDays: "3", taskReminderHours: "24", screeningTaskReminderHours: "0", taskEscalationOverdueDays: "2", scheduleEscalationDigest: "off" });
+  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5", paymentRequestSlaDays: "3", taskReminderHours: "24", screeningTaskReminderHours: "0", taskEscalationOverdueDays: "2", scheduleEscalationDigest: "off", hmdaCompletenessGoal: "95" });
   const [supportSlaForm, setSupportSlaForm] = useState({ slaWarnHours: "24", slaEscalateHours: "72", supportAutoCloseDays: "7" });
   const supportSlaFormInitialised = useRef(false);
   const slaFormInitialised = useRef(false);
@@ -590,6 +590,7 @@ export default function TenantConfig() {
         screeningTaskReminderHours: (settings as any).screeningTaskReminderHours != null ? String((settings as any).screeningTaskReminderHours) : "0",
         taskEscalationOverdueDays: (settings as any).taskEscalationOverdueDays != null ? String((settings as any).taskEscalationOverdueDays) : "2",
         scheduleEscalationDigest: (settings as any).scheduleEscalationDigest ?? "off",
+        hmdaCompletenessGoal: (settings as any).hmdaCompletenessGoal != null ? String((settings as any).hmdaCompletenessGoal) : "95",
       });
     }
     if (settings && !feeReminderTemplateInitialised.current) {
@@ -736,6 +737,7 @@ export default function TenantConfig() {
       screeningTaskReminderHours: slaForm.screeningTaskReminderHours !== "" ? Number(slaForm.screeningTaskReminderHours) : undefined,
       taskEscalationOverdueDays: slaForm.taskEscalationOverdueDays !== "" ? Number(slaForm.taskEscalationOverdueDays) : undefined,
       scheduleEscalationDigest: slaForm.scheduleEscalationDigest as "daily" | "weekly" | "off",
+      hmdaCompletenessGoal: slaForm.hmdaCompletenessGoal !== "" ? Number(slaForm.hmdaCompletenessGoal) : undefined,
     });
   };
   const saveModificationExpirySettings = () => {
@@ -2493,6 +2495,19 @@ export default function TenantConfig() {
                   )}
                 </div>
 
+                {/* HMDA Completeness Goal */}
+                <div className="space-y-1 pt-2 border-t">
+                  <Label className="text-sm font-medium">HMDA Completeness Goal (%)</Label>
+                  <p className="text-xs text-muted-foreground">Target completeness percentage for the HMDA Validation Report sparkline goal line (default: 95%).</p>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    className="w-32"
+                    value={slaForm.hmdaCompletenessGoal}
+                    onChange={e => setSlaForm(f => ({ ...f, hmdaCompletenessGoal: e.target.value }))}
+                  />
+                </div>
                 <div className="flex justify-end pt-1">
                   <Button onClick={saveSlaSettings} disabled={updateSettings.isPending} size="sm">
                     {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save</>}

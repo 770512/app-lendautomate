@@ -37,6 +37,15 @@ import {
   Send, Eye, RotateCcw, Lock, Upload, ShieldCheck, Wand2, Pencil, XCircle, Mail,
 } from "lucide-react";
 
+// ─── Chart.js (12-week completeness trend) ───────────────────────────────────
+import {
+  Chart as ChartJS,
+  CategoryScale, LinearScale, PointElement, LineElement,
+  Tooltip as ChartTooltip, Filler,
+} from "chart.js";
+import { Line } from "react-chartjs-2";
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, ChartTooltip, Filler);
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type HmdaRecord = {

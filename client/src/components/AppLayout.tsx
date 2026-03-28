@@ -216,6 +216,8 @@ function SidebarGroup({
   unreviewedSubmissionsCount: number;
   // Batch 41: open tasks assigned to current user
   myOpenTaskCount: number;
+  // Batch 59: HMDA invalid records badge
+  hmdaInvalidCount: number;
   collapsed: boolean;
   onToggle: () => void;
   products?: Record<string, boolean>;
@@ -275,6 +277,7 @@ function SidebarGroup({
                 const isLeads = item.href === "/leads";
                 // Batch 41: open tasks assigned to current user
                 const isTasks = item.href === "/tasks";
+                const isHmda = item.href === "/hmda";
 
                 return (
                   <button
@@ -421,7 +424,22 @@ function SidebarGroup({
                         </Tooltip>
                       </TooltipProvider>
                     )}
-                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && !isLoanModifications && !isSyndicationRooms && !isCopilotSearch && !isLeads && !isTasks && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                    {/* Red badge: HMDA invalid records — Batch 59 */}
+                    {isHmda && hmdaInvalidCount > 0 && (
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-red-500 text-white leading-none">
+                              {hmdaInvalidCount > 99 ? "99+" : hmdaInvalidCount}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="right">
+                            <p>{hmdaInvalidCount} HMDA record{hmdaInvalidCount !== 1 ? "s" : ""} with validation errors</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    )}
+                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && !isLoanModifications && !isSyndicationRooms && !isCopilotSearch && !isLeads && !isTasks && !isHmda && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                     {/* (suspiciousCount badge for isLoans rendered above) */}
                   </button>
             );
@@ -641,6 +659,12 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
     enabled: !!localUser && !isSuperAdmin,
   });
   const myOpenTaskCount = myOpenTaskData?.count ?? 0;
+  // Batch 59: HMDA invalid records badge
+  const { data: hmdaInvalidData } = trpc.hmda.larValidationReport.useQuery(
+    { filingYear: new Date().getFullYear() },
+    { retry: false, refetchInterval: 5 * 60_000, enabled: !!localUser && isAdmin, staleTime: 5 * 60_000 }
+  );
+  const hmdaInvalidCount = hmdaInvalidData?.invalidRecords ?? 0;
 
   // Onboarding wizardd — show for tenant users who haven't completed setup
   const { data: onboardingStatus, refetch: refetchOnboarding } = trpc.onboarding.getStatus.useQuery(undefined, {
@@ -744,6 +768,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               suspiciousCount={suspiciousCount}
               unreviewedSubmissionsCount={unreviewedSubmissionsCount}
               myOpenTaskCount={myOpenTaskCount}
+              hmdaInvalidCount={hmdaInvalidCount}
               collapsed={!!collapsed[group.id]}
               onToggle={() => toggleGroup(group.id)}
               products={myProducts as Record<string, boolean> | undefined}
