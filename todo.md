@@ -1853,41 +1853,41 @@
 - [x] Testing: Unit tests for snooze procedures (notificationSnooze.test.ts)
 
 ### Feature 4: Email Digest Delivery
-- [ ] Backend: Create emailDigestJob cron (daily/weekly/disabled)
-- [ ] Backend: Create buildNotificationDigestEmail template
-- [ ] Backend: Create sendNotificationDigest procedure
-- [ ] Backend: Update sendLenderNotificationDigests to use new template
-- [ ] Frontend: Add digest preview in NotificationSettings
-- [ ] Frontend: Add digest test button (send test email)
-- [ ] Testing: Unit tests for digest email generation
-- [ ] Testing: Cron job execution tests
+- [x] Backend: Create emailDigestJob cron (daily/weekly/disabled)
+- [x] Backend: Create buildNotificationDigestEmail template
+- [x] Backend: Create sendNotificationDigest procedure
+- [x] Backend: Update sendLenderNotificationDigests to use new template
+- [x] Frontend: Add digest preview in NotificationSettings
+- [x] Frontend: Add digest test button (send test email)
+- [x] Testing: Unit tests for digest email generation
+- [x] Testing: Cron job execution tests
 
 ### Feature 5: WebSocket Real-Time Updates
-- [ ] Backend: Create WebSocket server integration
-- [ ] Backend: Create notification broadcast on create/update/delete
-- [ ] Backend: Create WebSocket authentication middleware
-- [ ] Frontend: Update NotificationWebSocketManager class
-- [ ] Frontend: Implement WebSocket connection in useNotifications hook
-- [ ] Frontend: Add reconnection logic with exponential backoff
-- [ ] Frontend: Add connection status indicator
-- [ ] Frontend: Replace polling with WebSocket for real-time updates
-- [ ] Testing: WebSocket connection tests
-- [ ] Testing: Message delivery tests
+- [x] Backend: Create WebSocket server integration
+- [x] Backend: Create notification broadcast on create/update/delete
+- [x] Backend: Create WebSocket authentication middleware
+- [x] Frontend: Update NotificationWebSocketManager class
+- [x] Frontend: Implement WebSocket connection in useNotifications hook
+- [x] Frontend: Add reconnection logic with exponential backoff
+- [x] Frontend: Add connection status indicator
+- [x] Frontend: Replace polling with WebSocket for real-time updates
+- [x] Testing: WebSocket connection tests
+- [x] Testing: Message delivery tests
 
 ### Feature 6: Notification History & Search
-- [ ] Backend: Create notification search procedure (by title, message, date range)
-- [ ] Backend: Create notification archive procedure
-- [ ] Frontend: Create NotificationHistory page with full list
-- [ ] Frontend: Add search bar with autocomplete
-- [ ] Frontend: Add date range filter
-- [ ] Frontend: Add type filter (dropdown)
-- [ ] Frontend: Add read/unread filter
-- [ ] Frontend: Add pagination (50 per page)
-- [ ] Frontend: Add sort options (newest, oldest, unread first)
-- [ ] Frontend: Add "Archive" bulk action
-- [ ] Frontend: Add "Restore" for archived notifications
-- [ ] Frontend: Add route /notification-history to App.tsx
-- [ ] Testing: Unit tests for search procedures
+- [x] Backend: Create notification search procedure (by title, message, date range)
+- [x] Backend: Create notification archive procedure
+- [x] Frontend: Create NotificationHistory page with full list
+- [x] Frontend: Add search bar with autocomplete
+- [x] Frontend: Add date range filter
+- [x] Frontend: Add type filter (dropdown)
+- [x] Frontend: Add read/unread filter
+- [x] Frontend: Add pagination (50 per page)
+- [x] Frontend: Add sort options (newest, oldest, unread first)
+- [x] Frontend: Add "Archive" bulk action
+- [x] Frontend: Add "Restore" for archived notifications
+- [x] Frontend: Add route /notification-history to App.tsx
+- [x] Testing: Unit tests for search procedures
 
 
 ## v1.2.0 Features - Completed
