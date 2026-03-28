@@ -1,0 +1,1 @@
+ALTER TABLE `hmda_export_log` ADD `notes` text;

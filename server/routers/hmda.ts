@@ -1201,7 +1201,8 @@ export const hmdaRouter = router({
   listExportLog: protectedProcedure
     .input(z.object({
       filingYear: z.number().int().optional(),
-      limit: z.number().int().min(1).max(50).default(20),
+      page: z.number().int().min(1).default(1),
+      pageSize: z.number().int().min(1).max(100).default(20),
     }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
@@ -1211,6 +1212,14 @@ export const hmdaRouter = router({
       const conditions = [eq(hmdaExportLog.tenantId, tenantId)];
       if (input.filingYear) conditions.push(eq(hmdaExportLog.filingYear, input.filingYear));
 
+      // Get total count for pagination
+      const countRows = await db
+        .select({ count: sql<number>`COUNT(*)` })
+        .from(hmdaExportLog)
+        .where(and(...conditions));
+      const totalCount = Number(countRows[0]?.count ?? 0);
+
+      const offset = (input.page - 1) * input.pageSize;
       const rows = await db
         .select({
           id: hmdaExportLog.id,
@@ -1218,6 +1227,7 @@ export const hmdaRouter = router({
           recordCount: hmdaExportLog.recordCount,
           exportFormat: hmdaExportLog.exportFormat,
           exportedAt: hmdaExportLog.exportedAt,
+          notes: hmdaExportLog.notes,
           userId: hmdaExportLog.userId,
           userName: users.name,
         })
@@ -1225,9 +1235,34 @@ export const hmdaRouter = router({
         .leftJoin(users, eq(hmdaExportLog.userId, users.id))
         .where(and(...conditions))
         .orderBy(desc(hmdaExportLog.exportedAt))
-        .limit(input.limit);
+        .limit(input.pageSize)
+        .offset(offset);
 
-      return rows;
+      return { rows, totalCount, page: input.page, pageSize: input.pageSize };
+    }),
+
+  // ─── Update Export Log Note ─────────────────────────────────────────────
+  updateExportLogNote: protectedProcedure
+    .input(z.object({
+      id: z.number().int(),
+      notes: z.string().max(500).nullable(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId as number;
+      // Verify ownership before update
+      const existing = await db
+        .select({ id: hmdaExportLog.id })
+        .from(hmdaExportLog)
+        .where(and(eq(hmdaExportLog.id, input.id), eq(hmdaExportLog.tenantId, tenantId)))
+        .limit(1);
+      if (!existing.length) throw new TRPCError({ code: "NOT_FOUND", message: "Export log entry not found." });
+      await db
+        .update(hmdaExportLog)
+        .set({ notes: input.notes ?? null })
+        .where(eq(hmdaExportLog.id, input.id));
+      return { success: true };
     }),
   // ─── Send Digest Now ─────────────────────────────────────────────────────
   /**
@@ -1271,6 +1306,7 @@ export const hmdaRouter = router({
           recordCount: hmdaExportLog.recordCount,
           exportFormat: hmdaExportLog.exportFormat,
           exportedAt: hmdaExportLog.exportedAt,
+          notes: hmdaExportLog.notes,
           userId: hmdaExportLog.userId,
           userName: users.name,
         })
@@ -1278,7 +1314,7 @@ export const hmdaRouter = router({
         .leftJoin(users, eq(hmdaExportLog.userId, users.id))
         .where(and(...conditions))
         .orderBy(desc(hmdaExportLog.exportedAt));
-      const header = "ID,Filing Year,Record Count,Format,Exported At,User ID,User Name";
+      const header = "ID,Filing Year,Record Count,Format,Exported At,User ID,User Name,Notes";
       const csvRows = rows.map(r =>
         [
           r.id,
@@ -1288,6 +1324,7 @@ export const hmdaRouter = router({
           r.exportedAt ? new Date(r.exportedAt).toISOString() : "",
           r.userId ?? "",
           `"${(r.userName ?? "").replace(/"/g, '""')}"`,
+          `"${((r.notes ?? "")).replace(/"/g, '""')}"`,
         ].join(",")
       );
       return { csv: [header, ...csvRows].join("\n"), rowCount: rows.length };

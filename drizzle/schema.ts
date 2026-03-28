@@ -6416,6 +6416,7 @@ export const hmdaExportLog = mysqlTable("hmda_export_log", {
   recordCount: int("recordCount").notNull().default(0),
   exportFormat: mysqlEnum("exportFormat", ["csv", "pipe"]).default("pipe").notNull(),
   exportedAt: timestamp("exportedAt").defaultNow().notNull(),
+  notes: text("notes"),
 }, (t) => [
   index("idx_hel_tenantId_filingYear").on(t.tenantId, t.filingYear),
   index("idx_hel_exportedAt").on(t.exportedAt),

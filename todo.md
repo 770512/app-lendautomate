@@ -4733,3 +4733,12 @@
 - [x] sendDigestNow tRPC mutation — triggers on-demand HMDA digest for calling user
 - [x] "Send Digest Now" button in Notification Settings HMDA card
 - [x] Batch 65 unit tests (10 tests)
+
+## Batch 66 — HMDA Quick-Filter, Export Notes & Pagination
+- [x] "Needs Correction" quick-filter shortcut button on Validation Report toolbar (toggles red, syncs with dropdown)
+- [x] Notes column added to hmda_export_log (DB migration applied)
+- [x] Inline note editor in Export History table (hover → pencil → textarea → save via updateExportLogNote)
+- [x] Server-side pagination in listExportLog (page/pageSize/totalCount)
+- [x] Export History page rebuilt with pagination controls (top + bottom), Notes column, summary cards
+- [x] exportLogCsv updated to include Notes column in CSV output
+- [x] 13/13 Batch 66 tests pass

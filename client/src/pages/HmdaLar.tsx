@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/tabs";
 import {
   ClipboardList, Download, Plus, Search, RefreshCw, CheckCircle2,
-  AlertCircle, FileText, TrendingUp, ChevronLeft, ChevronRight, Trash2,
+  AlertCircle, AlertTriangle, FileText, TrendingUp, ChevronLeft, ChevronRight, Trash2,
   Send, Eye, RotateCcw, Lock, Upload, ShieldCheck, Wand2, Pencil, XCircle, Mail,
 } from "lucide-react";
 
@@ -1672,6 +1672,18 @@ export default function HmdaLar() {
                 <SelectItem value="approved">Approved</SelectItem>
               </SelectContent>
             </Select>
+            {/* Batch 66: Needs Correction quick-filter shortcut */}
+            <Button
+              variant={valReviewFilter === "needs_correction" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setValReviewFilter(valReviewFilter === "needs_correction" ? "all" : "needs_correction")}
+              className={valReviewFilter === "needs_correction"
+                ? "bg-red-600 hover:bg-red-700 text-white border-red-600"
+                : "border-red-300 text-red-600 hover:bg-red-50 dark:border-red-700 dark:text-red-400 dark:hover:bg-red-950"}
+            >
+              <AlertTriangle className="h-3.5 w-3.5 mr-1" />
+              Needs Correction
+            </Button>
             <Button variant="outline" size="sm" onClick={() => refetchValidation()} disabled={validationLoading}>
               <RefreshCw className={`h-3.5 w-3.5 mr-1 ${validationLoading ? "animate-spin" : ""}`} /> Refresh
             </Button>

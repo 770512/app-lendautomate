@@ -1,10 +1,14 @@
 /**
- * HmdaExportHistory.tsx — Standalone HMDA Export Audit Trail
+ * HmdaExportHistory.tsx — Standalone HMDA Export Audit Trail (Batch 66)
  *
- * Surfaces every Annual Filing export event logged to hmda_export_log.
- * Lenders can filter by filing year and download the full log as CSV.
+ * Features:
+ *  - Server-side pagination (20 rows/page, navigable)
+ *  - Notes column with inline edit (click pencil → popover textarea → save)
+ *  - Filing year filter
+ *  - CSV download (includes Notes column)
+ *  - Summary cards (total, records, last export, unique exporters)
  */
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,24 +22,118 @@ import {
   Card, CardContent, CardHeader, CardTitle, CardDescription,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Download, RefreshCw, FileDown, History } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Download, RefreshCw, FileDown, History, ChevronLeft, ChevronRight,
+  Pencil, Check, X,
+} from "lucide-react";
 import DashboardLayout from "@/components/DashboardLayout";
 
 const CURRENT_YEAR = new Date().getFullYear();
 const YEAR_OPTIONS = [CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2, CURRENT_YEAR - 3];
+const PAGE_SIZE = 20;
 
 function formatDate(ts: Date | string | number | null | undefined): string {
   if (!ts) return "—";
   return new Date(ts).toLocaleString();
 }
 
+/** Inline note editor for a single row */
+function NoteCell({
+  rowId,
+  initialNote,
+  onSaved,
+}: {
+  rowId: number;
+  initialNote: string | null | undefined;
+  onSaved: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(initialNote ?? "");
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const updateNote = trpc.hmda.updateExportLogNote.useMutation({
+    onSuccess: () => {
+      toast.success("Note saved");
+      setEditing(false);
+      onSaved();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  if (!editing) {
+    return (
+      <div className="flex items-center gap-1 group min-w-0">
+        <span className="text-xs text-muted-foreground truncate max-w-[180px]">
+          {initialNote || <span className="italic opacity-50">Add note…</span>}
+        </span>
+        <button
+          className="opacity-0 group-hover:opacity-100 transition-opacity ml-1 text-muted-foreground hover:text-foreground"
+          onClick={() => { setDraft(initialNote ?? ""); setEditing(true); setTimeout(() => textareaRef.current?.focus(), 50); }}
+          title="Edit note"
+        >
+          <Pencil className="h-3 w-3" />
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-1 min-w-[200px]">
+      <Textarea
+        ref={textareaRef}
+        value={draft}
+        onChange={e => setDraft(e.target.value)}
+        rows={2}
+        maxLength={500}
+        className="text-xs resize-none"
+        placeholder="e.g. Pre-submission dry run"
+      />
+      <div className="flex gap-1">
+        <Button
+          size="sm"
+          className="h-6 px-2 text-xs"
+          disabled={updateNote.isPending}
+          onClick={() => updateNote.mutate({ id: rowId, notes: draft || null })}
+        >
+          <Check className="h-3 w-3 mr-1" />
+          Save
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-6 px-2 text-xs"
+          onClick={() => setEditing(false)}
+        >
+          <X className="h-3 w-3 mr-1" />
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export default function HmdaExportHistory() {
   const [filingYear, setFilingYear] = useState<number | undefined>(CURRENT_YEAR);
+  const [page, setPage] = useState(1);
 
-  const { data: rows, isLoading, refetch } = trpc.hmda.listExportLog.useQuery(
-    { filingYear, limit: 50 },
+  const utils = trpc.useUtils();
+
+  const { data, isLoading, refetch } = trpc.hmda.listExportLog.useQuery(
+    { filingYear, page, pageSize: PAGE_SIZE },
     { staleTime: 30_000 }
   );
+
+  const rows = data?.rows ?? [];
+  const totalCount = data?.totalCount ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+
+  // Summary stats — fetch all rows (no year filter) for accurate totals
+  const { data: allData } = trpc.hmda.listExportLog.useQuery(
+    { filingYear, page: 1, pageSize: 1000 },
+    { staleTime: 60_000 }
+  );
+  const allRows = allData?.rows ?? [];
 
   const csvQuery = trpc.hmda.exportLogCsv.useQuery(
     { filingYear },
@@ -56,24 +154,29 @@ export default function HmdaExportHistory() {
     toast.success(`Downloaded ${rowCount} export log row${rowCount !== 1 ? "s" : ""}`);
   };
 
+  const handleYearChange = (v: string) => {
+    setFilingYear(v === "all" ? undefined : parseInt(v));
+    setPage(1);
+  };
+
   return (
     <DashboardLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="text-2xl font-bold flex items-center gap-2">
               <History className="h-6 w-6 text-primary" />
               HMDA Export History
             </h1>
             <p className="text-sm text-muted-foreground mt-1">
-              Audit trail of every Annual Filing export — timestamp, user, record count, and format.
+              Audit trail of every Annual Filing export — timestamp, user, record count, format, and notes.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Select
               value={filingYear ? String(filingYear) : "all"}
-              onValueChange={v => setFilingYear(v === "all" ? undefined : parseInt(v))}
+              onValueChange={handleYearChange}
             >
               <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -91,7 +194,7 @@ export default function HmdaExportHistory() {
               variant="outline"
               size="sm"
               onClick={() => void handleDownloadCsv()}
-              disabled={!rows?.length || csvQuery.isFetching}
+              disabled={!totalCount || csvQuery.isFetching}
             >
               <Download className="h-3.5 w-3.5 mr-1" />
               {csvQuery.isFetching ? "Preparing…" : "Download CSV"}
@@ -99,26 +202,26 @@ export default function HmdaExportHistory() {
           </div>
         </div>
 
-        {/* Summary cards */}
+        {/* Summary cards — based on all rows for the selected year filter */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <Card>
             <CardContent className="pt-5">
-              <p className="text-2xl font-bold">{rows?.length ?? 0}</p>
+              <p className="text-2xl font-bold">{totalCount}</p>
               <p className="text-xs text-muted-foreground">Total Exports</p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="pt-5">
               <p className="text-2xl font-bold">
-                {rows?.reduce((s, r) => s + (r.recordCount ?? 0), 0) ?? 0}
+                {allRows.reduce((s, r) => s + (r.recordCount ?? 0), 0)}
               </p>
               <p className="text-xs text-muted-foreground">Records Exported</p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="pt-5">
-              <p className="text-2xl font-bold">
-                {rows?.[0] ? formatDate(rows[0].exportedAt).split(",")[0] : "—"}
+              <p className="text-2xl font-bold text-sm leading-tight">
+                {allRows[0] ? formatDate(allRows[0].exportedAt).split(",")[0] : "—"}
               </p>
               <p className="text-xs text-muted-foreground">Last Export Date</p>
             </CardContent>
@@ -126,7 +229,7 @@ export default function HmdaExportHistory() {
           <Card>
             <CardContent className="pt-5">
               <p className="text-2xl font-bold">
-                {new Set(rows?.map(r => r.userId)).size ?? 0}
+                {new Set(allRows.map(r => r.userId)).size}
               </p>
               <p className="text-xs text-muted-foreground">Unique Exporters</p>
             </CardContent>
@@ -136,16 +239,46 @@ export default function HmdaExportHistory() {
         {/* Table */}
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2">
-              <FileDown className="h-4 w-4 text-muted-foreground" />
-              Export Log
-              {filingYear && (
-                <Badge variant="secondary" className="ml-1">{filingYear}</Badge>
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <FileDown className="h-4 w-4 text-muted-foreground" />
+                  Export Log
+                  {filingYear && (
+                    <Badge variant="secondary" className="ml-1">{filingYear}</Badge>
+                  )}
+                </CardTitle>
+                <CardDescription>
+                  {totalCount} export event{totalCount !== 1 ? "s" : ""} — hover a row to edit its note.
+                </CardDescription>
+              </div>
+              {/* Pagination controls */}
+              {totalPages > 1 && (
+                <div className="flex items-center gap-1 text-sm">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 w-7 p-0"
+                    disabled={page <= 1}
+                    onClick={() => setPage(p => p - 1)}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </Button>
+                  <span className="px-2 text-muted-foreground">
+                    Page {page} / {totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 w-7 p-0"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage(p => p + 1)}
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
               )}
-            </CardTitle>
-            <CardDescription>
-              Each row represents one Annual Filing export action.
-            </CardDescription>
+            </div>
           </CardHeader>
           <CardContent className="p-0">
             <Table>
@@ -157,19 +290,20 @@ export default function HmdaExportHistory() {
                   <TableHead>Records</TableHead>
                   <TableHead>Format</TableHead>
                   <TableHead>Exported By</TableHead>
+                  <TableHead>Notes</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoading ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-10 text-muted-foreground">
+                    <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
                       <RefreshCw className="h-5 w-5 animate-spin mx-auto mb-2" />
                       Loading export history…
                     </TableCell>
                   </TableRow>
-                ) : !rows?.length ? (
+                ) : !rows.length ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-14">
+                    <TableCell colSpan={7} className="text-center py-14">
                       <div className="flex flex-col items-center gap-3">
                         <History className="h-10 w-10 text-muted-foreground/30" />
                         <p className="text-sm text-muted-foreground">No export events found.</p>
@@ -182,25 +316,67 @@ export default function HmdaExportHistory() {
                 ) : (
                   rows.map((row, idx) => (
                     <TableRow key={row.id}>
-                      <TableCell className="text-muted-foreground text-xs">{idx + 1}</TableCell>
+                      <TableCell className="text-muted-foreground text-xs">
+                        {(page - 1) * PAGE_SIZE + idx + 1}
+                      </TableCell>
                       <TableCell className="text-sm">{formatDate(row.exportedAt)}</TableCell>
                       <TableCell>
                         <Badge variant="outline">{row.filingYear}</Badge>
                       </TableCell>
                       <TableCell className="font-medium">{row.recordCount ?? "—"}</TableCell>
                       <TableCell>
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">
-                          {row.exportFormat ?? "CSV"}
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                          {(row.exportFormat ?? "CSV").toUpperCase()}
                         </span>
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {row.userName ?? `User #${row.userId ?? "?"}`}
+                      </TableCell>
+                      <TableCell className="max-w-[220px]">
+                        <NoteCell
+                          rowId={row.id}
+                          initialNote={row.notes}
+                          onSaved={() => {
+                            void utils.hmda.listExportLog.invalidate();
+                          }}
+                        />
                       </TableCell>
                     </TableRow>
                   ))
                 )}
               </TableBody>
             </Table>
+
+            {/* Bottom pagination */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between px-4 py-3 border-t">
+                <p className="text-xs text-muted-foreground">
+                  Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, totalCount)} of {totalCount} events
+                </p>
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2"
+                    disabled={page <= 1}
+                    onClick={() => setPage(p => p - 1)}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5 mr-1" />
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage(p => p + 1)}
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5 ml-1" />
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
