@@ -1,0 +1,9 @@
+{
+  "query": "\nALTER TABLE `payoff_requests`\n  ADD COLUMN `goodThroughDate` date NULL,\n  ADD COLUMN `wireInstructions` text NULL,\n  ADD COLUMN `quotedAt` timestamp NULL,\n  ADD COLUMN `cancelledAt` timestamp NULL,\n  ADD COLUMN `totalPayoff` decimal(14,2) NULL,\n  ADD COLUMN `fees` decimal(14,2) NULL DEFAULT 0.00;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nALTER TABLE `payoff_requests`\n  ADD COLUMN `goodThroughDate` date NULL,\n  ADD COLUMN `wireInstructions` text NULL,\n  ADD COLUMN `quotedAt` timestamp NULL,\n  ADD COLUMN `cancelledAt` timestamp NULL,\n  ADD COLUMN `totalPayoff` decimal(14,2) NULL,\n  ADD COLUMN `fees` decimal(14,2) NULL DEFAULT 0.00;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 3272
+}

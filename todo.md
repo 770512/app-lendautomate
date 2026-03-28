@@ -4767,3 +4767,23 @@
 - [x] Amber sidebar badge tooltip shows breakdown: "N Pending · M Needs Correction"
 - [x] pendingReviewCount server procedure returns pendingCount + needsCorrectionCount breakdown
 - [x] 17/17 batch70 tests pass
+
+## Payoff Request Workflow (Active Build)
+- [ ] DB: payoff_requests table (loanId, tenantId, requestedById, status, goodThroughDate, principalBalance, accruedInterest, perDiem, fees, totalPayoff, wireInstructions, notes, quotedAt, completedAt)
+- [ ] Server: createPayoffRequest procedure
+- [ ] Server: listPayoffRequests procedure (with status filter, search by loan/borrower)
+- [ ] Server: getPayoffRequest procedure
+- [ ] Server: updatePayoffRequestStatus procedure (pending → quoted → completed / cancelled)
+- [ ] Server: generatePayoffLetter PDF (loan number, per-diem, good-through date, wire instructions, tenant branding)
+- [ ] Server: sendBorrowerMaturityNotice email (HTML template, triggered from payoff request)
+- [ ] Client: /payoff-requests list page (status filter, search, sortable table)
+- [ ] Client: Payoff Request detail drawer/page (status timeline, PDF download, send email button)
+- [ ] Client: "Request Payoff" button on Maturing Soon loans (LoanDetail + MaturityAlerts)
+- [ ] Client: Sidebar nav link for Payoff Requests with pending count badge
+- [ ] Client: "Send Test Digest Now" button in Tenant Config Daily Deals Digest card
+
+## Audit Pass — Genuinely Unbuilt Items (Batch 71)
+- [x] Fix recursive setCategoryFilter bug in HmdaLar.tsx (called itself instead of setValCategoryFilter)
+- [x] Wire refetchValidation() after upsert success in handleSave (re-validate on save)
+- [x] Fix hmdaPendingOnly + hmdaNeedsCorrection missing from SidebarGroup props (runtime error)
+- [x] Add robots.txt to client/public (disallow all indexing during development)

@@ -1,2 +1,5 @@
+# Mortgage Automator — Private Lending Platform
+# Search engine indexing is disabled during development.
+# Do not index or cache this site until explicitly enabled.
 User-agent: *
 Disallow: /

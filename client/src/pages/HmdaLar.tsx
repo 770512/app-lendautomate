@@ -1066,7 +1066,7 @@ export default function HmdaLar() {
     try { return localStorage.getItem("hmda_val_cat_filter") ?? null; } catch { return null; }
   });
   const setCategoryFilter = (cat: string | null) => {
-    setCategoryFilter(cat);
+    setValCategoryFilter(cat);
     try {
       if (cat) localStorage.setItem("hmda_val_cat_filter", cat);
       else localStorage.removeItem("hmda_val_cat_filter");
@@ -1426,6 +1426,8 @@ export default function HmdaLar() {
   const handleSave = useCallback((formData: FormData) => {
     upsertMutation.mutate(formData as Parameters<typeof upsertMutation.mutate>[0], {
       onSuccess: () => {
+        // Re-validate after each save so the Validation Report stays current
+        void refetchValidation();
         // If in bulk-fix mode, auto-advance to the next record
         if (fixQueue.length > 0) {
           void advanceBulkFix();
@@ -1433,7 +1435,7 @@ export default function HmdaLar() {
       },
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [upsertMutation, fixQueue, fixIndex]);
+  }, [upsertMutation, fixQueue, fixIndex, refetchValidation]);
 
   const totalPages = data ? Math.ceil(data.total / 20) : 1;
 
