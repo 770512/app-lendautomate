@@ -4099,6 +4099,8 @@ export const loanModifications = mysqlTable("loan_modifications", {
   autoRejectedAt: timestamp("autoRejectedAt"),
   pdfUrl: text("pdfUrl"),
   pdfGeneratedAt: timestamp("pdfGeneratedAt"),
+  supportingDocUrl: text("supportingDocUrl"),
+  supportingDocName: varchar("supportingDocName", { length: 255 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [

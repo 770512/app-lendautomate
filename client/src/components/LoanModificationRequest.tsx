@@ -27,7 +27,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { AlertCircle, CheckCircle, Clock, FileText, Plus, XCircle, History } from "lucide-react";
+import { AlertCircle, CheckCircle, Clock, FileText, Plus, XCircle, History, Paperclip, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 
 type ModType = "rate_change" | "term_extension" | "principal_adjustment" | "forbearance" | "other";
@@ -71,6 +71,8 @@ export function LoanModificationRequest({ loanId, loan }: Props) {
   const [effectiveDate, setEffectiveDate] = useState("");
   const [forbearanceEndDate, setForbearanceEndDate] = useState("");
   const [reason, setReason] = useState("");
+  const [supportingFile, setSupportingFile] = useState<File | null>(null);
+  const [pendingModId, setPendingModId] = useState<string | null>(null);
 
   const { data: modifications = [], isLoading: modsLoading } = trpc.loanModifications.listModifications.useQuery(
     { loanId: numericLoanId },
@@ -82,12 +84,36 @@ export function LoanModificationRequest({ loanId, loan }: Props) {
     { enabled: !isNaN(numericLoanId) }
   );
 
-  const createMutation = trpc.loanModifications.createModification.useMutation({
+  const uploadDocMutation = trpc.loanModifications.uploadSupportingDoc.useMutation({
     onSuccess: () => {
+      toast.success("Supporting document uploaded.");
+      utils.loanModifications.listModifications.invalidate({ loanId: numericLoanId });
+      setSupportingFile(null);
+      setPendingModId(null);
+    },
+    onError: (err) => toast.error(`Doc upload failed: ${err.message}`),
+  });
+
+  const createMutation = trpc.loanModifications.createModification.useMutation({
+    onSuccess: async (created) => {
       toast.success("Modification request submitted — pending review.");
       utils.loanModifications.listModifications.invalidate({ loanId: numericLoanId });
       setIsOpen(false);
       setOldValue(""); setNewValue(""); setEffectiveDate(""); setForbearanceEndDate(""); setReason("");
+      // If a supporting document was attached, upload it now
+      if (supportingFile && created?.id) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const base64 = (e.target?.result as string).split(",")[1];
+          uploadDocMutation.mutate({
+            modificationId: String(created.id),
+            fileName: supportingFile.name,
+            fileBase64: base64,
+            mimeType: supportingFile.type || "application/octet-stream",
+          });
+        };
+        reader.readAsDataURL(supportingFile);
+      }
     },
     onError: (err) => toast.error(err.message),
   });
@@ -173,6 +199,19 @@ export function LoanModificationRequest({ loanId, loan }: Props) {
                     {mod.pdfUrl && (
                       <a href={mod.pdfUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center gap-0.5">
                         <FileText className="h-3 w-3" />PDF
+                      </a>
+                    )}
+                    {(mod as { supportingDocUrl?: string | null; supportingDocName?: string | null }).supportingDocUrl && (
+                      <a
+                        href={(mod as { supportingDocUrl?: string | null }).supportingDocUrl!}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-600 hover:underline flex items-center gap-0.5"
+                        title={(mod as { supportingDocName?: string | null }).supportingDocName ?? "Supporting document"}
+                      >
+                        <Paperclip className="h-3 w-3" />
+                        {(mod as { supportingDocName?: string | null }).supportingDocName ?? "Doc"}
+                        <ExternalLink className="h-2.5 w-2.5" />
                       </a>
                     )}
                   </div>
@@ -266,6 +305,21 @@ export function LoanModificationRequest({ loanId, loan }: Props) {
             <div className="space-y-1">
               <Label>Reason / Notes</Label>
               <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Explain the reason for this modification…" rows={3} />
+            </div>
+            <div className="space-y-1">
+              <Label className="flex items-center gap-1.5">
+                <Paperclip className="h-3.5 w-3.5 text-muted-foreground" />
+                Supporting Document <span className="text-muted-foreground font-normal">(optional)</span>
+              </Label>
+              <Input
+                type="file"
+                accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                onChange={(e) => setSupportingFile(e.target.files?.[0] ?? null)}
+                className="cursor-pointer"
+              />
+              {supportingFile && (
+                <p className="text-xs text-muted-foreground">{supportingFile.name} ({(supportingFile.size / 1024).toFixed(1)} KB)</p>
+              )}
             </div>
           </div>
           <DialogFooter>

@@ -203,6 +203,44 @@ export const loanModificationsRouter = router({
     }),
 
   /**
+   * Upload a supporting document for a modification request.
+   * Accepts base64-encoded file content and stores it in S3.
+   */
+  uploadSupportingDoc: protectedProcedure
+    .input(
+      z.object({
+        modificationId: z.string(),
+        fileName: z.string().min(1).max(255),
+        fileBase64: z.string().min(1),
+        mimeType: z.string().default("application/octet-stream"),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      // Verify modification belongs to this tenant
+      const [mod] = await db
+        .select({ id: loanModifications.id })
+        .from(loanModifications)
+        .where(and(eq(loanModifications.id, input.modificationId), eq(loanModifications.tenantId, String(tenantId))))
+        .limit(1);
+      if (!mod) throw new TRPCError({ code: "NOT_FOUND", message: "Modification not found" });
+      // Upload to S3
+      const fileBuffer = Buffer.from(input.fileBase64, "base64");
+      const ext = input.fileName.split(".").pop() ?? "bin";
+      const fileKey = `mod-docs/${tenantId}/${input.modificationId}-${Date.now()}.${ext}`;
+      const { url } = await storagePut(fileKey, fileBuffer, input.mimeType);
+      // Update the modification record
+      await db
+        .update(loanModifications)
+        .set({ supportingDocUrl: url, supportingDocName: input.fileName })
+        .where(eq(loanModifications.id, input.modificationId));
+      return { url, fileName: input.fileName };
+    }),
+
+  /**
    * Submit a new modification request.
    */
   createModification: protectedProcedure
@@ -231,11 +269,61 @@ export const loanModificationsRouter = router({
 
       // Verify the loan belongs to this tenant
       const [loan] = await db
-        .select({ id: loans.id })
+        .select({
+          id: loans.id,
+          interestRate: loans.interestRate,
+          termMonths: loans.termMonths,
+          currentPrincipal: loans.currentPrincipal,
+          propertyValue: loans.propertyValue,
+        })
         .from(loans)
         .where(and(eq(loans.id, input.loanId), eq(loans.tenantId, tenantId)))
         .limit(1);
       if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
+
+      // ── Compliance checks ───────────────────────────────────────────────────
+      if (input.modType === "rate_change" && input.fieldName === "interestRate") {
+        const newRate = parseFloat(input.newValue);
+        if (!isNaN(newRate)) {
+          if (newRate > 30) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: `Proposed rate ${newRate}% exceeds the maximum allowable rate of 30%. Please review the modification.`,
+            });
+          }
+          if (newRate < 0) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "Interest rate cannot be negative." });
+          }
+        }
+      }
+      if (input.modType === "term_extension" && input.fieldName === "termMonths") {
+        const newTerm = parseInt(input.newValue, 10);
+        if (!isNaN(newTerm)) {
+          if (newTerm > 360) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: `Proposed term of ${newTerm} months exceeds the maximum of 360 months (30 years).`,
+            });
+          }
+          if (newTerm < 1) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "Term must be at least 1 month." });
+          }
+        }
+      }
+      // LTV compliance check for principal adjustments
+      if (input.fieldName === "currentPrincipal" && loan.propertyValue) {
+        const newPrincipal = parseFloat(input.newValue);
+        const propVal = parseFloat(String(loan.propertyValue));
+        if (!isNaN(newPrincipal) && !isNaN(propVal) && propVal > 0) {
+          const newLtv = (newPrincipal / propVal) * 100;
+          if (newLtv > 90) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: `Proposed modification results in LTV of ${newLtv.toFixed(1)}%, which exceeds the maximum of 90%.`,
+            });
+          }
+        }
+      }
 
       // Compute expiresAt: explicit date > expiresInDays > tenant setting > global default 30 days
       let expiresAt: Date;
