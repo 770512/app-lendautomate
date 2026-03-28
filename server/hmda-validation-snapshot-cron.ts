@@ -8,8 +8,10 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { hmdaData, tenants, hmdaValidationSnapshots } from "../drizzle/schema";
+import { hmdaData, tenants, hmdaValidationSnapshots, tenantSettings } from "../drizzle/schema";
 import { eq, and, inArray, sql } from "drizzle-orm";
+import { sendEmail } from "./_core/email";
+import { users } from "../drizzle/schema";
 
 // ── Validation field list (mirrors larValidationReport) ──────────────────────
 const REQUIRED_FIELDS = [
@@ -73,6 +75,31 @@ async function runHmdaValidationSnapshot() {
       });
 
       console.log(`[HmdaSnapshot] tenant=${tenant.id} year=${filingYear} completeness=${avgCompleteness}% records=${totalRecords}`);
+      // ── Goal-drop alert (Batch 60) ─────────────────────────────────────────
+      try {
+        const settingsRows = await db.select().from(tenantSettings).where(eq(tenantSettings.tenantId, tenant.id)).limit(1);
+        const goal: number = (settingsRows[0] as any)?.hmdaCompletenessGoal ?? 95;
+        if (avgCompleteness < goal) {
+          // Fetch admin users for this tenant
+          const adminUsers = await db.select({ email: users.email, name: users.name })
+            .from(users)
+            .where(and(eq(users.tenantId, tenant.id), eq(users.role, "admin")));
+          for (const admin of adminUsers) {
+            if (!admin.email) continue;
+            await sendEmail({
+              to: admin.email,
+              subject: `⚠️ HMDA Completeness Below Goal — ${avgCompleteness}% (Goal: ${goal}%)`,
+              html: `<p>Hi ${admin.name ?? "Admin"},</p>
+<p>This week's HMDA LAR completeness for filing year <strong>${filingYear}</strong> is <strong>${avgCompleteness}%</strong>, which is below your configured goal of <strong>${goal}%</strong>.</p>
+<p><strong>${invalidRecords}</strong> of <strong>${totalRecords}</strong> records have validation errors. Please log in and review the <em>Validation Report</em> tab to identify and fix the gaps before your filing deadline.</p>
+<p>— Mortgage Automator</p>`,
+            });
+          }
+          console.log(`[HmdaSnapshot] Goal-drop alert sent for tenant=${tenant.id} (${avgCompleteness}% < ${goal}%)`);
+        }
+      } catch (alertErr) {
+        console.error(`[HmdaSnapshot] Goal-drop alert error for tenant ${tenant.id}:`, alertErr);
+      }
     } catch (err) {
       console.error(`[HmdaSnapshot] Error for tenant ${tenant.id}:`, err);
     }

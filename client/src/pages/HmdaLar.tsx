@@ -1085,6 +1085,21 @@ export default function HmdaLar() {
     { enabled: pageTab === "validation" }
   );
   const saveSnapshotMutation = trpc.hmda.saveValidationSnapshot.useMutation();
+  // ── Multi-year chart state (Batch 60) ─────────────────────────────────────
+  const [chartYear, setChartYear] = useState<number>(CURRENT_YEAR);
+  const { data: chartSnapshotData } = trpc.hmda.getValidationSnapshots.useQuery(
+    { filingYear: chartYear, limitWeeks: 12 },
+    { staleTime: 5 * 60_000 }
+  );
+  const chartRef = useRef<import("chart.js").Chart<"line"> | null>(null);
+  const downloadChartPng = () => {
+    if (!chartRef.current) return;
+    const url = chartRef.current.toBase64Image();
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `hmda-completeness-trend-${chartYear}.png`;
+    a.click();
+  };
   // Persist a snapshot whenever the validation report loads fresh data
   const lastSnapshotRef = useRef<number>(0);
   if (validationReport && Date.now() - lastSnapshotRef.current > 60_000) {
