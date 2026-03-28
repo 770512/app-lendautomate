@@ -17,8 +17,9 @@ import { z } from "zod";
 import { eq, and, desc, asc, gte, lte, like, sql, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../_core/trpc";
-import { getDb, getValidationSnapshots, saveValidationSnapshot } from "../db";
-import { hmdaData, deals, loans, tenants } from "../../drizzle/schema";
+import { getDb, getValidationSnapshots, saveValidationSnapshot, getUserById } from "../db";
+import { hmdaData, deals, loans, tenants, tenantSettings } from "../../drizzle/schema";
+import { sendEmail } from "../_core/email";
 
 // ─── Zod Schemas ─────────────────────────────────────────────────────────────
 
@@ -929,6 +930,103 @@ export const hmdaRouter = router({
     .mutation(async ({ ctx, input }) => {
       await saveValidationSnapshot(ctx.user.tenantId, input.filingYear, input);
       return { ok: true };
+    }),
+
+  // ─── Email Validation Report ──────────────────────────────────────────
+  /**
+   * emailValidationReport — send a CSV of outstanding field gaps to the
+   * logged-in user's email address.
+   */
+  emailValidationReport: protectedProcedure
+    .input(z.object({ filingYear: z.number().int() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      const records = await db
+        .select()
+        .from(hmdaData)
+        .where(
+          and(
+            eq(hmdaData.tenantId, ctx.user.tenantId),
+            eq(hmdaData.filingYear, input.filingYear),
+            inArray(hmdaData.status, ["draft", "submitted"])
+          )
+        );
+
+      if (records.length === 0) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "No draft/submitted records for this filing year." });
+      }
+
+      // Build CSV
+      const VALIDATION_FIELDS: { field: string; label: string; severity: string }[] = [
+        { field: "lei", label: "LEI", severity: "error" },
+        { field: "uli", label: "ULI", severity: "error" },
+        { field: "applicationDate", label: "Application Date", severity: "error" },
+        { field: "loanType", label: "Loan Type", severity: "error" },
+        { field: "loanPurpose", label: "Loan Purpose", severity: "error" },
+        { field: "occupancyType", label: "Occupancy Type", severity: "error" },
+        { field: "loanAmount", label: "Loan Amount", severity: "error" },
+        { field: "actionTaken", label: "Action Taken", severity: "error" },
+        { field: "actionTakenDate", label: "Action Taken Date", severity: "error" },
+        { field: "propertyState", label: "Property State", severity: "error" },
+        { field: "propertyCounty", label: "County", severity: "error" },
+        { field: "censusTract", label: "Census Tract", severity: "error" },
+        { field: "applicantEthnicity", label: "Applicant Ethnicity", severity: "error" },
+        { field: "applicantRace", label: "Applicant Race", severity: "error" },
+        { field: "applicantSex", label: "Applicant Sex", severity: "error" },
+        { field: "lienStatus", label: "Lien Status", severity: "error" },
+        { field: "constructionMethod", label: "Construction Method", severity: "warning" },
+        { field: "propertyValue", label: "Property Value", severity: "warning" },
+        { field: "totalUnits", label: "Total Units", severity: "warning" },
+        { field: "hoepaStatus", label: "HOEPA Status", severity: "warning" },
+      ];
+
+      const isMissing = (v: unknown): boolean => {
+        if (v === null || v === undefined) return true;
+        if (Array.isArray(v)) return v.length === 0;
+        return String(v).trim() === "";
+      };
+
+      const csvRows: string[] = [
+        ["Record ID", "ULI", "Status", "Completeness %", "Errors", "Warnings", "Missing Fields"].join(","),
+      ];
+
+      for (const rec of records) {
+        const r = rec as Record<string, unknown>;
+        const missing = VALIDATION_FIELDS.filter(f => isMissing(r[f.field]));
+        const errors = missing.filter(f => f.severity === "error").length;
+        const warnings = missing.filter(f => f.severity === "warning").length;
+        const reqFields = VALIDATION_FIELDS.filter(f => f.severity === "error");
+        const filled = reqFields.filter(f => !isMissing(r[f.field])).length;
+        const completeness = Math.round((filled / reqFields.length) * 100);
+        const missingLabels = missing.map(f => f.label).join("; ");
+        csvRows.push([
+          String(rec.id),
+          `"${(rec.uli ?? "") as string}"`,
+          rec.status as string,
+          String(completeness),
+          String(errors),
+          String(warnings),
+          `"${missingLabels}"`,
+        ].join(","));
+      }
+
+      const csvContent = csvRows.join("\n");
+      const user = await getUserById(ctx.user.id);
+      const toEmail = user?.email ?? ctx.user.email;
+      if (!toEmail) throw new TRPCError({ code: "BAD_REQUEST", message: "No email address on file." });
+
+      await sendEmail({
+        to: toEmail,
+        subject: `HMDA LAR Validation Report — ${input.filingYear} Filing Year`,
+        html: `<p>Please find attached the HMDA LAR Validation Report for the <strong>${input.filingYear}</strong> filing year.</p><p>Total records: <strong>${records.length}</strong></p>`,
+        attachments: [{
+          filename: `hmda-validation-${input.filingYear}.csv`,
+          content: Buffer.from(csvContent, "utf-8").toString("base64"),
+          contentType: "text/csv",
+        }],
+      });
+
+      return { ok: true, sentTo: toEmail, totalRecords: records.length };
     }),
 
   // ─── ULI Generator ───────────────────────────────────────────────────

@@ -423,6 +423,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   taskEscalationOverdueDays: int("taskEscalationOverdueDays").default(2).notNull(),
   // Batch 45: Scheduled escalation digest email — daily / weekly / off (default off)
   scheduleEscalationDigest: varchar("scheduleEscalationDigest", { length: 16 }).default("off").notNull(),
+  // Batch 58: HMDA LAR completeness goal percentage (0-100, default 95)
+  hmdaCompletenessGoal: int("hmdaCompletenessGoal").default(95).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

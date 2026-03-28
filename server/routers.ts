@@ -783,6 +783,8 @@ const tenantsRouter = router({
       taskEscalationOverdueDays: z.number().int().min(1).max(90).optional(),
       // Batch 45: Scheduled escalation digest email (daily / weekly / off)
       scheduleEscalationDigest: z.enum(["daily", "weekly", "off"]).optional(),
+      // Batch 58: HMDA LAR completeness goal percentage (1-100)
+      hmdaCompletenessGoal: z.number().int().min(1).max(100).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, suggestionDebounceMs, ...rest } = input;
@@ -840,6 +842,8 @@ const tenantsRouter = router({
         ...(input.taskEscalationOverdueDays !== undefined ? { taskEscalationOverdueDays: input.taskEscalationOverdueDays } : {}),
         // Batch 45: Escalation digest schedule
         ...(input.scheduleEscalationDigest !== undefined ? { scheduleEscalationDigest: input.scheduleEscalationDigest } : {}),
+        // Batch 58: HMDA completeness goal
+        ...(input.hmdaCompletenessGoal !== undefined ? { hmdaCompletenessGoal: input.hmdaCompletenessGoal } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });

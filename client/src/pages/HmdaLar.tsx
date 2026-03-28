@@ -34,7 +34,7 @@ import {
 import {
   ClipboardList, Download, Plus, Search, RefreshCw, CheckCircle2,
   AlertCircle, FileText, TrendingUp, ChevronLeft, ChevronRight, Trash2,
-  Send, Eye, RotateCcw, Lock, Upload, ShieldCheck, Wand2, Pencil, XCircle,
+  Send, Eye, RotateCcw, Lock, Upload, ShieldCheck, Wand2, Pencil, XCircle, Mail,
 } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -1057,6 +1057,19 @@ export default function HmdaLar() {
       { enabled: pageTab === "validation" }
     );
 
+  // ── Tenant settings (completeness goal) ───────────────────────────────────
+  const { data: tenantSettings } = trpc.getSettings.useQuery(
+    { tenantId: user?.tenantId ?? 0 },
+    { enabled: !!user?.tenantId }
+  );
+  const goalPct: number = ((tenantSettings as Record<string, unknown> | null | undefined)?.hmdaCompletenessGoal as number) ?? 95;
+
+  // ── Email validation report mutation ───────────────────────────────────────────
+  const emailReportMutation = trpc.hmda.emailValidationReport.useMutation({
+    onSuccess: (res) => toast.success(`Report emailed to ${res.sentTo}`),
+    onError: (e) => toast.error(`Email failed: ${e.message}`),
+  });
+
   // ── Sparkline: validation completeness snapshots ──────────────────────────
   const { data: snapshotData } = trpc.hmda.getValidationSnapshots.useQuery(
     { filingYear: filingYear ?? CURRENT_YEAR, limitWeeks: 8 },
@@ -1547,6 +1560,14 @@ export default function HmdaLar() {
               <FileText className="h-3.5 w-3.5 mr-1" /> Download PDF
             </Button>
             <Button
+              variant="outline"
+              size="sm"
+              onClick={() => emailReportMutation.mutate({ filingYear: filingYear ?? CURRENT_YEAR })}
+              disabled={!validationReport || validationReport.totalRecords === 0 || emailReportMutation.isPending}
+            >
+              <Mail className="h-3.5 w-3.5 mr-1" /> {emailReportMutation.isPending ? "Sending…" : "Email Report"}
+            </Button>
+            <Button
               variant="default"
               size="sm"
               onClick={() => void startBulkFix()}
@@ -1569,26 +1590,27 @@ export default function HmdaLar() {
             const SparkLine = () => {
               if (pts.length < 2) return <span className="text-xs text-muted-foreground">Not enough data yet</span>;
               const vals = pts.map(p => parseFloat(String(p.avgCompleteness)));
-              const min = Math.min(...vals);
-              const max = Math.max(...vals) || 1;
               const W = 80, H = 28;
+              const minV = Math.min(...vals, goalPct) - 2;
+              const maxV = Math.max(...vals, goalPct) + 2;
+              const toY = (v: number) => H - ((v - minV) / (maxV - minV || 1)) * H;
               const points = vals.map((v, i) => {
                 const x = (i / (vals.length - 1)) * W;
-                const y = H - ((v - min) / (max - min || 1)) * H;
-                return `${x},${y}`;
+                return `${x},${toY(v)}`;
               }).join(" ");
               const last = vals[vals.length - 1];
               const prev = vals[vals.length - 2];
               const trend = last > prev ? "↑" : last < prev ? "↓" : "→";
               const trendColor = last > prev ? "text-green-600" : last < prev ? "text-destructive" : "text-muted-foreground";
+              const goalY = toY(goalPct);
               return (
                 <div className="flex items-center gap-1.5">
                   <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="overflow-visible">
+                    <line x1="0" y1={goalY} x2={W} y2={goalY} stroke="#f59e0b" strokeWidth="1" strokeDasharray="3,2" />
                     <polyline fill="none" stroke="currentColor" strokeWidth="1.5" className="text-primary" points={points} />
                     {vals.map((v, i) => {
                       const x = (i / (vals.length - 1)) * W;
-                      const y = H - ((v - min) / (max - min || 1)) * H;
-                      return <circle key={i} cx={x} cy={y} r="2" className="fill-primary" />;
+                      return <circle key={i} cx={x} cy={toY(v)} r="2" className="fill-primary" />;
                     })}
                   </svg>
                   <span className={`text-xs font-semibold ${trendColor}`}>{trend} {last.toFixed(0)}%</span>
