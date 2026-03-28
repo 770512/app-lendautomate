@@ -35,7 +35,7 @@ import {
 import {
   ClipboardList, Download, Plus, Search, RefreshCw, CheckCircle2,
   AlertCircle, AlertTriangle, FileText, TrendingUp, ChevronLeft, ChevronRight, Trash2,
-  Send, Eye, RotateCcw, Lock, Upload, ShieldCheck, Wand2, Pencil, XCircle, Mail,
+  Send, Eye, RotateCcw, Lock, Upload, ShieldCheck, Wand2, Pencil, XCircle, Mail, PartyPopper,
 } from "lucide-react";
 
 // ─── Chart.js (12-week completeness trend) ───────────────────────────────────
@@ -1903,6 +1903,47 @@ export default function HmdaLar() {
               <button className="text-muted-foreground hover:text-foreground text-xs underline" onClick={() => setValReviewFilter("all")}>Clear</button>
             </div>
           )}
+          {/* Batch 69: Review Complete banner — shown when all visible records are Reviewed or Approved */}
+          {(() => {
+            if (!validationReport?.records.length) return null;
+            const allRecs = valCategoryFilter
+              ? validationReport.records.filter(r =>
+                  [...r.errors, ...r.warnings].some(f =>
+                    ["loanType","loanPurpose","occupancyType","loanAmount","lienStatus","hoepaStatus",
+                     "propertyState","propertyCounty","censusTract",
+                     "applicantEthnicity","applicantRace","applicantSex",
+                     "actionTaken","actionTakenDate",
+                     "lei","uli","applicationDate"].some(cf => f.toLowerCase().includes(cf.toLowerCase()))
+                  )
+                )
+              : validationReport.records;
+            const visibleRecs = valReviewFilter === "all"
+              ? allRecs
+              : allRecs.filter(r => {
+                  const rs = reviewStatusMap[r.id];
+                  if (valReviewFilter === "pending") return !rs || rs === "pending";
+                  return rs === valReviewFilter;
+                });
+            if (visibleRecs.length === 0) return null;
+            const allDone = visibleRecs.every(r => {
+              const rs = reviewStatusMap[r.id];
+              return rs === "reviewed" || rs === "approved";
+            });
+            if (!allDone) return null;
+            return (
+              <div className="flex items-center gap-3 rounded-lg border border-green-300 dark:border-green-700 bg-green-50 dark:bg-green-950/30 px-4 py-3">
+                <PartyPopper className="h-5 w-5 text-green-600 dark:text-green-400 flex-shrink-0" />
+                <div className="flex-1">
+                  <p className="text-sm font-semibold text-green-800 dark:text-green-300">
+                    Review complete — all {visibleRecs.length} visible record{visibleRecs.length !== 1 ? "s" : ""} marked Reviewed or Approved
+                  </p>
+                  <p className="text-xs text-green-700 dark:text-green-400 mt-0.5">
+                    You’re ready to proceed to Annual Filing export.
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
           {/* Bulk action bar (Batch 64) */}
           {selectedIds.size > 0 && (
             <div className="flex items-center gap-3 flex-wrap rounded-md border border-primary/30 bg-primary/5 px-3 py-2">

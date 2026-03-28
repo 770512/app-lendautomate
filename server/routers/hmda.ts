@@ -663,6 +663,10 @@ export const hmdaRouter = router({
           const exporterName = ctx.user.name ?? ctx.user.email ?? `User #${ctx.user.id}`;
           const exportedAtStr = exportedAt.toLocaleString("en-US", { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" });
 
+          // Batch 69: include deep-link to Export History pre-filtered by filing year
+          const origin = (ctx.req.headers.origin as string | undefined) ?? "https://app.lendautomate.com";
+          const exportHistoryUrl = `${origin}/hmda/export-history?year=${input.filingYear}`;
+
           for (const admin of adminUsers) {
             if (!admin.email) continue;
             await sendEmail({
@@ -677,6 +681,11 @@ export const hmdaRouter = router({
                   <tr><td style="padding:4px 12px 4px 0;color:#6b7280;">Exported By</td><td style="padding:4px 0;">${exporterName}</td></tr>
                   <tr><td style="padding:4px 12px 4px 0;color:#6b7280;">Exported At</td><td style="padding:4px 0;">${exportedAtStr} UTC</td></tr>
                 </table>
+                <p style="margin-top:16px;">
+                  <a href="${exportHistoryUrl}" style="display:inline-block;padding:8px 16px;background:#1d4ed8;color:#fff;border-radius:6px;text-decoration:none;font-family:sans-serif;font-size:14px;">
+                    View ${input.filingYear} Export History &rarr;
+                  </a>
+                </p>
                 <p style="margin-top:16px;font-size:12px;color:#9ca3af;">This is an automated compliance notification from LendAutomate.</p>
               `,
             });
@@ -1403,9 +1412,51 @@ export const hmdaRouter = router({
       for (const ch of numeric) {
         remainder = (remainder * 10n + BigInt(ch)) % 97n;
       }
-      const checkDigits = String(98 - Number(remainder)).padStart(2, "0");
-
+       const checkDigits = String(98 - Number(remainder)).padStart(2, "0");
       const uli = base + checkDigits;
       return { uli, lei: normLei, loanSegment: normLoanId, checkDigits, length: uli.length };
+    }),
+
+  // ─── Batch 69: Pending Review Count ────────────────────────────────────────
+  /**
+   * pendingReviewCount — returns the number of HMDA records for the current
+   * filing year that are still in "pending" or "needs_correction" review status.
+   * Used by the sidebar badge.
+   */
+  pendingReviewCount: protectedProcedure
+    .input(z.object({ filingYear: z.number().int().optional() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) return { count: 0 };
+      const year = input.filingYear ?? new Date().getFullYear();
+
+      // Get all hmdaData IDs for this tenant + year
+      const hmdaIds = await db
+        .select({ id: hmdaData.id })
+        .from(hmdaData)
+        .where(and(
+          eq(hmdaData.tenantId, tenantId),
+          eq(hmdaData.activityYear, year),
+          inArray(hmdaData.recordStatus, ["draft", "submitted"]),
+        ));
+
+      if (hmdaIds.length === 0) return { count: 0 };
+
+      const ids = hmdaIds.map(r => r.id);
+
+      // Count records with no review entry (defaults to pending) or explicitly pending/needs_correction
+      const reviewRows = await db
+        .select({ hmdaDataId: hmdaReviewLog.hmdaDataId, reviewStatus: hmdaReviewLog.reviewStatus })
+        .from(hmdaReviewLog)
+        .where(inArray(hmdaReviewLog.hmdaDataId, ids));
+
+      const reviewedSet = new Set(
+        reviewRows
+          .filter(r => r.reviewStatus === "reviewed" || r.reviewStatus === "approved")
+          .map(r => r.hmdaDataId)
+      );
+
+      const pendingCount = ids.filter(id => !reviewedSet.has(id)).length;
+      return { count: pendingCount };
     }),
 });

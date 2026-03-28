@@ -4754,3 +4754,9 @@
 - [x] "Last exported by" tooltip on Unique Exporters cell in Export History summary row
 - [x] Export History email notification to all tenant admins on every Annual Filing export (non-fatal on failure)
 - [x] 20/20 Batch 68 tests pass
+
+## Batch 69 — HMDA Triage Polish
+- [x] Review Complete banner on Validation Report (green, with PartyPopper icon)
+- [x] Export History notification email includes deep-link to /hmda/export-history?year=N
+- [x] Amber pending-review count badge on HMDA sidebar nav item (pendingReviewCount tRPC query)
+- [x] 19/19 batch69 tests pass

@@ -427,6 +427,21 @@ function SidebarGroup({
                         </Tooltip>
                       </TooltipProvider>
                     )}
+                    {/* Amber badge: HMDA pending review count — Batch 69 */}
+                    {isHmda && hmdaPendingCount > 0 && hmdaInvalidCount === 0 && (
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white leading-none">
+                              {hmdaPendingCount > 99 ? "99+" : hmdaPendingCount}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="right">
+                            <p>{hmdaPendingCount} HMDA record{hmdaPendingCount !== 1 ? "s" : ""} pending review</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    )}
                     {/* Red badge: HMDA invalid records — Batch 59 */}
                     {isHmda && hmdaInvalidCount > 0 && (
                       <TooltipProvider>
@@ -668,6 +683,12 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
     { retry: false, refetchInterval: 5 * 60_000, enabled: !!localUser && isAdmin, staleTime: 5 * 60_000 }
   );
   const hmdaInvalidCount = hmdaInvalidData?.invalidRecords ?? 0;
+  // Batch 69: HMDA pending review count badge (amber)
+  const { data: hmdaPendingData } = trpc.hmda.pendingReviewCount.useQuery(
+    { filingYear: new Date().getFullYear() },
+    { retry: false, refetchInterval: 5 * 60_000, enabled: !!localUser && isAdmin, staleTime: 5 * 60_000 }
+  );
+  const hmdaPendingCount = hmdaPendingData?.count ?? 0;
 
   // Onboarding wizardd — show for tenant users who haven't completed setup
   const { data: onboardingStatus, refetch: refetchOnboarding } = trpc.onboarding.getStatus.useQuery(undefined, {
