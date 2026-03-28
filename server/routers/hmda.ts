@@ -1574,6 +1574,8 @@ export const hmdaRouter = router({
   triageHistoryCsv: protectedProcedure
     .input(z.object({
       filingYear: z.number().int().optional(),
+      // Batch 75: optional ISO date string — only include log entries on/after this date
+      sinceDate: z.string().optional(),
     }))
     .query(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
@@ -1591,6 +1593,10 @@ export const hmdaRouter = router({
       if (hmdaIds.length === 0) return { csv: header + '\n' };
       const idMap = new Map(hmdaIds.map(r => [r.id, r.applicationNumber]));
       const ids = hmdaIds.map(r => r.id);
+      // Batch 75: build date filter when sinceDate is provided
+      const sinceDateFilter = input.sinceDate
+        ? gte(hmdaReviewLog.updatedAt, new Date(input.sinceDate))
+        : undefined;
       const rows = await db
         .select({
           hmdaDataId: hmdaReviewLog.hmdaDataId,
@@ -1605,6 +1611,7 @@ export const hmdaRouter = router({
         .where(and(
           eq(hmdaReviewLog.tenantId, tenantId),
           inArray(hmdaReviewLog.hmdaDataId, ids),
+          sinceDateFilter,
         ))
         .orderBy(desc(hmdaReviewLog.reviewedAt));
       const esc = (v: string | null | undefined) => {

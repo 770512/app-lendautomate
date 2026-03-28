@@ -1412,10 +1412,13 @@ export default function HmdaLar() {
     { filingYear: year },
     { enabled: showTriageHistory },
   );
-  // Batch 73: Triage CSV export
-  const { data: triageCsvData, refetch: refetchTriageCsv, isFetching: triageCsvFetching } =
+  // Batch 73/75: Triage CSV export — passes sinceDate when a date-range filter is active
+  const triageCsvSinceDate = triageDateRange > 0
+    ? new Date(Date.now() - triageDateRange * 24 * 60 * 60 * 1000).toISOString()
+    : undefined;
+  const { refetch: refetchTriageCsv, isFetching: triageCsvFetching } =
     trpc.hmda.triageHistoryCsv.useQuery(
-      { filingYear: year },
+      { filingYear: year, sinceDate: triageCsvSinceDate },
       { enabled: false },
     );
   // Batch 73/74: Pending review count for dismissible banner
@@ -2237,6 +2240,7 @@ export default function HmdaLar() {
               <History className="h-4 w-4 text-muted-foreground" />
               <CardTitle className="text-sm font-semibold">Triage History</CardTitle>
               <span className="text-xs text-muted-foreground">— review status changes for {year}</span>
+              {/* Batch 75: Row-count badge — rendered after displayEntries is computed below */}
             </div>
             <div className="flex items-center gap-2">
               {/* Batch 74: Date-range filter pill group */}
@@ -2315,6 +2319,15 @@ export default function HmdaLar() {
                 if (cutoff && e.updatedAt && new Date(e.updatedAt).getTime() < cutoff) return false;
                 return true;
               });
+              // Batch 75: Row-count badge shown inline before the table
+              const totalEntries = triageHistoryData?.entries.length ?? 0;
+              const rowCountBadge = (
+                <span className="text-xs text-muted-foreground">
+                  {displayEntries.length === totalEntries
+                    ? `${totalEntries} ${totalEntries === 1 ? 'entry' : 'entries'}`
+                    : `${displayEntries.length} of ${totalEntries} entries`}
+                </span>
+              );
               const emptyMsg = triageFilterMe && triageDateRange > 0
                 ? `No triage activity by you in the last ${triageDateRange} days for ${year}.`
                 : triageFilterMe
@@ -2323,8 +2336,13 @@ export default function HmdaLar() {
                 ? `No triage activity in the last ${triageDateRange} days for ${year}.`
                 : `No triage activity recorded yet for ${year}.`;
               return displayEntries.length === 0 ? (
-                <p className="text-xs text-muted-foreground py-4 text-center">{emptyMsg}</p>
+                <div>
+                  <div className="flex justify-end pb-1">{rowCountBadge}</div>
+                  <p className="text-xs text-muted-foreground py-4 text-center">{emptyMsg}</p>
+                </div>
               ) : (
+              <div>
+                <div className="flex justify-end pb-1">{rowCountBadge}</div>
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -2377,6 +2395,7 @@ export default function HmdaLar() {
                   ))}
                 </TableBody>
               </Table>
+              </div>
               );
             })()}
           </CardContent>
@@ -2388,13 +2407,27 @@ export default function HmdaLar() {
         <CardContent className="pt-4 pb-4">
           <div className="flex gap-3">
             <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-            <div className="text-sm">
+            <div className="text-sm flex-1">
               <p className="font-medium text-amber-800 dark:text-amber-400">HMDA Filing Reminder</p>
               <p className="text-amber-700 dark:text-amber-500 mt-1">
                 Annual LAR submissions are due to the CFPB by March 1 of the year following the collection year.
                 Ensure all records are marked "Submitted" before exporting the FFIEC pipe-delimited file for upload
                 to the <a href="https://ffiec.cfpb.gov" target="_blank" rel="noopener noreferrer" className="underline">HMDA Filing Platform</a>.
               </p>
+              {/* Batch 75: Clear banner dismissal link */}
+              {pendingBannerDismissed && (
+                <p className="mt-2">
+                  <button
+                    className="text-xs text-amber-600 dark:text-amber-400 underline underline-offset-2 hover:text-amber-800 dark:hover:text-amber-200"
+                    onClick={() => {
+                      localStorage.removeItem(BANNER_DISMISS_KEY);
+                      setPendingBannerDismissed(false);
+                    }}
+                  >
+                    Re-show pending review banner for {year}
+                  </button>
+                </p>
+              )}
             </div>
           </div>
         </CardContent>

@@ -4810,3 +4810,9 @@
 - [x] 26/26 tests pass (batch74.test.ts)
 - [x] Fix: activityYear → filingYear, recordStatus → status in pendingReviewCount/listTriageHistoryByYear procedures
 - [x] Fix: applicationNumber → uli in triage history procedures
+
+## Batch 75 — Triage History Polish
+- [x] "Clear dismissal" link to re-show the HMDA pending review banner for a given year
+- [x] Row-count badge on Triage History card header (e.g. "12 of 47 entries")
+- [x] Extend date-range filter to CSV export (pass sinceDate to triageHistoryCsv procedure)
+- [x] 22/22 tests pass (batch75.test.ts)
