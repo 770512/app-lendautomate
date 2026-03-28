@@ -1,0 +1,38 @@
+{
+  "query": "-- Migrate tenant_subscriptions: starter(1)→originate(30001), professional(2)→lend(30002), enterprise(3)→fund(30003)\nUPDATE tenant_subscriptions SET planId = 30001 WHERE planId = 1;\nUPDATE tenant_subscriptions SET planId = 30002 WHERE planId = 2;\nUPDATE tenant_subscriptions SET planId = 30003 WHERE planId = 3;\n\n-- Verify migration\nSELECT ts.id, ts.tenantId, ts.planId, sp.code as planCode, sp.name as planName\nFROM tenant_subscriptions ts\nJOIN subscription_plans sp ON ts.planId = sp.id\nORDER BY ts.id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute -- Migrate tenant_subscriptions: starter(1)→originate(30001), professional(2)→lend(30002), enterprise(3)→fund(30003)\nUPDATE tenant_subscriptions SET planId = 30001 WHERE planId = 1;\nUPDATE tenant_subscriptions SET planId = 30002 WHERE planId = 2;\nUPDATE tenant_subscriptions SET planId = 30003 WHERE planId = 3;\n\n-- Verify migration\nSELECT ts.id, ts.tenantId, ts.planId, sp.code as planCode, sp.name as planName\nFROM tenant_subscriptions ts\nJOIN subscription_plans sp ON ts.planId = sp.id\nORDER BY ts.id;",
+  "rows": [
+    {
+      "id": "1",
+      "tenantId": "1",
+      "planId": "30003",
+      "planCode": "fund",
+      "planName": "Fund"
+    },
+    {
+      "id": "2",
+      "tenantId": "2",
+      "planId": "30002",
+      "planCode": "lend",
+      "planName": "Lend"
+    },
+    {
+      "id": "3",
+      "tenantId": "3",
+      "planId": "30001",
+      "planCode": "originate",
+      "planName": "Originate"
+    },
+    {
+      "id": "4",
+      "tenantId": "4",
+      "planId": "30002",
+      "planCode": "lend",
+      "planName": "Lend"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttenantId\tplanId\tplanCode\tplanName\n1\t1\t30003\tfund\tFund\n2\t2\t30002\tlend\tLend\n3\t3\t30001\toriginate\tOriginate\n4\t4\t30002\tlend\tLend\n",
+  "stderr": "",
+  "execution_time_ms": 2291
+}

@@ -1,0 +1,34 @@
+{
+  "query": "SELECT ts.id, ts.tenantId, ts.planId, sp.code as planCode\nFROM tenant_subscriptions ts\nJOIN subscription_plans sp ON ts.planId = sp.id\nWHERE sp.code IN ('starter', 'professional', 'enterprise')\nLIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT ts.id, ts.tenantId, ts.planId, sp.code as planCode\nFROM tenant_subscriptions ts\nJOIN subscription_plans sp ON ts.planId = sp.id\nWHERE sp.code IN ('starter', 'professional', 'enterprise')\nLIMIT 20;",
+  "rows": [
+    {
+      "id": "1",
+      "tenantId": "1",
+      "planId": "3",
+      "planCode": "enterprise"
+    },
+    {
+      "id": "2",
+      "tenantId": "2",
+      "planId": "2",
+      "planCode": "professional"
+    },
+    {
+      "id": "3",
+      "tenantId": "3",
+      "planId": "1",
+      "planCode": "starter"
+    },
+    {
+      "id": "4",
+      "tenantId": "4",
+      "planId": "2",
+      "planCode": "professional"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttenantId\tplanId\tplanCode\n1\t1\t3\tenterprise\n2\t2\t2\tprofessional\n3\t3\t1\tstarter\n4\t4\t2\tprofessional\n",
+  "stderr": "",
+  "execution_time_ms": 1635
+}

@@ -1971,6 +1971,33 @@ export const appRouter = router({
       if (rows.length === 0) return FULL_ACCESS;
       return rows[0];
     }),
+    /**
+     * Tenant self-service add-on toggle.
+     * Only the three purchasable add-ons (aiCredit, smsAutomation, compliancePack)
+     * can be toggled here. All other module flags are controlled by Super Admin only.
+     */
+    toggleAddon: protectedProcedure
+      .input(z.object({
+        addon: z.enum(["aiCredit", "smsAutomation", "compliancePack"]),
+        enabled: z.boolean(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        if (!ctx.user.tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+        // Only tenant admins can toggle add-ons
+        if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Only tenant admins can manage add-ons." });
+        }
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        // Ensure a tenantProducts row exists
+        const [existing] = await db.select({ id: tenantProducts.id })
+          .from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId)).limit(1);
+        if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Tenant products not configured." });
+        await db.update(tenantProducts)
+          .set({ [input.addon]: input.enabled })
+          .where(eq(tenantProducts.tenantId, ctx.user.tenantId));
+        return { success: true, addon: input.addon, enabled: input.enabled };
+      }),
   }),
   noteSales: noteSalesRouter,
   collectionsAgent: collectionsAgentRouter,

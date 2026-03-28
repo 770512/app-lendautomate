@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react"; // v2
 import {
   DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent,
 } from "@dnd-kit/core";
@@ -217,6 +217,112 @@ function PlanTab() {
       <div className="flex gap-4 text-center">
         <div><p className="text-xs text-muted-foreground">Max Users</p><p className="text-sm font-semibold">{sub.maxUsers}</p></div>
         <div><p className="text-xs text-muted-foreground">Max Loans</p><p className="text-sm font-semibold">{sub.maxLoans}</p></div>
+      </div>
+    </div>
+  );
+}
+
+
+// ── Add-on Modules Section ─────────────────────────────────────────────────────
+/**
+ * Self-service add-on toggle panel shown in the Settings tab.
+ * Tenant admins can enable/disable the three purchasable add-ons:
+ * AI Credit Intelligence, SMS & Campaign Automation, and Compliance Pack.
+ */
+interface AddOnMeta {
+  key: "aiCredit" | "smsAutomation" | "compliancePack";
+  label: string;
+  description: string;
+  price: string;
+  icon: React.ReactNode;
+}
+
+const ADDON_META: AddOnMeta[] = [
+  {
+    key: "aiCredit",
+    label: "AI Credit Intelligence",
+    description: "ML-based default probability scoring, portfolio concentration alerts, and stress test scenarios.",
+    price: "+$299/mo",
+    icon: <BarChart2 className="w-5 h-5 text-violet-500" />,
+  },
+  {
+    key: "smsAutomation",
+    label: "SMS & Campaign Automation",
+    description: "Twilio-powered SMS outreach, drip campaigns, and borrower nurture sequences.",
+    price: "+$149/mo",
+    icon: <MessageSquare className="w-5 h-5 text-blue-500" />,
+  },
+  {
+    key: "compliancePack",
+    label: "Compliance Pack",
+    description: "HMDA reporting, loan tape export, and regulatory audit reports.",
+    price: "+$399/mo",
+    icon: <ShieldCheck className="w-5 h-5 text-emerald-500" />,
+  },
+];
+
+function AddOnModulesSection({ tenantId }: { tenantId: number }) {
+  const { data: products, refetch: refetchProducts } = trpc.myProducts.get.useQuery(undefined, {
+    staleTime: 30_000,
+  });
+  const toggleAddon = trpc.myProducts.toggleAddon.useMutation({
+    onSuccess: ({ addon, enabled }) => {
+      toast.success(`${ADDON_META.find(a => a.key === addon)?.label ?? addon} ${enabled ? "enabled" : "disabled"}`);
+      refetchProducts();
+    },
+    onError: (err) => toast.error(err.message ?? "Failed to update add-on"),
+  });
+
+  const productsMap = products as Record<string, unknown> | undefined;
+
+  return (
+    <div className="mt-8">
+      <div className="mb-4">
+        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Add-on Modules</h3>
+        <p className="text-xs text-muted-foreground mt-0.5">
+          Purchasable add-ons that extend your plan. Contact{" "}
+          <a href="mailto:sales@mortgageautomator.com" className="underline">sales@mortgageautomator.com</a>{" "}
+          to activate billing for any add-on.
+        </p>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {ADDON_META.map((addon) => {
+          const isEnabled = productsMap ? productsMap[addon.key] === true : false;
+          const isPending = toggleAddon.isPending && (toggleAddon.variables as { addon: string } | undefined)?.addon === addon.key;
+          return (
+            <Card key={addon.key} className={`border shadow-sm transition-opacity ${!isEnabled ? "opacity-75" : ""}`}>
+              <CardHeader className="pb-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    {addon.icon}
+                    <div>
+                      <CardTitle className="text-sm">{addon.label}</CardTitle>
+                      <p className="text-xs text-amber-600 font-medium mt-0.5">{addon.price}</p>
+                    </div>
+                  </div>
+                  {isPending ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-muted-foreground shrink-0 mt-0.5" />
+                  ) : (
+                    <Switch
+                      checked={isEnabled}
+                      onCheckedChange={(v) => toggleAddon.mutate({ addon: addon.key, enabled: v })}
+                      disabled={toggleAddon.isPending}
+                    />
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <p className="text-xs text-muted-foreground leading-relaxed">{addon.description}</p>
+                {isEnabled && (
+                  <div className="flex items-center gap-1 mt-2">
+                    <CheckCircle className="w-3 h-3 text-emerald-500" />
+                    <span className="text-xs text-emerald-600 font-medium">Active</span>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          );
+        })}
       </div>
     </div>
   );
@@ -3208,6 +3314,9 @@ export default function TenantConfig() {
               </CardContent>
             </Card>
           </div>
+
+          {/* ── Add-on Modules Section ──────────────────────────────────────────────── */}
+          <AddOnModulesSection tenantId={tenantId} />
         </TabsContent>
         {/* ── Broker Portal Branding Tab ──────────────────────────────────────────── */}
         <TabsContent value="broker-portal" className="mt-6">

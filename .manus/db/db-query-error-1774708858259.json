@@ -1,0 +1,8 @@
+{
+  "query": "SELECT t.id, t.name, t.subscriptionPlanId, sp.code as planCode\nFROM tenants t\nLEFT JOIN subscription_plans sp ON t.subscriptionPlanId = sp.id\nWHERE sp.code IN ('starter', 'professional', 'enterprise')\nLIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT t.id, t.name, t.subscriptionPlanId, sp.code as planCode\nFROM tenants t\nLEFT JOIN subscription_plans sp ON t.subscriptionPlanId = sp.id\nWHERE sp.code IN ('starter', 'professional', 'enterprise')\nLIMIT 20;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 't.subscriptionplanid' in 'on clause'"
+  ]
+}

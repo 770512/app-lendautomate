@@ -1,0 +1,8 @@
+{
+  "query": "UPDATE subscription_plans SET code = 'originate' WHERE code = 'starter';\nUPDATE subscription_plans SET code = 'lend' WHERE code = 'professional';\nUPDATE subscription_plans SET code = 'fund' WHERE code = 'enterprise';\nSELECT id, name, code FROM subscription_plans ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute UPDATE subscription_plans SET code = 'originate' WHERE code = 'starter';\nUPDATE subscription_plans SET code = 'lend' WHERE code = 'professional';\nUPDATE subscription_plans SET code = 'fund' WHERE code = 'enterprise';\nSELECT id, name, code FROM subscription_plans ORDER BY id;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1062 (23000) at line 1: Duplicate entry '?' for key 'subscription_plans.subscription_plans_code_unique'"
+  ]
+}

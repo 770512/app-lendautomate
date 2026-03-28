@@ -4787,3 +4787,15 @@
 - [x] Wire refetchValidation() after upsert success in handleSave (re-validate on save)
 - [x] Fix hmdaPendingOnly + hmdaNeedsCorrection missing from SidebarGroup props (runtime error)
 - [x] Add robots.txt to client/public (disallow all indexing during development)
+
+## Session: Packaging Strategy Follow-ups (Mar 28 2026)
+- [ ] DB: migrate subscription_plans tier names (starter→originate, professional→lend, enterprise→fund)
+- [ ] Frontend: wire ModuleGate to WorkflowBuilder, InvestorPortal, CopilotSearch, Funds, CreditDecisioning, DocumentAnnotation routes in App.tsx
+- [ ] Frontend: add-on toggle UI in Tenant Settings (aiCredit, smsAutomation, compliancePack self-serve enable/disable)
+- [ ] Backend: addOnToggle tRPC procedure for tenants to toggle their own add-ons
+
+## Session: Packaging Strategy Follow-up Items
+- [x] DB migration: rename subscription_plans tier codes (starter→originate, professional→lend, enterprise→fund) — new tiers already existed; migrated 4 tenant_subscriptions to new IDs
+- [x] Wire ModuleGate to gated page routes in App.tsx (funds, investorPortal, workflowBuilder, creditDecisioning, copilotAccess, compliancePack, compliance-reports)
+- [x] Add-on toggle UI in Tenant Settings (aiCredit, smsAutomation, compliancePack self-service) — AddOnModulesSection component + myProducts.toggleAddon tRPC procedure
+- [x] Tests: 16 unit tests for toggleAddon schema, RBAC, and ModuleGate logic (all passing)

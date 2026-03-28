@@ -2,6 +2,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
+import { ModuleGate } from "@/components/ModuleGate";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { LocalAuthProvider, useLocalAuth } from "./contexts/AuthContext";
 import { CopilotProvider } from "./contexts/CopilotContext";
@@ -272,7 +273,7 @@ function Router() {
       <Route path="/notification-history" component={() => <ProtectedRoute component={NotificationHistory} skeleton={<TableSkeleton />} />} />
       <Route path="/admin/metrics" component={() => <ProtectedRoute component={AdminMetricsDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/audit-logs" component={() => <ProtectedRoute component={AdminAuditLogs} skeleton={<TableSkeleton />} />} />
-      <Route path="/admin/compliance-reports" component={() => <ProtectedRoute component={AdminComplianceReports} skeleton={<TableSkeleton />} />} />
+      <Route path="/admin/compliance-reports" component={() => <ProtectedRoute component={() => <ModuleGate moduleKey="compliancePack" skeleton={<TableSkeleton />}><AdminComplianceReports /></ModuleGate>} skeleton={<TableSkeleton />} />} />
       <Route path="/admin/model-comparison" component={() => <ProtectedRoute component={AdminModelComparison} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/llm-monitoring" component={() => <ProtectedRoute component={LLMMonitoringDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/email-analytics" component={() => <ProtectedRoute component={EmailAnalytics} skeleton={<AnalyticsSkeleton />} />} />
@@ -289,7 +290,7 @@ function Router() {
       <Route path="/investor-replacements" component={() => <ProtectedRoute component={InvestorReplacements} skeleton={<TableSkeleton />} />} />
       <Route path="/power-of-sale" component={() => <ProtectedRoute component={PowerOfSale} skeleton={<TableSkeleton />} />} />
       <Route path="/note-sales" component={() => <ProtectedRoute component={NoteSales} skeleton={<TableSkeleton />} />} />
-      <Route path="/credit-decisioning" component={() => <ProtectedRoute component={CreditDecisioning} skeleton={<AnalyticsSkeleton />} />} />
+      <Route path="/credit-decisioning" component={() => <ProtectedRoute component={() => <ModuleGate moduleKey="creditDecisioning" skeleton={<AnalyticsSkeleton />}><CreditDecisioning /></ModuleGate>} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/policy-builder" component={() => <ProtectedRoute component={PolicyBuilder} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/prompt-library" component={() => <ProtectedRoute component={PromptLibrary} skeleton={<TableSkeleton />} />} />
       <Route path="/leads/new" component={() => <ProtectedRoute component={LeadIntake} skeleton={<FormSkeleton />} />} />
@@ -315,12 +316,12 @@ function Router() {
       <Route path="/loans/:id" component={() => <ProtectedRoute component={LoanDetail} skeleton={<DetailSkeleton />} />} />
       <Route path="/loans" component={() => <ProtectedRoute component={Loans} skeleton={<TableSkeleton />} />} />
       <Route path="/funds/:id" component={() => <ProtectedRoute component={FundDetail} skeleton={<DetailSkeleton />} />} />
-      <Route path="/funds" component={() => <ProtectedRoute component={Funds} skeleton={<CardGridSkeleton />} />} />
+      <Route path="/funds" component={() => <ProtectedRoute component={() => <ModuleGate moduleKey="funds" skeleton={<CardGridSkeleton />}><Funds /></ModuleGate>} skeleton={<CardGridSkeleton />} />} />
       <Route path="/investors" component={() => <ProtectedRoute component={Investors} skeleton={<TableSkeleton />} />} />
-      <Route path="/investor-portal" component={() => <ProtectedRoute component={InvestorPortal} skeleton={<CardGridSkeleton />} />} />
+      <Route path="/investor-portal" component={() => <ProtectedRoute component={() => <ModuleGate moduleKey="investorPortal" skeleton={<CardGridSkeleton />}><InvestorPortal /></ModuleGate>} skeleton={<CardGridSkeleton />} />} />
       <Route path="/reports" component={() => <ProtectedRoute component={Reports} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/automation" component={() => <ProtectedRoute component={Automation} skeleton={<TableSkeleton />} />} />
-      <Route path="/workflow-builder" component={() => <ProtectedRoute component={WorkflowBuilder} skeleton={<FormSkeleton />} />} />
+      <Route path="/workflow-builder" component={() => <ProtectedRoute component={() => <ModuleGate moduleKey="workflowBuilder" skeleton={<FormSkeleton />}><WorkflowBuilder /></ModuleGate>} skeleton={<FormSkeleton />} />} />
       <Route path="/super-admin/tenants/:id" component={() => <ProtectedRoute component={TenantDetail} skeleton={<DetailSkeleton />} />} />
       <Route path="/super-admin/tenants" component={() => <ProtectedRoute component={TenantManagement} skeleton={<TableSkeleton />} />} />
       <Route path="/super-admin/users" component={() => <ProtectedRoute component={UserManagement} skeleton={<TableSkeleton />} />} />
@@ -331,7 +332,7 @@ function Router() {
       <Route path="/super-admin/copilot-audit" component={() => <ProtectedRoute component={CopilotAuditLog} skeleton={<TableSkeleton />} />} />
       <Route path="/super-admin/copilot-tags" component={() => <ProtectedRoute component={CopilotTagManager} skeleton={<TableSkeleton />} />} />
       <Route path="/super-admin/kyc-overrides" component={() => <ProtectedRoute component={KycOverridesAudit} skeleton={<TableSkeleton />} />} />
-      <Route path="/copilot-search" component={() => <ProtectedRoute component={CopilotSearch} skeleton={<TableSkeleton />} />} />
+      <Route path="/copilot-search" component={() => <ProtectedRoute component={() => <ModuleGate moduleKey="copilotAccess" skeleton={<TableSkeleton />}><CopilotSearch /></ModuleGate>} skeleton={<TableSkeleton />} />} />
       <Route path="/copilot/renew" component={() => <Suspense fallback={<PageSpinner />}><CopilotRenewPage /></Suspense>} />
       <Route path="/super-admin" component={() => <ProtectedRoute component={SuperAdminDashboard} skeleton={<CardGridSkeleton />} />} />
       <Route path="/agent-cost-report-unsubscribed" component={AgentCostReportUnsubscribed} />

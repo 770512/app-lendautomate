@@ -1,0 +1,40 @@
+{
+  "query": "SELECT id, name, code FROM subscription_plans ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, name, code FROM subscription_plans ORDER BY id;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "Starter",
+      "code": "starter"
+    },
+    {
+      "id": "2",
+      "name": "Professional",
+      "code": "professional"
+    },
+    {
+      "id": "3",
+      "name": "Enterprise",
+      "code": "enterprise"
+    },
+    {
+      "id": "30001",
+      "name": "Originate",
+      "code": "originate"
+    },
+    {
+      "id": "30002",
+      "name": "Lend",
+      "code": "lend"
+    },
+    {
+      "id": "30003",
+      "name": "Fund",
+      "code": "fund"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tcode\n1\tStarter\tstarter\n2\tProfessional\tprofessional\n3\tEnterprise\tenterprise\n30001\tOriginate\toriginate\n30002\tLend\tlend\n30003\tFund\tfund\n",
+  "stderr": "",
+  "execution_time_ms": 1560
+}
