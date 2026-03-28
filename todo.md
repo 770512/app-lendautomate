@@ -4716,3 +4716,8 @@
 - [ ] Snapshot backfill tRPC procedure + button in TenantConfig
 - [ ] Stacked bar chart by field category on Validation Report tab
 - [ ] Configurable HMDA filing deadline in TenantConfig + countdown banner on HMDA page
+
+## Batch 62 — HMDA Validation Report Enhancements
+- [ ] Deadline reminder email cron (14-day and 7-day warnings to admin users)
+- [ ] Category drill-down filter on stacked bar chart
+- [ ] Branded PDF cover page (tenant name, filing year, snapshot date, completeness score)

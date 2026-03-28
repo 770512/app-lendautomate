@@ -9,6 +9,7 @@
  */
 import { useState, useCallback, useRef } from "react";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1047,6 +1048,7 @@ function ExportDialogg({ onClose }: { onClose: () => void }) {
 
 // ─── Main Page ──────────────────────────────────────────────────────────────────────────────────
 export default function HmdaLar() {
+  const { user } = useAuth();
   const [pageTab, setPageTab] = useState<"records" | "validation">("records");
   const [page, setPage] = useState(1);
   const [filingYear, setFilingYear] = useState<number | undefined>(CURRENT_YEAR);
@@ -1060,6 +1062,7 @@ export default function HmdaLar() {
   const utils = trpc.useUtils();
 
   const [valStatusFilter, setValStatusFilter] = useState<"all" | "draft" | "submitted">("all");
+  const [valCategoryFilter, setValCategoryFilter] = useState<string | null>(null);
   const { data: validationReport, isLoading: validationLoading, refetch: refetchValidation } =
     trpc.hmda.larValidationReport.useQuery(
       { filingYear: filingYear ?? CURRENT_YEAR, statusFilter: valStatusFilter },
@@ -1156,6 +1159,32 @@ export default function HmdaLar() {
     const { default: autoTable } = await import("jspdf-autotable");
     const doc = new jsPDF({ orientation: "landscape" });
     const yr = filingYear ?? CURRENT_YEAR;
+    const tenantName = (tenantSettings as Record<string, unknown> | null | undefined)?.name as string ?? "Your Organization";
+    const snapshotDate = new Date().toLocaleDateString();
+    const overallCompleteness = validationReport.totalRecords > 0
+      ? Math.round(validationReport.records.reduce((s, r) => s + r.completeness, 0) / validationReport.totalRecords)
+      : 0;
+
+    // ── Cover page ──────────────────────────────────────────────────────────
+    doc.setFillColor(30, 64, 175);
+    doc.rect(0, 0, 297, 210, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(28);
+    doc.text("HMDA LAR Validation Report", 148.5, 70, { align: "center" });
+    doc.setFontSize(16);
+    doc.text(tenantName, 148.5, 90, { align: "center" });
+    doc.setFontSize(13);
+    doc.text(`Filing Year: ${yr}`, 148.5, 110, { align: "center" });
+    doc.text(`Report Date: ${snapshotDate}`, 148.5, 122, { align: "center" });
+    doc.text(`Overall Completeness: ${overallCompleteness}%`, 148.5, 134, { align: "center" });
+    doc.text(`Total Records: ${validationReport.totalRecords}  |  Invalid: ${validationReport.invalidRecords}  |  Valid: ${validationReport.validRecords}`, 148.5, 146, { align: "center" });
+    doc.setFontSize(9);
+    doc.setTextColor(200, 210, 255);
+    doc.text("Confidential — For Internal Compliance Use Only", 148.5, 195, { align: "center" });
+    doc.setTextColor(0, 0, 0);
+
+    // ── Page 2: Summary ─────────────────────────────────────────────────────
+    doc.addPage();
     doc.setFontSize(16);
     doc.text(`HMDA LAR Validation Report — ${yr}`, 14, 16);
     doc.setFontSize(10);
@@ -1725,7 +1754,11 @@ export default function HmdaLar() {
                 </CardHeader>
                 <CardContent className="px-4 pb-4 space-y-2">
                   {catCounts.map((c, i) => (
-                    <div key={c.cat} className="flex items-center gap-3">
+                    <div key={c.cat}
+                      className={`flex items-center gap-3 rounded cursor-pointer px-1 py-0.5 transition-colors ${valCategoryFilter === c.cat ? "bg-muted/60 ring-1 ring-primary/30" : "hover:bg-muted/40"}`}
+                      onClick={() => setValCategoryFilter(prev => prev === c.cat ? null : c.cat)}
+                      title={valCategoryFilter === c.cat ? "Click to clear filter" : `Filter table by ${c.cat}`}
+                    >
                       <span className="w-20 text-xs text-muted-foreground shrink-0">{c.cat}</span>
                       <div className="flex-1 h-4 rounded bg-muted overflow-hidden">
                         <div
@@ -1741,6 +1774,13 @@ export default function HmdaLar() {
             );
           })()}
           {/* Per-record table */}
+          {valCategoryFilter && (
+            <div className="flex items-center gap-2 text-sm">
+              <span className="text-muted-foreground">Filtered by category:</span>
+              <span className="rounded-full bg-primary/10 text-primary px-2 py-0.5 font-medium">{valCategoryFilter}</span>
+              <button className="text-muted-foreground hover:text-foreground text-xs underline" onClick={() => setValCategoryFilter(null)}>Clear</button>
+            </div>
+          )}
           <Card>
             <CardContent className="p-0">
               <Table>
@@ -1762,7 +1802,22 @@ export default function HmdaLar() {
                   ) : !validationReport?.records.length ? (
                     <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No draft or submitted records for {filingYear ?? CURRENT_YEAR}.</TableCell></TableRow>
                   ) : (
-                    validationReport.records.map(rec => (
+                    (() => {
+                      const CAT_FIELDS: Record<string, string[]> = {
+                        "Loan Info": ["loanType", "loanPurpose", "occupancyType", "loanAmount", "lienStatus", "hoepaStatus"],
+                        "Property": ["propertyState", "propertyCounty", "censusTract"],
+                        "Applicant": ["applicantEthnicity", "applicantRace", "applicantSex"],
+                        "Action": ["actionTaken", "actionTakenDate"],
+                        "Identity": ["lei", "uli", "applicationDate"],
+                      };
+                      const filteredRecs = valCategoryFilter
+                        ? validationReport.records.filter(r =>
+                            [...r.errors, ...r.warnings].some(f =>
+                              (CAT_FIELDS[valCategoryFilter] ?? []).some(cf => f.toLowerCase().includes(cf.toLowerCase()))
+                            )
+                          )
+                        : validationReport.records;
+                      return filteredRecs.map(rec => (
                       <TableRow key={rec.id} className={rec.isValid ? "" : "bg-red-50/40 dark:bg-red-950/20"}>
                         <TableCell className="font-mono text-xs">{rec.id}</TableCell>
                         <TableCell className="font-mono text-xs max-w-[140px] truncate">
@@ -1817,6 +1872,7 @@ export default function HmdaLar() {
                         </TableCell>
                       </TableRow>
                     ))
+                  })()
                   )}
                 </TableBody>
               </Table>
