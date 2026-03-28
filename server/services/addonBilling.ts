@@ -132,3 +132,24 @@ export async function cancelAddonImmediately(stripeSubscriptionId: string): Prom
   const stripe = getAddonStripe();
   await stripe.subscriptions.cancel(stripeSubscriptionId);
 }
+
+// ─── Create Stripe Customer Portal Session ────────────────────────────────────
+export async function createStripePortalSession(params: {
+  tenantId: number;
+  tenantName: string;
+  adminEmail: string;
+  returnUrl: string;
+}): Promise<string> {
+  const stripe = getAddonStripe();
+  const customerId = await findOrCreateStripeCustomer(
+    stripe,
+    params.tenantId,
+    params.tenantName,
+    params.adminEmail,
+  );
+  const session = await stripe.billingPortal.sessions.create({
+    customer: customerId,
+    return_url: params.returnUrl,
+  });
+  return session.url;
+}

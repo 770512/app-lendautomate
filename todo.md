@@ -4811,3 +4811,11 @@
 - [x] Email: send owner notification on add-on enable/disable
 - [x] SuperAdmin: add add-on quick-toggle columns (aiCredit, smsAutomation, compliancePack) to Tenant Directory table
 - [x] Tests: 10 unit tests for addonBilling service and addonWebhook handler (all passing)
+
+## Session: Stripe Price IDs, Billing History Tab, Cancellation Banner
+- [x] Stripe: move add-on Price IDs to env vars (STRIPE_PRICE_AI_CREDIT, STRIPE_PRICE_SMS_AUTOMATION, STRIPE_PRICE_COMPLIANCE_PACK) with fallback to placeholder strings
+- [x] Stripe: add createPortalSession procedure in myProducts router for Stripe customer portal link
+- [x] Frontend: add "Billing" tab to Tenant Settings (TenantConfig) with subscription table (addon, status, next renewal, Stripe portal link)
+- [x] Frontend: add CancellationBanner component shown on gated pages when cancelAtPeriodEnd is true for that module
+- [x] Frontend: wire cancellation banner to Compliance Pack, Investor Portal, Copilot Search pages
+- [x] Tests: 10 unit tests for createStripePortalSession, env var fallbacks, and CancellationBanner logic (all passing)

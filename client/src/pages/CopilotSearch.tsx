@@ -44,6 +44,7 @@ import {
   Pin,
 } from "lucide-react";
 import { toast } from "sonner";
+import { CancellationBanner } from "@/components/CancellationBanner";
 
 type ContextType = "loan" | "deal";
 
@@ -418,6 +419,7 @@ export default function CopilotSearch() {
 
   return (
     <div className="p-6 max-w-4xl mx-auto">
+      <CancellationBanner addonKey="copilotAccess" moduleName="AI Copilot Search" />
       {/* Header */}
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { CancellationBanner } from "@/components/CancellationBanner";
 
 const fmtNum = (v: number | string | null | undefined, dec = 2) =>
   new Intl.NumberFormat("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(Number(v ?? 0));
@@ -176,6 +177,7 @@ export default function InvestorPortal() {
 
   return (
     <div className="space-y-6 p-6">
+      <CancellationBanner addonKey="investorPortal" moduleName="Investor Portal" />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">{portal.fundName}</h1>

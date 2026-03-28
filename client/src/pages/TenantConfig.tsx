@@ -364,6 +364,119 @@ function AddOnModulesSection({ tenantId }: { tenantId: number }) {
     </div>
   );
 }
+
+// ── Billing Tab ──────────────────────────────────────────────────────────────
+function BillingTab() {
+  const portalMutation = trpc.myProducts.createPortalSession.useMutation({
+    onSuccess: (data) => { window.open(data.url, "_blank"); },
+    onError: (err) => toast.error(err.message || "Failed to open billing portal"),
+  });
+  const { data: subscriptions = [], isLoading } = trpc.myProducts.getAddonSubscriptions.useQuery();
+
+  const ADDON_META: Record<string, { label: string; price: string }> = {
+    aiCredit:       { label: "AI Credit Intelligence",    price: "$299/mo" },
+    smsAutomation:  { label: "SMS & Campaign Automation", price: "$149/mo" },
+    compliancePack: { label: "Compliance Pack",           price: "$399/mo" },
+  };
+
+  function openPortal() {
+    portalMutation.mutate({ returnUrl: window.location.href });
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <CreditCard className="w-5 h-5 text-primary" />
+                Add-on Subscriptions
+              </CardTitle>
+              <CardDescription className="mt-1">
+                Manage your active add-on modules and billing details.
+              </CardDescription>
+            </div>
+            <Button variant="outline" size="sm" onClick={openPortal} disabled={portalMutation.isPending}>
+              {portalMutation.isPending
+                ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Opening…</>
+                : <><ExternalLink className="w-4 h-4 mr-2" />Stripe Billing Portal</>}
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="flex items-center gap-2 text-muted-foreground py-4">
+              <Loader2 className="w-4 h-4 animate-spin" />Loading subscriptions…
+            </div>
+          ) : subscriptions.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <CreditCard className="w-10 h-10 mx-auto mb-3 opacity-30" />
+              <p className="text-sm">No active add-on subscriptions.</p>
+              <p className="text-xs mt-1">Enable add-ons from the Settings tab to get started.</p>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Add-on</TableHead>
+                  <TableHead>Price</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Next Renewal</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {subscriptions.map((sub) => {
+                  const meta = ADDON_META[sub.addonKey] ?? { label: sub.addonKey, price: "—" };
+                  const isPendingCancel = sub.cancelAtPeriodEnd;
+                  const cancelDate = sub.cancelAt ? new Date(sub.cancelAt as string).toLocaleDateString() : null;
+                  return (
+                    <TableRow key={sub.id}>
+                      <TableCell className="font-medium">{meta.label}</TableCell>
+                      <TableCell className="text-muted-foreground">{meta.price}</TableCell>
+                      <TableCell>
+                        {isPendingCancel ? (
+                          <Badge variant="outline" className="text-amber-600 border-amber-300 bg-amber-50">
+                            <Clock className="w-3 h-3 mr-1" />Cancels {cancelDate ?? "at period end"}
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-emerald-600 border-emerald-300 bg-emerald-50">
+                            <CheckCircle className="w-3 h-3 mr-1" />Active
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd as string).toLocaleDateString() : "—"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button variant="ghost" size="sm" onClick={openPortal} disabled={portalMutation.isPending}>
+                          <ExternalLink className="w-3.5 h-3.5 mr-1" />Manage
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm font-medium text-muted-foreground">Need help with billing?</CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <p className="text-sm text-muted-foreground">
+            Use the <strong>Stripe Billing Portal</strong> above to view invoices, update payment methods,
+            and manage subscription cancellations. For platform-level billing questions, contact support.
+          </p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 export default function TenantConfig() {
   const helpTemplate = useHelpTemplate('admin');
   const { localUser } = useLocalAuth();
@@ -946,11 +1059,12 @@ export default function TenantConfig() {
 
       <PlanTab />
       <Tabs defaultValue="branding">
-        <TabsList className="grid grid-cols-6 w-full max-w-3xl">
+        <TabsList className="grid grid-cols-7 w-full max-w-4xl">
           <TabsTrigger value="branding"><Palette className="w-3.5 h-3.5 mr-1.5" />Branding</TabsTrigger>
           <TabsTrigger value="products"><Package className="w-3.5 h-3.5 mr-1.5" />Products</TabsTrigger>
           <TabsTrigger value="fees"><DollarSign className="w-3.5 h-3.5 mr-1.5" />Fees</TabsTrigger>
           <TabsTrigger value="settings"><Settings className="w-3.5 h-3.5 mr-1.5" />Settings</TabsTrigger>
+          <TabsTrigger value="billing"><CreditCard className="w-3.5 h-3.5 mr-1.5" />Billing</TabsTrigger>
           <TabsTrigger value="broker-portal"><Building2 className="w-3.5 h-3.5 mr-1.5" />Broker Portal</TabsTrigger>
           <TabsTrigger value="investor-portal"><TrendingUp className="w-3.5 h-3.5 mr-1.5" />Investor Portal</TabsTrigger>
         </TabsList>
@@ -3353,6 +3467,10 @@ export default function TenantConfig() {
 
           {/* ── Add-on Modules Section ──────────────────────────────────────────────── */}
           <AddOnModulesSection tenantId={tenantId} />
+        </TabsContent>
+        {/* ── Billing Tab ──────────────────────────────────────────────────────────── */}
+        <TabsContent value="billing" className="mt-6">
+          <BillingTab />
         </TabsContent>
         {/* ── Broker Portal Branding Tab ──────────────────────────────────────────── */}
         <TabsContent value="broker-portal" className="mt-6">

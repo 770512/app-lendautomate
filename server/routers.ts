@@ -46,11 +46,9 @@ import { bonusPayoutAutomationRouter } from "./routers/bonusPayoutAutomation";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenantAddonSubscriptions, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog, onboardingStats, loans } from "../drizzle/schema";
-import { createAddonCheckoutSession, cancelAddonAtPeriodEnd, ADDON_LABELS, ADDON_PRICES_DISPLAY, type AddonKey } from "./services/addonBilling";
-import { sendEmail } from "./_core/email";
-import { notifyOwner } from "./_core/notification";
-import { randomBytes, createHash } from "crypto";
+import { createAddonCheckoutSession, cancelAddonAtPeriodEnd, createStripePortalSession, ADDON_LABELS, ADDON_PRICES_DISPLAY, type AddonKey } from "./services/addonBilling";
 import { sendEmail, buildUserInviteEmail, buildInviteReminderEmail, type EmailAttachment } from "./_core/email";
+import { randomBytes, createHash } from "crypto";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, gte, lte, sql as drizzleSql } from "drizzle-orm";
 import { getFundStats } from "./funds.db";
 import { countDealsByStage, listDeals, listDealDocuments } from "./deals.db";
@@ -2105,6 +2103,28 @@ export const appRouter = router({
       return db.select().from(tenantAddonSubscriptions)
         .where(eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId));
     }),
+    /**
+     * Create a Stripe Customer Portal session so the tenant admin can manage
+     * invoices, payment methods, and subscription details directly in Stripe.
+     */
+    createPortalSession: protectedProcedure
+      .input(z.object({ returnUrl: z.string().url() }))
+      .mutation(async ({ ctx, input }) => {
+        if (!ctx.user.tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        const [tenant] = await db.select({ name: tenants.name })
+          .from(tenants)
+          .where(eq(tenants.id, ctx.user.tenantId))
+          .limit(1);
+        const portalUrl = await createStripePortalSession({
+          tenantId: ctx.user.tenantId,
+          tenantName: tenant?.name ?? "Tenant",
+          adminEmail: ctx.user.email,
+          returnUrl: input.returnUrl,
+        });
+        return { url: portalUrl };
+      }),
   }),
   noteSales: noteSalesRouter,
   collectionsAgent: collectionsAgentRouter,

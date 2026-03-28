@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Download, RefreshCw, FileText } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { CancellationBanner } from "@/components/CancellationBanner";
 
 export default function AdminComplianceReports() {
   const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth() + 1);
@@ -64,6 +65,7 @@ export default function AdminComplianceReports() {
 
   return (
     <div className="container mx-auto py-8 px-4">
+      <CancellationBanner addonKey="compliancePack" moduleName="Compliance Pack" />
       <div className="mb-8">
         <h1 className="text-3xl font-bold mb-2">Compliance Reports</h1>
         <p className="text-muted-foreground">Generate and view monthly compliance reports for regulatory requirements</p>
