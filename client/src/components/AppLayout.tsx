@@ -184,7 +184,6 @@ function SidebarGroup({
   pendingFeeAlertsCount,
   unreadNotificationsCount,
   pendingModificationsCount,
-  pendingPayoffCount,
   openSyndicationRooms,
   pinnedCount, // show amber badge when pinnedCount > 0
   // suspiciousCount: red badge — isLoans && suspiciousCount > 0 renders TooltipProvider>Tooltip>TooltipTrigger>span bg-red-500 {suspiciousCount}>TooltipContent: "{suspiciousCount} loans with suspicious login activity" (Sprint 64+68)
@@ -219,7 +218,6 @@ function SidebarGroup({
   pendingFeeAlertsCount: number;
   unreadNotificationsCount: number;
   pendingModificationsCount: number;
-  pendingPayoffCount: number;
   openSyndicationRooms: number;
   pinnedCount: number;
   suspiciousCount: number;
@@ -286,7 +284,6 @@ function SidebarGroup({
                 const isFeeAnalytics = item.href === "/fee-analytics";
                 const isNotifications = item.href === "/notifications";
                 const isLoanModifications = item.href === "/loans/modifications";
-                const isPayoffRequests = item.href === "/loans/payoff-requests";
                 const isSyndicationRooms = item.href === "/syndication";
                 const isCopilotSearch = item.href === "/copilot-search"; // amber badge: pinnedCount > 0
                 // Sprint 85: isLeads badge — teal badge showing unreviewed intake form submissions
@@ -419,21 +416,6 @@ function SidebarGroup({
                         {pendingModificationsCount > 99 ? "99+" : pendingModificationsCount}
                       </span>
                     )}
-                    {/* Amber badge: pending payoff requests awaiting review */}
-                    {isPayoffRequests && pendingPayoffCount > 0 && (
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white leading-none">
-                              {pendingPayoffCount > 99 ? "99+" : pendingPayoffCount}
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent side="right">
-                            <p>{pendingPayoffCount} payoff request{pendingPayoffCount !== 1 ? "s" : ""} pending review</p>
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    )}
                     {/* Sprint 85: Teal badge — unreviewed intake form submissions on Leads link */}
                     {isLeads && unreviewedSubmissionsCount > 0 && (
                       <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-teal-500 text-white leading-none">
@@ -496,7 +478,7 @@ function SidebarGroup({
                         </Tooltip>
                       </TooltipProvider>
                     )}
-                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && !isLoanModifications && !isPayoffRequests && !isSyndicationRooms && !isCopilotSearch && !isLeads && !isTasks && !isHmda && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && !isLoanModifications && !isSyndicationRooms && !isCopilotSearch && !isLeads && !isTasks && !isHmda && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                     {/* (suspiciousCount badge for isLoans rendered above) */}
                   </button>
             );
@@ -679,13 +661,6 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
     enabled: !isSuperAdmin,
   });
   const pendingModificationsCount = pendingModsData?.count ?? 0;
-  // Pending payoff requests — amber badge on Payoff Requests sidebar link
-  const { data: pendingPayoffData } = trpc.servicing.getPendingPayoffCount.useQuery(undefined, {
-    refetchInterval: 60_000,
-    retry: false,
-    enabled: !isSuperAdmin,
-  });
-  const pendingPayoffCount = pendingPayoffData?.count ?? 0;
 
   // Open syndication rooms — teal badge on Syndication Rooms link
   const { data: openSyndicationData } = trpc.syndication.listRooms.useQuery(
@@ -836,7 +811,6 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               pendingFeeAlertsCount={pendingFeeAlertsCount}
               unreadNotificationsCount={unreadNotificationsCount}
               pendingModificationsCount={pendingModificationsCount}
-              pendingPayoffCount={pendingPayoffCount}
               openSyndicationRooms={openSyndicationRooms}
               pinnedCount={pinnedCount}
               suspiciousCount={suspiciousCount}

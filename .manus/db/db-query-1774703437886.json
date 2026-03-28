@@ -1,9 +1,0 @@
-{
-  "query": "CREATE TABLE `notification_delivery_log` (\n\t`id` varchar(128) NOT NULL,\n\t`notificationId` varchar(128) NOT NULL,\n\t`channel` varchar(32) NOT NULL,\n\t`status` enum('pending','delivered','failed','bounced') NOT NULL DEFAULT 'pending',\n\t`attempt` int NOT NULL DEFAULT 1,\n\t`error` text,\n\t`nextRetryAt` bigint,\n\t`deliveredAt` bigint,\n\t`createdAt` bigint NOT NULL,\n\t`updatedAt` bigint NOT NULL,\n\tCONSTRAINT `notification_delivery_log_id` PRIMARY KEY(`id`)\n);\nCREATE INDEX `idx_ndl_notificationId` ON `notification_delivery_log` (`notificationId`);\nCREATE INDEX `idx_ndl_status` ON `notification_delivery_log` (`status`);\nCREATE INDEX `idx_ndl_nextRetryAt` ON `notification_delivery_log` (`nextRetryAt`);",
-  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute CREATE TABLE `notification_delivery_log` (\n\t`id` varchar(128) NOT NULL,\n\t`notificationId` varchar(128) NOT NULL,\n\t`channel` varchar(32) NOT NULL,\n\t`status` enum('pending','delivered','failed','bounced') NOT NULL DEFAULT 'pending',\n\t`attempt` int NOT NULL DEFAULT 1,\n\t`error` text,\n\t`nextRetryAt` bigint,\n\t`deliveredAt` bigint,\n\t`createdAt` bigint NOT NULL,\n\t`updatedAt` bigint NOT NULL,\n\tCONSTRAINT `notification_delivery_log_id` PRIMARY KEY(`id`)\n);\nCREATE INDEX `idx_ndl_notificationId` ON `notification_delivery_log` (`notificationId`);\nCREATE INDEX `idx_ndl_status` ON `notification_delivery_log` (`status`);\nCREATE INDEX `idx_ndl_nextRetryAt` ON `notification_delivery_log` (`nextRetryAt`);",
-  "rows": [],
-  "messages": [],
-  "stdout": "",
-  "stderr": "",
-  "execution_time_ms": 2972
-}

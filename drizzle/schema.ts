@@ -4099,8 +4099,6 @@ export const loanModifications = mysqlTable("loan_modifications", {
   autoRejectedAt: timestamp("autoRejectedAt"),
   pdfUrl: text("pdfUrl"),
   pdfGeneratedAt: timestamp("pdfGeneratedAt"),
-  supportingDocUrl: text("supportingDocUrl"),
-  supportingDocName: varchar("supportingDocName", { length: 255 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
@@ -6447,26 +6445,3 @@ export const hmdaReviewLog = mysqlTable("hmda_review_log", {
 ]);
 export type HmdaReviewLog = typeof hmdaReviewLog.$inferSelect;
 export type InsertHmdaReviewLog = typeof hmdaReviewLog.$inferInsert;
-
-// ─────────────────────────────────────────────
-// NOTIFICATION DELIVERY LOG (Email Digest Launch — Phase 2)
-// Tracks per-attempt delivery status for retry engine.
-// ─────────────────────────────────────────────
-export const notificationDeliveryLog = mysqlTable("notification_delivery_log", {
-  id: varchar("id", { length: 128 }).primaryKey(),
-  notificationId: varchar("notificationId", { length: 128 }).notNull(),
-  channel: varchar("channel", { length: 32 }).notNull(),
-  status: mysqlEnum("status", ["pending", "delivered", "failed", "bounced"]).default("pending").notNull(),
-  attempt: int("attempt").default(1).notNull(),
-  error: text("error"),
-  nextRetryAt: bigint("nextRetryAt", { mode: "number" }),
-  deliveredAt: bigint("deliveredAt", { mode: "number" }),
-  createdAt: bigint("createdAt", { mode: "number" }).notNull(),
-  updatedAt: bigint("updatedAt", { mode: "number" }).notNull(),
-}, (t) => [
-  index("idx_ndl_notificationId").on(t.notificationId),
-  index("idx_ndl_status").on(t.status),
-  index("idx_ndl_nextRetryAt").on(t.nextRetryAt),
-]);
-export type NotificationDeliveryLog = typeof notificationDeliveryLog.$inferSelect;
-export type InsertNotificationDeliveryLog = typeof notificationDeliveryLog.$inferInsert;

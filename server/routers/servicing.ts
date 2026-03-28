@@ -1346,20 +1346,4 @@ export const servicingRouter = router({
       const [settings] = await db.select().from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId));
       return { request: req, loan, tenant, settings };
     }),
-  // ── Pending Payoff Request Count (sidebar badge) ─────────────────────────
-  getPendingPayoffCount: protectedProcedure
-    .query(async ({ ctx }) => {
-      const tenantId = ctx.user.tenantId;
-      if (!tenantId) return { count: 0 };
-      const db = await getDb();
-      if (!db) return { count: 0 };
-      const [row] = await db
-        .select({ count: sql<number>`count(*)` })
-        .from(payoffRequests)
-        .where(and(
-          eq(payoffRequests.tenantId, tenantId),
-          eq(payoffRequests.status, 'pending'),
-        ));
-      return { count: Number(row?.count ?? 0) };
-    }),
 });

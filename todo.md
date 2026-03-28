@@ -440,13 +440,13 @@
 - [x] CSV export on Deals page
 
 ## Features (Review Round 4)
-- [x] Payoff request workflow (DB table, backend procedure, Maturing Soon UI button)
+- [ ] Payoff request workflow (DB table, backend procedure, Maturing Soon UI button)
 - [ ] Send Test Digest Now button in Tenant Config Daily Deals Digest card
 - [ ] HTML email template for borrower maturity notices
 
 ## Payoff Request Workflow
-- [x] Payoff Requests list page (status: pending/quoted/completed, filter, search, sidebar link)
-- [x] PDF payoff letter generation (loan number, per-diem, good-through date, wire instructions)
+- [ ] Payoff Requests list page (status: pending/quoted/completed, filter, search, sidebar link)
+- [ ] PDF payoff letter generation (loan number, per-diem, good-through date, wire instructions)
 
 ## Custom Loan Products (Tenant Configuration)
 - [x] Create loan_products table in database (name, code, category, rates, terms, LTV, fees, etc.)
@@ -667,12 +667,12 @@
 ## Sprint 16 — Pending Functionality Batch Build
 
 ### Payoff Requests (High Priority)
-- [x] Backend: payoff_requests table in schema + migration
-- [x] Backend: payoffRequests router (create, list, get, quote, complete)
-- [x] Backend: PDF payoff letter generation (loan number, per-diem, good-through date, wire instructions)
-- [x] Frontend: PayoffRequests.tsx full list page (status filter, search, sidebar link)
-- [x] Frontend: "Request Payoff" button on LoanDetail page
-- [x] Frontend: Payoff quote dialog with per-diem calculator
+- [ ] Backend: payoff_requests table in schema + migration
+- [ ] Backend: payoffRequests router (create, list, get, quote, complete)
+- [ ] Backend: PDF payoff letter generation (loan number, per-diem, good-through date, wire instructions)
+- [ ] Frontend: PayoffRequests.tsx full list page (status filter, search, sidebar link)
+- [ ] Frontend: "Request Payoff" button on LoanDetail page
+- [ ] Frontend: Payoff quote dialog with per-diem calculator
 
 ### Integration Settings (High Priority)
 - [ ] Backend: integration_settings table in schema + migration
@@ -709,11 +709,11 @@
 ## Sprint 16 — Pending Functionality Batch Build
 
 ### Payoff Requests (High Priority)
-- [x] Backend: payoff_requests table in schema + migration
-- [x] Backend: payoffRequests router (create, list, get, quote, complete)
-- [x] Backend: PDF payoff letter generation
-- [x] Frontend: PayoffRequests.tsx full list page
-- [x] Frontend: Request Payoff button on LoanDetail page
+- [ ] Backend: payoff_requests table in schema + migration
+- [ ] Backend: payoffRequests router (create, list, get, quote, complete)
+- [ ] Backend: PDF payoff letter generation
+- [ ] Frontend: PayoffRequests.tsx full list page
+- [ ] Frontend: Request Payoff button on LoanDetail page
 
 ### Integration Settings (High Priority)
 - [ ] Backend: integration_settings table in schema + migration
@@ -819,10 +819,10 @@
 
 ## Sprint 19 — Payoff Letter, Email Notifications, Leads Archive (Feb 23 2026)
 
-- [x] Seed default Payoff Letter doc template with merge fields (loanNumber, payoffAmount, perDiem, goodThroughDate, wireInstructions)
-- [x] Add "Generate Payoff Letter" button on Payoff Requests tab in LoanDetail (one-click generate + download PDF)
+- [ ] Seed default Payoff Letter doc template with merge fields (loanNumber, payoffAmount, perDiem, goodThroughDate, wireInstructions)
+- [ ] Add "Generate Payoff Letter" button on Payoff Requests tab in LoanDetail (one-click generate + download PDF)
 - [ ] Borrower email notification when e-sign envelope is created (via notifyOwner + borrower email field)
-- [x] Borrower email notification when payoff request is approved
+- [ ] Borrower email notification when payoff request is approved
 - [ ] leads.archive procedure (soft delete — set archived_at timestamp)
 - [ ] Archive Lead button on Lead detail page with confirmation dialog
 - [ ] Filter archived leads from active pipeline/list view
@@ -1030,7 +1030,7 @@
 ### Sprint C: UX Enhancements
 - [ ] Next-payment due banner in Overview tab
 - [ ] Payment history bar chart (last 12 months) in Payments tab
-- [x] borrower.requestPayoff procedure + "Request Payoff Quote" button
+- [ ] borrower.requestPayoff procedure + "Request Payoff Quote" button
 - [ ] Mobile layout fix: TabsList grid on small screens
 - [ ] In-portal FAQ / Help section in Overview tab
 
@@ -1703,45 +1703,45 @@
 - [ ] Verify real-time data updates across pages
 
 ## Feature: Automated Compliance Reporting
-- [x] Create Reports page with report templates
-- [x] Build monthly reconciliation report generator
+- [ ] Create Reports page with report templates
+- [ ] Build monthly reconciliation report generator
 - [x] Build investor statement report generator
-- [x] Build regulatory filing report generator
-- [x] Implement PDF export functionality
-- [x] Implement Excel export functionality
-- [x] Implement email distribution system
-- [x] Add report scheduling and automation
+- [ ] Build regulatory filing report generator
+- [ ] Implement PDF export functionality
+- [ ] Implement Excel export functionality
+- [ ] Implement email distribution system
+- [ ] Add report scheduling and automation
 
 ## Feature: Loan Modification Workflow
-- [x] Create LoanModificationRequest form component
-- [x] Build loan modification tRPC procedures
-- [x] Create underwriting review workflow
-- [x] Implement approval/rejection logic
-- [x] Add notification system for all stakeholders
-- [x] Create modification history display
-- [x] Add borrower request tracking dashboard
+- [ ] Create LoanModificationRequest form component
+- [ ] Build loan modification tRPC procedures
+- [ ] Create underwriting review workflow
+- [ ] Implement approval/rejection logic
+- [ ] Add notification system for all stakeholders
+- [ ] Create modification history display
+- [ ] Add borrower request tracking dashboard
 
 
 ## Feature: Automated Compliance Reporting
-- [x] Create Reports page component
-- [x] Implement monthly reconciliation report generation
+- [ ] Create Reports page component
+- [ ] Implement monthly reconciliation report generation
 - [x] Implement investor statements report generation
-- [x] Implement regulatory filings report generation
-- [x] Add PDF export functionality
-- [x] Add Excel export functionality
+- [ ] Implement regulatory filings report generation
+- [ ] Add PDF export functionality
+- [ ] Add Excel export functionality
 - [ ] Implement email distribution system
-- [x] Add report scheduling and automation
-- [x] Create report history and archival
+- [ ] Add report scheduling and automation
+- [ ] Create report history and archival
 
 ## Feature: Loan Modification Workflow
-- [x] Create LoanModificationRequest component
-- [x] Implement modification request form (rate, duration, payment amount)
-- [x] Create underwriting review interface
-- [x] Implement approval/rejection workflow
-- [x] Add notification system for all stakeholders
-- [x] Create modification history tracking
-- [x] Implement document upload for modifications
-- [x] Add compliance checks for modifications
+- [ ] Create LoanModificationRequest component
+- [ ] Implement modification request form (rate, duration, payment amount)
+- [ ] Create underwriting review interface
+- [ ] Implement approval/rejection workflow
+- [ ] Add notification system for all stakeholders
+- [ ] Create modification history tracking
+- [ ] Implement document upload for modifications
+- [ ] Add compliance checks for modifications
 
 ## Feature: Real-Time Notifications Dashboard
 - [ ] Create Notifications page component
@@ -1757,10 +1757,10 @@
 
 
 ## Feature: Loan Modification Integration
-- [x] Integrate LoanModificationRequest component into LoanDetail page
-- [x] Add modification request form to loan detail sidebar
-- [x] Display modification history with status tracking
-- [x] Add notification for modification requests
+- [ ] Integrate LoanModificationRequest component into LoanDetail page
+- [ ] Add modification request form to loan detail sidebar
+- [ ] Display modification history with status tracking
+- [ ] Add notification for modification requests
 
 ## Feature: Notifications Bell Icon in Header
 - [ ] Create NotificationsBell component for app header
@@ -1853,41 +1853,41 @@
 - [x] Testing: Unit tests for snooze procedures (notificationSnooze.test.ts)
 
 ### Feature 4: Email Digest Delivery
-- [x] Backend: Create emailDigestJob cron (daily/weekly/disabled)
-- [x] Backend: Create buildNotificationDigestEmail template
-- [x] Backend: Create sendNotificationDigest procedure
-- [x] Backend: Update sendLenderNotificationDigests to use new template
-- [x] Frontend: Add digest preview in NotificationSettings
-- [x] Frontend: Add digest test button (send test email)
-- [x] Testing: Unit tests for digest email generation
-- [x] Testing: Cron job execution tests
+- [ ] Backend: Create emailDigestJob cron (daily/weekly/disabled)
+- [ ] Backend: Create buildNotificationDigestEmail template
+- [ ] Backend: Create sendNotificationDigest procedure
+- [ ] Backend: Update sendLenderNotificationDigests to use new template
+- [ ] Frontend: Add digest preview in NotificationSettings
+- [ ] Frontend: Add digest test button (send test email)
+- [ ] Testing: Unit tests for digest email generation
+- [ ] Testing: Cron job execution tests
 
 ### Feature 5: WebSocket Real-Time Updates
-- [x] Backend: Create WebSocket server integration
-- [x] Backend: Create notification broadcast on create/update/delete
-- [x] Backend: Create WebSocket authentication middleware
-- [x] Frontend: Update NotificationWebSocketManager class
-- [x] Frontend: Implement WebSocket connection in useNotifications hook
-- [x] Frontend: Add reconnection logic with exponential backoff
-- [x] Frontend: Add connection status indicator
-- [x] Frontend: Replace polling with WebSocket for real-time updates
-- [x] Testing: WebSocket connection tests
-- [x] Testing: Message delivery tests
+- [ ] Backend: Create WebSocket server integration
+- [ ] Backend: Create notification broadcast on create/update/delete
+- [ ] Backend: Create WebSocket authentication middleware
+- [ ] Frontend: Update NotificationWebSocketManager class
+- [ ] Frontend: Implement WebSocket connection in useNotifications hook
+- [ ] Frontend: Add reconnection logic with exponential backoff
+- [ ] Frontend: Add connection status indicator
+- [ ] Frontend: Replace polling with WebSocket for real-time updates
+- [ ] Testing: WebSocket connection tests
+- [ ] Testing: Message delivery tests
 
 ### Feature 6: Notification History & Search
-- [x] Backend: Create notification search procedure (by title, message, date range)
-- [x] Backend: Create notification archive procedure
-- [x] Frontend: Create NotificationHistory page with full list
-- [x] Frontend: Add search bar with autocomplete
-- [x] Frontend: Add date range filter
-- [x] Frontend: Add type filter (dropdown)
-- [x] Frontend: Add read/unread filter
-- [x] Frontend: Add pagination (50 per page)
-- [x] Frontend: Add sort options (newest, oldest, unread first)
-- [x] Frontend: Add "Archive" bulk action
-- [x] Frontend: Add "Restore" for archived notifications
-- [x] Frontend: Add route /notification-history to App.tsx
-- [x] Testing: Unit tests for search procedures
+- [ ] Backend: Create notification search procedure (by title, message, date range)
+- [ ] Backend: Create notification archive procedure
+- [ ] Frontend: Create NotificationHistory page with full list
+- [ ] Frontend: Add search bar with autocomplete
+- [ ] Frontend: Add date range filter
+- [ ] Frontend: Add type filter (dropdown)
+- [ ] Frontend: Add read/unread filter
+- [ ] Frontend: Add pagination (50 per page)
+- [ ] Frontend: Add sort options (newest, oldest, unread first)
+- [ ] Frontend: Add "Archive" bulk action
+- [ ] Frontend: Add "Restore" for archived notifications
+- [ ] Frontend: Add route /notification-history to App.tsx
+- [ ] Testing: Unit tests for search procedures
 
 
 ## v1.2.0 Features - Completed
@@ -3059,13 +3059,13 @@
 
 ## Sprint 40 — Scheduled Reports, Borrower Portal, TS Cleanup
 
-- [x] Scheduled Reports UI: Schedule button on Reports page
-- [x] Scheduled Reports UI: Subscription management (list, edit, delete)
-- [x] Scheduled Reports UI: Delivery settings (frequency, email, format)
-- [x] Borrower Portal: Loan status overview page
-- [x] Borrower Portal: Payment history page
-- [x] Borrower Portal: Document upload page
-- [x] TypeScript cleanup: first batch 50-100 errors in server core files (0 errors — passes clean)
+- [ ] Scheduled Reports UI: Schedule button on Reports page
+- [ ] Scheduled Reports UI: Subscription management (list, edit, delete)
+- [ ] Scheduled Reports UI: Delivery settings (frequency, email, format)
+- [ ] Borrower Portal: Loan status overview page
+- [ ] Borrower Portal: Payment history page
+- [ ] Borrower Portal: Document upload page
+- [ ] TypeScript cleanup: first batch 50-100 errors in server core files
 
 ## Sprint 41 Follow-up Features
 - [x] Notification preferences UI: gear icon in NotificationBell drawer footer, event-type toggles (in-app/email), quiet hours config
@@ -3234,21 +3234,21 @@
 
 ## Sprint: Admin Doc Review + Payoff Workflow + WebSocket Notifications
 
-- [x] DB: payoff_requests table
+- [ ] DB: payoff_requests table
 - [ ] DB: add reviewedBy, reviewedAt, reviewNote, status columns to borrower_submitted_docs
-- [x] Backend: createPayoffRequest mutation (record + lender email)
-- [x] Backend: getPayoffRequests query (admin list for a loan)
-- [x] Backend: updatePayoffRequestStatus mutation (admin approve/deny)
+- [ ] Backend: createPayoffRequest mutation (record + lender email)
+- [ ] Backend: getPayoffRequests query (admin list for a loan)
+- [ ] Backend: updatePayoffRequestStatus mutation (admin approve/deny)
 - [ ] Backend: reviewBorrowerDocument mutation (accept/reject + note)
 - [ ] Backend: getBorrowerSubmissions query (admin list for a loan)
 - [ ] Backend: WebSocket server (Socket.io) wired to Express
 - [ ] Backend: emit borrower:docStatusChanged event when document reviewed
-- [x] Backend: emit borrower:payoffStatusChanged event when payoff request updated
-- [x] Frontend: BorrowerPortal — "Request Payoff" button wired to createPayoffRequest mutation
-- [x] Frontend: BorrowerPortal — "Payoff Requested" status badge on Overview tab
+- [ ] Backend: emit borrower:payoffStatusChanged event when payoff request updated
+- [ ] Frontend: BorrowerPortal — "Request Payoff" button wired to createPayoffRequest mutation
+- [ ] Frontend: BorrowerPortal — "Payoff Requested" status badge on Overview tab
 - [ ] Frontend: LoanDetail — "Borrower Submissions" tab with accept/reject/note UI
 - [ ] Frontend: useWebSocket hook for borrower portal real-time events
-- [x] Frontend: Real-time toast when doc status changes or payoff request is updated
+- [ ] Frontend: Real-time toast when doc status changes or payoff request is updated
 - [ ] TDD: write and pass all tests for the three features
 
 ## Sprint: Admin Doc Review + Payoff Workflow + WebSocket
@@ -4512,18 +4512,18 @@
 - [ ] Loan Modification: auto-reject cron for expired pending modifications
 
 ## Borrower Portal Full Audit Fixes
-- [x] BP-1: Add downloadable repayment statement (PDF) — server procedure + UI button in Payments tab
-- [x] BP-2: Add structured support/callback request flow — server procedure + UI in Messages tab
-- [x] BP-3: Add "Send Portal Link" email button in BorrowerPortalTab (per-loan)
-- [x] BP-4: Add bulk portal link send to BorrowerPortalBranding admin page
-- [x] BP-5: Mobile-responsive polish — BorrowerLogin, BorrowerPortal tabs, BorrowerPortalBranding
+- [ ] BP-1: Add downloadable repayment statement (PDF) — server procedure + UI button in Payments tab
+- [ ] BP-2: Add structured support/callback request flow — server procedure + UI in Messages tab
+- [ ] BP-3: Add "Send Portal Link" email button in BorrowerPortalTab (per-loan)
+- [ ] BP-4: Add bulk portal link send to BorrowerPortalBranding admin page
+- [ ] BP-5: Mobile-responsive polish — BorrowerLogin, BorrowerPortal tabs, BorrowerPortalBranding
 
 ## Borrower Portal Full Audit Fixes
-- [x] BP-1: Add downloadable repayment statement (PDF) server procedure + UI button in Payments tab
-- [x] BP-2: Add structured support/callback request flow server procedure + UI in Messages tab
-- [x] BP-3: Add Send Portal Link email button in BorrowerPortalTab per-loan
-- [x] BP-4: Add bulk portal link send to BorrowerPortalBranding admin page
-- [x] BP-5: Mobile-responsive polish BorrowerLogin BorrowerPortal tabs BorrowerPortalBranding
+- [ ] BP-1: Add downloadable repayment statement (PDF) server procedure + UI button in Payments tab
+- [ ] BP-2: Add structured support/callback request flow server procedure + UI in Messages tab
+- [ ] BP-3: Add Send Portal Link email button in BorrowerPortalTab per-loan
+- [ ] BP-4: Add bulk portal link send to BorrowerPortalBranding admin page
+- [ ] BP-5: Mobile-responsive polish BorrowerLogin BorrowerPortal tabs BorrowerPortalBranding
 
 ## Batch 20 — Support Reply Threading, PDF Branding, Tour Reset
 
@@ -4584,23 +4584,23 @@
 - [ ] B27-3: Apply BorrowerPortalBranding (logo + company name) to 7-day expiry digest email
 
 ## Batch 28 — Payment Request Flow, Portal Analytics, Notification Prefs
-- [x] B28-1: Schema — borrower_payment_requests table
-- [x] B28-2: Schema — borrower_notification_prefs table
-- [x] B28-3: DB migration for both tables
-- [x] B28-4: Server — borrower.submitPaymentRequest procedure
-- [x] B28-5: Server — borrower.getMyPaymentRequests procedure
-- [x] B28-6: Server — borrower.getNotificationPrefs procedure
-- [x] B28-7: Server — borrower.updateNotificationPrefs procedure
-- [x] B28-8: Server — admin borrowerPortalAnalytics procedures (loginFrequency, ticketTrends, docSubmissionRates, activityHeatmap)
-- [x] B28-9: Frontend — BorrowerPortal Payments tab: payment request / plan change modal form
-- [x] B28-10: Frontend — BorrowerPortal Payments tab: My Requests list
-- [x] B28-11: Frontend — BorrowerPortal Overview tab: Notification Preferences card
-- [x] B28-12: Frontend — Admin sidebar entry + route for Borrower Portal Analytics page
-- [x] B28-13: Frontend — BorrowerPortalAnalytics page (login frequency, ticket trends, doc submission, activity heatmap)
-- [x] B28-14: Wire — payment reminder emails respect borrower_notification_prefs.paymentReminders
-- [x] B28-15: Wire — doc expiry alert emails respect borrower_notification_prefs.docExpiryAlerts
-- [x] B28-16: Wire — support reply emails respect borrower_notification_prefs.supportReplies
-- [x] B28-17: Tests — Batch 28 test file (27 tests)
+- [ ] B28-1: Schema — borrower_payment_requests table
+- [ ] B28-2: Schema — borrower_notification_prefs table
+- [ ] B28-3: DB migration for both tables
+- [ ] B28-4: Server — borrower.submitPaymentRequest procedure
+- [ ] B28-5: Server — borrower.getMyPaymentRequests procedure
+- [ ] B28-6: Server — borrower.getNotificationPrefs procedure
+- [ ] B28-7: Server — borrower.updateNotificationPrefs procedure
+- [ ] B28-8: Server — admin borrowerPortalAnalytics procedures (loginFrequency, ticketTrends, docSubmissionRates, activityHeatmap)
+- [ ] B28-9: Frontend — BorrowerPortal Payments tab: payment request / plan change modal form
+- [ ] B28-10: Frontend — BorrowerPortal Payments tab: My Requests list
+- [ ] B28-11: Frontend — BorrowerPortal Overview tab: Notification Preferences card
+- [ ] B28-12: Frontend — Admin sidebar entry + route for Borrower Portal Analytics page
+- [ ] B28-13: Frontend — BorrowerPortalAnalytics page (login frequency, ticket trends, doc submission, activity heatmap)
+- [ ] B28-14: Wire — payment reminder emails respect borrower_notification_prefs.paymentReminders
+- [ ] B28-15: Wire — doc expiry alert emails respect borrower_notification_prefs.docExpiryAlerts
+- [ ] B28-16: Wire — support reply emails respect borrower_notification_prefs.supportReplies
+- [ ] B28-17: Tests — Batch 28 test file (27 tests)
 
 ## Batch 29
 
@@ -4708,19 +4708,19 @@
 
 ## Batch 57 — HMDA Validation Report PDF + Re-validate + Sparkline
 
-- [x] PDF export — Download PDF button generating formatted compliance report (summary stats, top-missing-fields, per-record table)
-- [x] Re-validate on save — invalidate/refetch validation report after each LAR form save
-- [x] Sparkline trend chart — weekly completeness snapshots + sparkline on summary cards
+- [ ] PDF export — Download PDF button generating formatted compliance report (summary stats, top-missing-fields, per-record table)
+- [ ] Re-validate on save — invalidate/refetch validation report after each LAR form save
+- [ ] Sparkline trend chart — weekly completeness snapshots + sparkline on summary cards
 
 ## Batch 61 — HMDA Enhancements
-- [x] Snapshot backfill tRPC procedure + button in TenantConfig
-- [x] Stacked bar chart by field category on Validation Report tab
-- [x] Configurable HMDA filing deadline in TenantConfig + countdown banner on HMDA page
+- [ ] Snapshot backfill tRPC procedure + button in TenantConfig
+- [ ] Stacked bar chart by field category on Validation Report tab
+- [ ] Configurable HMDA filing deadline in TenantConfig + countdown banner on HMDA page
 
 ## Batch 62 — HMDA Validation Report Enhancements
-- [x] Deadline reminder email cron (14-day and 7-day warnings to admin users)
-- [x] Category drill-down filter on stacked bar chart
-- [x] Branded PDF cover page (tenant name, filing year, snapshot date, completeness score)
+- [ ] Deadline reminder email cron (14-day and 7-day warnings to admin users)
+- [ ] Category drill-down filter on stacked bar chart
+- [ ] Branded PDF cover page (tenant name, filing year, snapshot date, completeness score)
 
 ## Batch 65 — HMDA Follow-up Features
 
@@ -4769,17 +4769,17 @@
 - [x] 17/17 batch70 tests pass
 
 ## Payoff Request Workflow (Active Build)
-- [x] DB: payoff_requests table (loanId, tenantId, requestedById, status, goodThroughDate, principalBalance, accruedInterest, perDiem, fees, totalPayoff, wireInstructions, notes, quotedAt, completedAt)
-- [x] Server: createPayoffRequest procedure
-- [x] Server: listPayoffRequests procedure (with status filter, search by loan/borrower)
-- [x] Server: getPayoffRequest procedure
-- [x] Server: updatePayoffRequestStatus procedure (pending → quoted → completed / cancelled)
-- [x] Server: generatePayoffLetter PDF (loan number, per-diem, good-through date, wire instructions, tenant branding)
-- [x] Server: sendBorrowerMaturityNotice email (HTML template, triggered from payoff request)
-- [x] Client: /payoff-requests list page (status filter, search, sortable table)
-- [x] Client: Payoff Request detail drawer/page (status timeline, PDF download, send email button)
-- [x] Client: "Request Payoff" button on Maturing Soon loans (LoanDetail + MaturityAlerts)
-- [x] Client: Sidebar nav link for Payoff Requests with pending count badge
+- [ ] DB: payoff_requests table (loanId, tenantId, requestedById, status, goodThroughDate, principalBalance, accruedInterest, perDiem, fees, totalPayoff, wireInstructions, notes, quotedAt, completedAt)
+- [ ] Server: createPayoffRequest procedure
+- [ ] Server: listPayoffRequests procedure (with status filter, search by loan/borrower)
+- [ ] Server: getPayoffRequest procedure
+- [ ] Server: updatePayoffRequestStatus procedure (pending → quoted → completed / cancelled)
+- [ ] Server: generatePayoffLetter PDF (loan number, per-diem, good-through date, wire instructions, tenant branding)
+- [ ] Server: sendBorrowerMaturityNotice email (HTML template, triggered from payoff request)
+- [ ] Client: /payoff-requests list page (status filter, search, sortable table)
+- [ ] Client: Payoff Request detail drawer/page (status timeline, PDF download, send email button)
+- [ ] Client: "Request Payoff" button on Maturing Soon loans (LoanDetail + MaturityAlerts)
+- [ ] Client: Sidebar nav link for Payoff Requests with pending count badge
 - [ ] Client: "Send Test Digest Now" button in Tenant Config Daily Deals Digest card
 
 ## Audit Pass — Genuinely Unbuilt Items (Batch 71)
@@ -4787,44 +4787,3 @@
 - [x] Wire refetchValidation() after upsert success in handleSave (re-validate on save)
 - [x] Fix hmdaPendingOnly + hmdaNeedsCorrection missing from SidebarGroup props (runtime error)
 - [x] Add robots.txt to client/public (disallow all indexing during development)
-
-## Batch 72 — Triage History + Dashboard HMDA Pending Count
-- [x] listTriageHistory tRPC procedure (per-record, tenant-scoped)
-- [x] listTriageHistoryByYear tRPC procedure (full year view)
-- [x] Triage History panel in Validation Report (HmdaLar.tsx)
-- [x] HMDA Pending Review count card on Dashboard (amber badge, breakdown description)
-- [x] ClipboardList icon added to Dashboard imports
-- [x] 14/14 tests pass (batch72.test.ts)
-
-## Batch 73 — Triage History CSV + Reviewed-by-me filter + Pending Review Banner
-- [x] triageHistoryCsv tRPC procedure (full-year CSV export)
-- [x] "Reviewed by me" filter toggle on Triage History panel
-- [x] CSV export button on Triage History full-year view
-- [x] Dismissible HMDA pending review alert banner in HmdaLar.tsx
-- [x] 16/16 tests pass (batch73.test.ts)
-
-## Batch 74 — Triage History UX Enhancements
-- [x] Persist HMDA pending review banner dismissal to localStorage (survives page refresh)
-- [x] "Jump to record" link in each Triage History row (opens record edit form)
-- [x] Date-range filter on Triage History panel (Last 7 / 30 / 90 days presets + All)
-- [x] 26/26 tests pass (batch74.test.ts)
-- [x] Fix: activityYear → filingYear, recordStatus → status in pendingReviewCount/listTriageHistoryByYear procedures
-- [x] Fix: applicationNumber → uli in triage history procedures
-
-## Batch 75 — Triage History Polish
-- [x] "Clear dismissal" link to re-show the HMDA pending review banner for a given year
-- [x] Row-count badge on Triage History card header (e.g. "12 of 47 entries")
-- [x] Extend date-range filter to CSV export (pass sinceDate to triageHistoryCsv procedure)
-- [x] 22/22 tests pass (batch75.test.ts)
-
-## Batch 76 — Triage History Deep-link & Filter UX
-- [x] "Copy link" button per Triage History row (copies /hmda?year=Y&record=ID to clipboard)
-- [x] Active filter summary in CSV filename (e.g. hmda-triage-history-2026-last30d-mine.csv)
-- [x] "Reset filters" button visible only when date-range ≠ All or "Reviewed by me" is on
-- [x] 24/24 tests pass (batch76.test.ts)
-
-## Batch 77 — Triage History Deep-link Round-trip & Copy UX
-- [x] Handle ?record= on page load — auto-open edit dialog for that HMDA record ID
-- [x] "Copy all links" button in Triage History header — copies all visible deep-links as newline list
-- [x] "Copied!" tooltip on per-row Copy link button (1.5s, inline, no need to look away)
-- [x] 23/23 tests pass (batch77.test.ts)

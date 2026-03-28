@@ -7,7 +7,7 @@
  *  - Multi-step data entry form (6 sections)
  *  - LAR export (FFIEC pipe-delimited CSV)
  */
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { toast } from "sonner";
@@ -36,7 +36,6 @@ import {
   ClipboardList, Download, Plus, Search, RefreshCw, CheckCircle2,
   AlertCircle, AlertTriangle, FileText, TrendingUp, ChevronLeft, ChevronRight, Trash2,
   Send, Eye, RotateCcw, Lock, Upload, ShieldCheck, Wand2, Pencil, XCircle, Mail, PartyPopper,
-  History, User, X, Copy, Link2,
 } from "lucide-react";
 
 // ─── Chart.js (12-week completeness trend) ───────────────────────────────────
@@ -1403,60 +1402,6 @@ export default function HmdaLar() {
     { enabled: showAnnualFiling }
   );
 
-  // Batch 72: Triage History panel
-  const [showTriageHistory, setShowTriageHistory] = useState(false);
-  const [triageFilterMe, setTriageFilterMe] = useState(false);
-  // Batch 74: Date-range filter — 0 = All, 7/30/90 = last N days
-  const [triageDateRange, setTriageDateRange] = useState<0 | 7 | 30 | 90>(0);
-  const { data: triageHistoryData, isLoading: triageHistoryLoading } = trpc.hmda.listTriageHistoryByYear.useQuery(
-    { filingYear: year },
-    { enabled: showTriageHistory },
-  );
-  // Batch 73/75: Triage CSV export — passes sinceDate when a date-range filter is active
-  const triageCsvSinceDate = triageDateRange > 0
-    ? new Date(Date.now() - triageDateRange * 24 * 60 * 60 * 1000).toISOString()
-    : undefined;
-  const { refetch: refetchTriageCsv, isFetching: triageCsvFetching } =
-    trpc.hmda.triageHistoryCsv.useQuery(
-      { filingYear: year, sinceDate: triageCsvSinceDate },
-      { enabled: false },
-    );
-  // Batch 73/74: Pending review count for dismissible banner
-  // Batch 74: Persist dismissal to localStorage keyed by filing year
-  const BANNER_DISMISS_KEY = `hmda-pending-banner-dismissed-${year}`;
-  const [pendingBannerDismissed, setPendingBannerDismissed] = useState(
-    () => localStorage.getItem(BANNER_DISMISS_KEY) === "1"
-  );
-  const dismissBanner = () => {
-    localStorage.setItem(BANNER_DISMISS_KEY, "1");
-    setPendingBannerDismissed(true);
-  };
-  const { data: pendingReviewData } = trpc.hmda.pendingReviewCount.useQuery(
-    { filingYear: year },
-    { staleTime: 60_000 },
-  );
-
-  // Batch 77: "Copied!" tooltip state — tracks which row's copy button was last clicked
-  const [copiedRowId, setCopiedRowId] = useState<number | null>(null);
-
-  // Batch 77: Deep-link on mount — read ?record= and auto-open the edit dialog
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const recordId = params.get("record");
-    if (recordId) {
-      const id = parseInt(recordId, 10);
-      if (!isNaN(id)) {
-        void openFixForm(id);
-        // Clean up the URL so refreshing doesn't re-open the dialog
-        const url = new URL(window.location.href);
-        url.searchParams.delete("record");
-        window.history.replaceState({}, "", url.toString());
-      }
-    }
-  // openFixForm is stable (defined above), year is stable for the page lifetime
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const batchPrefillMutation = trpc.hmda.batchPrefillFromDeals.useMutation({
     onSuccess: (data) => {
       if (data.created > 0) {
@@ -1539,45 +1484,6 @@ export default function HmdaLar() {
       )}
       {/* Stats */}
       <StatsRow filingYear={filingYear} />
-
-      {/* Batch 73: Dismissible pending review banner */}
-      {!pendingBannerDismissed && pendingReviewData && (pendingReviewData.pendingCount + pendingReviewData.needsCorrectionCount) > 0 && (
-        <div className="flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" />
-            <div className="text-sm">
-              <span className="font-semibold text-amber-800 dark:text-amber-300">
-                {pendingReviewData.pendingCount + pendingReviewData.needsCorrectionCount} records need review
-              </span>
-              <span className="text-amber-700 dark:text-amber-400 ml-2">
-                {pendingReviewData.pendingCount > 0 && `${pendingReviewData.pendingCount} pending`}
-                {pendingReviewData.pendingCount > 0 && pendingReviewData.needsCorrectionCount > 0 && " · "}
-                {pendingReviewData.needsCorrectionCount > 0 && `${pendingReviewData.needsCorrectionCount} needs correction`}
-              </span>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 text-xs border-amber-400 text-amber-800 hover:bg-amber-100 dark:text-amber-300 dark:border-amber-600"
-              onClick={() => {
-                // Switch to validation tab and set the needs correction filter
-                setValReviewFilter("needs_correction");
-              }}
-            >
-              Review now
-            </Button>
-            <button
-              className="text-amber-500 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-200 p-1 rounded"
-              onClick={() => dismissBanner()}
-              aria-label="Dismiss"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Page-level tabs: Records | Validation Report */}
       <Tabs value={pageTab} onValueChange={v => setPageTab(v as "records" | "validation")}>
@@ -2253,276 +2159,18 @@ export default function HmdaLar() {
         </TabsContent>
       </Tabs>
 
-      {/* Batch 72/73: Triage History Panel */}
-      <Card className="border-slate-200 dark:border-slate-700">
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <History className="h-4 w-4 text-muted-foreground" />
-              <CardTitle className="text-sm font-semibold">Triage History</CardTitle>
-              <span className="text-xs text-muted-foreground">— review status changes for {year}</span>
-              {/* Batch 75: Row-count badge — rendered after displayEntries is computed below */}
-            </div>
-            <div className="flex items-center gap-2">
-              {/* Batch 74: Date-range filter pill group */}
-              <div className="flex items-center gap-0.5 rounded-md border border-input bg-background px-1 h-7">
-                {([0, 7, 30, 90] as const).map(d => (
-                  <button
-                    key={d}
-                    className={`h-5 px-2 text-xs rounded transition-colors ${
-                      triageDateRange === d
-                        ? "bg-primary text-primary-foreground font-medium"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                    onClick={() => setTriageDateRange(d)}
-                  >
-                    {d === 0 ? "All" : `${d}d`}
-                  </button>
-                ))}
-              </div>
-              {/* Batch 73: Reviewed-by-me filter */}
-              <Button
-                variant={triageFilterMe ? "default" : "outline"}
-                size="sm"
-                className="h-7 text-xs"
-                onClick={() => setTriageFilterMe(v => !v)}
-              >
-                <User className="h-3 w-3 mr-1" />
-                {triageFilterMe ? "My reviews ✓" : "Reviewed by me"}
-              </Button>
-              {/* Batch 76: Reset filters — only visible when any filter is active */}
-              {(triageDateRange !== 0 || triageFilterMe) && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 text-xs text-muted-foreground hover:text-foreground"
-                  onClick={() => { setTriageDateRange(0); setTriageFilterMe(false); }}
-                  title="Clear all filters"
-                >
-                  <X className="h-3 w-3 mr-1" />
-                  Reset filters
-                </Button>
-              )}
-              {/* Batch 77: Copy all visible deep-links as newline-separated list */}
-              {showTriageHistory && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 text-xs text-muted-foreground hover:text-foreground"
-                  title="Copy all visible record links"
-                  onClick={() => {
-                    const entries = triageHistoryData?.entries ?? [];
-                    const cutoff = triageDateRange > 0
-                      ? Date.now() - triageDateRange * 24 * 60 * 60 * 1000
-                      : null;
-                    const visible = entries.filter(e => {
-                      if (triageFilterMe && e.reviewerEmail !== user?.email && e.reviewerName !== user?.name) return false;
-                      if (cutoff && e.updatedAt && new Date(e.updatedAt).getTime() < cutoff) return false;
-                      return true;
-                    });
-                    if (visible.length === 0) { toast.info("No visible entries to copy."); return; }
-                    const links = visible
-                      .map(e => `${window.location.origin}/hmda?year=${year}&record=${e.hmdaDataId}`)
-                      .join("\n");
-                    navigator.clipboard.writeText(links)
-                      .then(() => toast.success(`Copied ${visible.length} link${visible.length !== 1 ? "s" : ""} to clipboard.`))
-                      .catch(() => toast.error("Could not copy links."));
-                  }}
-                >
-                  <Copy className="h-3 w-3 mr-1" />
-                  Copy all links
-                </Button>
-              )}
-              {/* Batch 73/76: CSV export — filename includes active filter summary */}
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 text-xs"
-                disabled={triageCsvFetching}
-                onClick={async () => {
-                  const result = await refetchTriageCsv();
-                  const csv = result.data?.csv;
-                  if (!csv) { toast.error("No triage history to export."); return; }
-                  const blob = new Blob([csv], { type: "text/csv" });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement("a");
-                  // Batch 76: build a self-describing filename from active filters
-                  const rangeSuffix = triageDateRange > 0 ? `-last${triageDateRange}d` : "";
-                  const meSuffix = triageFilterMe ? "-mine" : "";
-                  a.download = `hmda-triage-history-${year}${rangeSuffix}${meSuffix}.csv`;
-                  a.href = url;
-                  a.click();
-                  URL.revokeObjectURL(url);
-                  toast.success("Triage history CSV downloaded.");
-                }}
-              >
-                <Download className="h-3 w-3 mr-1" />
-                {triageCsvFetching ? "Exporting…" : "Export CSV"}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs"
-                onClick={() => setShowTriageHistory(v => !v)}
-              >
-                {showTriageHistory ? "Hide" : "Show"}
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-        {showTriageHistory && (
-          <CardContent className="pt-0">
-            {triageHistoryLoading ? (
-              <p className="text-xs text-muted-foreground py-4 text-center">Loading history…</p>
-            ) : !triageHistoryData?.entries.length ? (
-              <p className="text-xs text-muted-foreground py-4 text-center">No triage activity recorded yet for {year}.</p>
-            ) : (() => {
-              // Batch 74: apply date-range + reviewed-by-me filters
-              const cutoff = triageDateRange > 0
-                ? Date.now() - triageDateRange * 24 * 60 * 60 * 1000
-                : null;
-              const displayEntries = (triageHistoryData?.entries ?? []).filter(e => {
-                if (triageFilterMe && e.reviewerEmail !== user?.email && e.reviewerName !== user?.name) return false;
-                if (cutoff && e.updatedAt && new Date(e.updatedAt).getTime() < cutoff) return false;
-                return true;
-              });
-              // Batch 75: Row-count badge shown inline before the table
-              const totalEntries = triageHistoryData?.entries.length ?? 0;
-              const rowCountBadge = (
-                <span className="text-xs text-muted-foreground">
-                  {displayEntries.length === totalEntries
-                    ? `${totalEntries} ${totalEntries === 1 ? 'entry' : 'entries'}`
-                    : `${displayEntries.length} of ${totalEntries} entries`}
-                </span>
-              );
-              const emptyMsg = triageFilterMe && triageDateRange > 0
-                ? `No triage activity by you in the last ${triageDateRange} days for ${year}.`
-                : triageFilterMe
-                ? `No triage activity by you for ${year}.`
-                : triageDateRange > 0
-                ? `No triage activity in the last ${triageDateRange} days for ${year}.`
-                : `No triage activity recorded yet for ${year}.`;
-              return displayEntries.length === 0 ? (
-                <div>
-                  <div className="flex justify-end pb-1">{rowCountBadge}</div>
-                  <p className="text-xs text-muted-foreground py-4 text-center">{emptyMsg}</p>
-                </div>
-              ) : (
-              <div>
-                <div className="flex justify-end pb-1">{rowCountBadge}</div>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="text-xs w-32">Application #</TableHead>
-                    <TableHead className="text-xs w-36">Status Set</TableHead>
-                    <TableHead className="text-xs">Reviewer</TableHead>
-                    <TableHead className="text-xs w-44">Changed At</TableHead>
-                    <TableHead className="text-xs">Notes</TableHead>
-                    {/* Batch 76: Copy link column */}
-                    <TableHead className="text-xs w-10" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {displayEntries.map(entry => (
-                    <TableRow key={entry.id} className="text-xs">
-                      {/* Batch 74: Jump-to-record — opens the edit dialog */}
-                      <TableCell className="font-mono">
-                        <button
-                          className="text-primary underline underline-offset-2 hover:text-primary/80 text-left"
-                          onClick={() => openFixForm(entry.hmdaDataId)}
-                          title="Open record for editing"
-                        >
-                          {entry.applicationNumber ?? `ID ${entry.hmdaDataId}`}
-                        </button>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={{
-                            reviewed: "border-green-500 text-green-700 dark:text-green-400",
-                            approved: "border-blue-500 text-blue-700 dark:text-blue-400",
-                            needs_correction: "border-red-500 text-red-700 dark:text-red-400",
-                            pending: "border-amber-500 text-amber-700 dark:text-amber-400",
-                          }[entry.reviewStatus] ?? ""}
-                        >
-                          {entry.reviewStatus.replace("_", " ")}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1">
-                          <User className="h-3 w-3 text-muted-foreground" />
-                          <span>{entry.reviewerName ?? entry.reviewerEmail ?? "Unknown"}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {entry.updatedAt ? new Date(entry.updatedAt).toLocaleString() : "—"}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground max-w-xs truncate">
-                        {entry.notes ?? "—"}
-                      </TableCell>
-                      {/* Batch 76/77: Copy deep-link with "Copied!" tooltip */}
-                      <TableCell>
-                        <div className="relative inline-flex items-center">
-                          <button
-                            className="text-muted-foreground hover:text-foreground transition-colors"
-                            title="Copy link to this record"
-                            onClick={() => {
-                              const url = `${window.location.origin}/hmda?year=${year}&record=${entry.hmdaDataId}`;
-                              navigator.clipboard.writeText(url).then(() => {
-                                setCopiedRowId(entry.hmdaDataId);
-                                setTimeout(() => setCopiedRowId(null), 1500);
-                                toast.success("Link copied to clipboard.");
-                              }).catch(() => {
-                                toast.error("Could not copy link.");
-                              });
-                            }}
-                          >
-                            <Link2 className="h-3 w-3" />
-                          </button>
-                          {copiedRowId === entry.hmdaDataId && (
-                            <span className="absolute -top-6 left-1/2 -translate-x-1/2 bg-foreground text-background text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap pointer-events-none z-10">
-                              Copied!
-                            </span>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              </div>
-              );
-            })()}
-          </CardContent>
-        )}
-      </Card>
-
       {/* HMDA Compliance Note */}
       <Card className="border-amber-200 bg-amber-50 dark:bg-amber-950/20">
         <CardContent className="pt-4 pb-4">
           <div className="flex gap-3">
             <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-            <div className="text-sm flex-1">
+            <div className="text-sm">
               <p className="font-medium text-amber-800 dark:text-amber-400">HMDA Filing Reminder</p>
               <p className="text-amber-700 dark:text-amber-500 mt-1">
                 Annual LAR submissions are due to the CFPB by March 1 of the year following the collection year.
                 Ensure all records are marked "Submitted" before exporting the FFIEC pipe-delimited file for upload
                 to the <a href="https://ffiec.cfpb.gov" target="_blank" rel="noopener noreferrer" className="underline">HMDA Filing Platform</a>.
               </p>
-              {/* Batch 75: Clear banner dismissal link */}
-              {pendingBannerDismissed && (
-                <p className="mt-2">
-                  <button
-                    className="text-xs text-amber-600 dark:text-amber-400 underline underline-offset-2 hover:text-amber-800 dark:hover:text-amber-200"
-                    onClick={() => {
-                      localStorage.removeItem(BANNER_DISMISS_KEY);
-                      setPendingBannerDismissed(false);
-                    }}
-                  >
-                    Re-show pending review banner for {year}
-                  </button>
-                </p>
-              )}
             </div>
           </div>
         </CardContent>

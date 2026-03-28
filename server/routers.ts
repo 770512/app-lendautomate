@@ -69,8 +69,6 @@ import { copilotRouter } from "./routers/copilot";
 import { aiRouter } from "./routers/ai";
 import { promptLibraryRouter } from "./routers/promptLibrary";
 import { auditLogRouter } from "./modules/notifications/routers/auditLogRouter";
-import { alertsRouter } from "./modules/notifications/routers/alertsRouter";
-import { complianceReportRouter } from "./modules/notifications/routers/complianceReportRouter";
 import { buildHtmlEmail, type SuspiciousLoan } from "./suspicious-login-digest-cron";
 import { storagePut } from "./storage";
 import {
@@ -1525,8 +1523,6 @@ export const appRouter = router({
   pos: posRouter,
   tranches: tranchesRouter,
   auditLog: auditLogRouter,
-  notificationAlerts: alertsRouter,
-  complianceReport: complianceReportRouter,
   promptLibrary: promptLibraryRouter,
   copilot: copilotRouter,
   ai: aiRouter,

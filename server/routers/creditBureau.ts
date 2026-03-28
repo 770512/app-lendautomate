@@ -6,7 +6,6 @@ import { creditReports, deals, tenantSettings, tradelineDisputes, dealNotes, use
 import { notifyOwner } from "../_core/notification";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getIntegrationValue } from "./integrations";
-import { createAuditLog } from "../db";
 import { storagePut } from "../storage";
 import PDFDocument from "pdfkit";
 
@@ -623,25 +622,6 @@ export const creditBureauRouter = router({
       });
 
       const reportId = (inserted as any).insertId as number;
-      // Audit log: record who initiated the pull (non-blocking — never fail the pull on audit error)
-      createAuditLog({
-        tenantId: tenantId ?? null,
-        userId: ctx.user.id ? Number(ctx.user.id) : null,
-        userEmail: ctx.user.email ?? null,
-        entityType: "credit_report",
-        entityId: String(reportId),
-        action: "credit_pull_initiated",
-        before: null,
-        after: {
-          dealId: input.dealId,
-          provider: input.bureauProvider,
-          pullType: input.pullType,
-          bureaus: input.bureaus,
-          borrowerName: input.borrowerName,
-        },
-        ipAddress: ip,
-        metadata: null,
-      }).catch(() => {});
       // On success: update to completed; on failure: set errorMessage and update to error
       try {
         let result;
