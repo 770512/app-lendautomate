@@ -92,21 +92,48 @@ const FORGE_BASE_URL =
   "https://forge.butterfly-effect.dev";
 const MAPS_PROXY_URL = `${FORGE_BASE_URL}/v1/maps/proxy`;
 
-function loadMapScript() {
-  return new Promise(resolve => {
+// Singleton promise — the Maps script is injected at most once per page lifetime.
+// Multiple MapView instances (or HMR re-mounts) all await the same promise.
+let _mapsLoadPromise: Promise<void> | null = null;
+
+function loadMapScript(): Promise<void> {
+  // If the API is already present on the window, resolve immediately.
+  if (window.google?.maps) {
+    return Promise.resolve();
+  }
+  // If a load is already in-flight, return the same promise.
+  if (_mapsLoadPromise) {
+    return _mapsLoadPromise;
+  }
+  // Guard against a stale <script> tag that a previous render may have left in
+  // the DOM (e.g. React Strict Mode double-invoke or HMR).
+  const existing = document.querySelector(
+    `script[src*="maps/api/js"]`
+  ) as HTMLScriptElement | null;
+  if (existing) {
+    _mapsLoadPromise = new Promise<void>((resolve) => {
+      if (window.google?.maps) {
+        resolve();
+      } else {
+        existing.addEventListener("load", () => resolve(), { once: true });
+      }
+    });
+    return _mapsLoadPromise;
+  }
+  _mapsLoadPromise = new Promise<void>((resolve, reject) => {
     const script = document.createElement("script");
     script.src = `${MAPS_PROXY_URL}/maps/api/js?key=${API_KEY}&v=weekly&libraries=marker,places,geocoding,geometry`;
     script.async = true;
     script.crossOrigin = "anonymous";
-    script.onload = () => {
-      resolve(null);
-      script.remove(); // Clean up immediately
-    };
+    script.onload = () => resolve();
     script.onerror = () => {
+      _mapsLoadPromise = null; // allow retry on next mount
       console.error("Failed to load Google Maps script");
+      reject(new Error("Google Maps script failed to load"));
     };
     document.head.appendChild(script);
   });
+  return _mapsLoadPromise;
 }
 
 interface MapViewProps {
