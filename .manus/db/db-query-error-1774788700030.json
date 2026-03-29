@@ -1,0 +1,8 @@
+{
+  "query": "SELECT t.id, t.name, COUNT(d.id) as deal_count\nFROM tenants t\nLEFT JOIN deals d ON d.tenant_id = t.id\nGROUP BY t.id, t.name\nORDER BY deal_count DESC\nLIMIT 15;\n\nSELECT u.id, u.email, u.tenant_id, t.name as tenant_name\nFROM users u\nJOIN tenants t ON t.id = u.tenant_id\nORDER BY u.id\nLIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT t.id, t.name, COUNT(d.id) as deal_count\nFROM tenants t\nLEFT JOIN deals d ON d.tenant_id = t.id\nGROUP BY t.id, t.name\nORDER BY deal_count DESC\nLIMIT 15;\n\nSELECT u.id, u.email, u.tenant_id, t.name as tenant_name\nFROM users u\nJOIN tenants t ON t.id = u.tenant_id\nORDER BY u.id\nLIMIT 10;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'd.tenant_id' in 'on clause'"
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "query": "SELECT id, loanNumber, borrowerFirstName, borrowerLastName, loanAmount, stage, productType, createdAt\nFROM deals WHERE tenantId = 150001 ORDER BY id LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, loanNumber, borrowerFirstName, borrowerLastName, loanAmount, stage, productType, createdAt\nFROM deals WHERE tenantId = 150001 ORDER BY id LIMIT 10;",
+  "rows": [
+    {
+      "id": "210001",
+      "loanNumber": "APP-1774448760806",
+      "borrowerFirstName": "Unknown",
+      "borrowerLastName": "",
+      "loanAmount": "0.00",
+      "stage": "application",
+      "productType": "bridge",
+      "createdAt": "2026-03-25 14:26:00"
+    },
+    {
+      "id": "210002",
+      "loanNumber": "LN-2026-150001-532033",
+      "borrowerFirstName": "John",
+      "borrowerLastName": "Smith",
+      "loanAmount": "350000.00",
+      "stage": "funded",
+      "productType": "bridge",
+      "createdAt": "2026-03-25 15:05:00"
+    },
+    {
+      "id": "210003",
+      "loanNumber": "APP-1774455017036",
+      "borrowerFirstName": "Alice",
+      "borrowerLastName": "Johnson",
+      "loanAmount": "0.00",
+      "stage": "application",
+      "productType": "bridge",
+      "createdAt": "2026-03-25 16:10:17"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tloanNumber\tborrowerFirstName\tborrowerLastName\tloanAmount\tstage\tproductType\tcreatedAt\n210001\tAPP-1774448760806\tUnknown\t\t0.00\tapplication\tbridge\t2026-03-25 14:26:00\n210002\tLN-2026-150001-532033\tJohn\tSmith\t350000.00\tfunded\tbridge\t2026-03-25 15:05:00\n210003\tAPP-1774455017036\tAlice\tJohnson\t0.00\tapplication\tbridge\t2026-03-25 16:10:17\n",
+  "stderr": "",
+  "execution_time_ms": 1526
+}

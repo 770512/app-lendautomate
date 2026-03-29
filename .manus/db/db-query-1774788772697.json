@@ -1,0 +1,378 @@
+{
+  "query": "DESCRIBE loans;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute DESCRIBE loans;",
+  "rows": [
+    {
+      "Field": "id",
+      "Type": "int",
+      "Null": "NO",
+      "Key": "PRI",
+      "Default": "NULL",
+      "Extra": "auto_increment"
+    },
+    {
+      "Field": "dealId",
+      "Type": "int",
+      "Null": "NO",
+      "Key": "UNI",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "tenantId",
+      "Type": "int",
+      "Null": "NO",
+      "Key": "MUL",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "loanNumber",
+      "Type": "varchar(50)",
+      "Null": "NO",
+      "Key": "MUL",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "borrowerFirstName",
+      "Type": "varchar(100)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "borrowerLastName",
+      "Type": "varchar(100)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "borrowerEmail",
+      "Type": "varchar(320)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "borrowerPhone",
+      "Type": "varchar(30)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "productType",
+      "Type": "varchar(100)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "bridge",
+      "Extra": ""
+    },
+    {
+      "Field": "paymentType",
+      "Type": "enum('interest_only','amortizing','balloon')",
+      "Null": "NO",
+      "Key": "",
+      "Default": "interest_only",
+      "Extra": ""
+    },
+    {
+      "Field": "originalPrincipal",
+      "Type": "decimal(15,2)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "currentPrincipal",
+      "Type": "decimal(15,2)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "interestRate",
+      "Type": "decimal(6,4)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "termMonths",
+      "Type": "int",
+      "Null": "NO",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "amortizationMonths",
+      "Type": "int",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "paymentFrequency",
+      "Type": "enum('monthly','quarterly','semi_annual','annual')",
+      "Null": "NO",
+      "Key": "",
+      "Default": "monthly",
+      "Extra": ""
+    },
+    {
+      "Field": "currency",
+      "Type": "enum('USD','CAD')",
+      "Null": "NO",
+      "Key": "",
+      "Default": "USD",
+      "Extra": ""
+    },
+    {
+      "Field": "jurisdiction",
+      "Type": "varchar(10)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "fundedDate",
+      "Type": "timestamp",
+      "Null": "NO",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "firstPaymentDate",
+      "Type": "timestamp",
+      "Null": "NO",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "maturityDate",
+      "Type": "timestamp",
+      "Null": "NO",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "lastPaymentDate",
+      "Type": "timestamp",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "paidOffDate",
+      "Type": "timestamp",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "accruedInterest",
+      "Type": "decimal(15,2)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "0.00",
+      "Extra": ""
+    },
+    {
+      "Field": "totalInterestPaid",
+      "Type": "decimal(15,2)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "0.00",
+      "Extra": ""
+    },
+    {
+      "Field": "totalPrincipalPaid",
+      "Type": "decimal(15,2)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "0.00",
+      "Extra": ""
+    },
+    {
+      "Field": "totalFeesPaid",
+      "Type": "decimal(15,2)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "0.00",
+      "Extra": ""
+    },
+    {
+      "Field": "reserveBalance",
+      "Type": "decimal(15,2)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "0.00",
+      "Extra": ""
+    },
+    {
+      "Field": "status",
+      "Type": "enum('active','delinquent','default','paid_off','foreclosure','charged_off')",
+      "Null": "NO",
+      "Key": "MUL",
+      "Default": "active",
+      "Extra": ""
+    },
+    {
+      "Field": "daysDelinquent",
+      "Type": "int",
+      "Null": "NO",
+      "Key": "",
+      "Default": "0",
+      "Extra": ""
+    },
+    {
+      "Field": "lastPaymentAmount",
+      "Type": "decimal(15,2)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "nextPaymentDate",
+      "Type": "timestamp",
+      "Null": "YES",
+      "Key": "MUL",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "nextPaymentAmount",
+      "Type": "decimal(15,2)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "prepaymentPenalty",
+      "Type": "tinyint(1)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "0",
+      "Extra": ""
+    },
+    {
+      "Field": "prepaymentMonths",
+      "Type": "int",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "assignedSV",
+      "Type": "int",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "createdAt",
+      "Type": "timestamp",
+      "Null": "NO",
+      "Key": "",
+      "Default": "CURRENT_TIMESTAMP",
+      "Extra": ""
+    },
+    {
+      "Field": "updatedAt",
+      "Type": "timestamp",
+      "Null": "NO",
+      "Key": "",
+      "Default": "CURRENT_TIMESTAMP",
+      "Extra": "DEFAULT_GENERATED on update CURRENT_TIMESTAMP"
+    },
+    {
+      "Field": "constructionBudget",
+      "Type": "decimal(15,2)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "numberOfDraws",
+      "Type": "int",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "holdbackBalance",
+      "Type": "decimal(15,2)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "autoPayEnabled",
+      "Type": "tinyint(1)",
+      "Null": "NO",
+      "Key": "MUL",
+      "Default": "0",
+      "Extra": ""
+    },
+    {
+      "Field": "autoPayMandateId",
+      "Type": "int",
+      "Null": "YES",
+      "Key": "MUL",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "nsfCountThisYear",
+      "Type": "int",
+      "Null": "NO",
+      "Key": "",
+      "Default": "0",
+      "Extra": ""
+    },
+    {
+      "Field": "smsOptedOut",
+      "Type": "tinyint(1)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "0",
+      "Extra": ""
+    },
+    {
+      "Field": "smsOptedOutAt",
+      "Type": "timestamp",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    }
+  ],
+  "messages": [],
+  "stdout": "Field\tType\tNull\tKey\tDefault\tExtra\nid\tint\tNO\tPRI\tNULL\tauto_increment\ndealId\tint\tNO\tUNI\tNULL\t\ntenantId\tint\tNO\tMUL\tNULL\t\nloanNumber\tvarchar(50)\tNO\tMUL\tNULL\t\nborrowerFirstName\tvarchar(100)\tNO\t\tNULL\t\nborrowerLastName\tvarchar(100)\tNO\t\tNULL\t\nborrowerEmail\tvarchar(320)\tYES\t\tNULL\t\nborrowerPhone\tvarchar(30)\tYES\t\tNULL\t\nproductType\tvarchar(100)\tNO\t\tbridge\t\npaymentType\tenum('interest_only','amortizing','balloon')\tNO\t\tinterest_only\t\noriginalPrincipal\tdecimal(15,2)\tNO\t\tNULL\t\ncurrentPrincipal\tdecimal(15,2)\tNO\t\tNULL\t\ninterestRate\tdecimal(6,4)\tNO\t\tNULL\t\ntermMonths\tint\tNO\t\tNULL\t\namortizationMonths\tint\tYES\t\tNULL\t\npaymentFrequency\tenum('monthly','quarterly','semi_annual','annual')\tNO\t\tmonthly\t\ncurrency\tenum('USD','CAD')\tNO\t\tUSD\t\njurisdiction\tvarchar(10)\tYES\t\tNULL\t\nfundedDate\ttimestamp\tNO\t\tNULL\t\nfirstPaymentDate\ttimestamp\tNO\t\tNULL\t\nmaturityDate\ttimestamp\tNO\t\tNULL\t\nlastPaymentDate\ttimestamp\tYES\t\tNULL\t\npaidOffDate\ttimestamp\tYES\t\tNULL\t\naccruedInterest\tdecimal(15,2)\tNO\t\t0.00\t\ntotalInterestPaid\tdecimal(15,2)\tNO\t\t0.00\t\ntotalPrincipalPaid\tdecimal(15,2)\tNO\t\t0.00\t\ntotalFeesPaid\tdecimal(15,2)\tNO\t\t0.00\t\nreserveBalance\tdecimal(15,2)\tNO\t\t0.00\t\nstatus\tenum('active','delinquent','default','paid_off','foreclosure','charged_off')\tNO\tMUL\tactive\t\ndaysDelinquent\tint\tNO\t\t0\t\nlastPaymentAmount\tdecimal(15,2)\tYES\t\tNULL\t\nnextPaymentDate\ttimestamp\tYES\tMUL\tNULL\t\nnextPaymentAmount\tdecimal(15,2)\tYES\t\tNULL\t\nprepaymentPenalty\ttinyint(1)\tNO\t\t0\t\nprepaymentMonths\tint\tYES\t\tNULL\t\nassignedSV\tint\tYES\t\tNULL\t\ncreatedAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t\nupdatedAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\tDEFAULT_GENERATED on update CURRENT_TIMESTAMP\nconstructionBudget\tdecimal(15,2)\tYES\t\tNULL\t\nnumberOfDraws\tint\tYES\t\tNULL\t\nholdbackBalance\tdecimal(15,2)\tYES\t\tNULL\t\nautoPayEnabled\ttinyint(1)\tNO\tMUL\t0\t\nautoPayMandateId\tint\tYES\tMUL\tNULL\t\nnsfCountThisYear\tint\tNO\t\t0\t\nsmsOptedOut\ttinyint(1)\tNO\t\t0\t\nsmsOptedOutAt\ttimestamp\tYES\t\tNULL\t\n",
+  "stderr": "",
+  "execution_time_ms": 1577
+}

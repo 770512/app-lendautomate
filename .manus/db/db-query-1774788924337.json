@@ -1,0 +1,15 @@
+{
+  "query": "SELECT \n  (SELECT COUNT(*) FROM deals WHERE tenantId = 150001) as deals,\n  (SELECT COUNT(*) FROM loans WHERE tenantId = 150001) as loans,\n  (SELECT COUNT(*) FROM leads WHERE tenantId = 150001) as leads;\n\nUPDATE tenants SET lastActiveAt = NOW() WHERE id = 150001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT \n  (SELECT COUNT(*) FROM deals WHERE tenantId = 150001) as deals,\n  (SELECT COUNT(*) FROM loans WHERE tenantId = 150001) as loans,\n  (SELECT COUNT(*) FROM leads WHERE tenantId = 150001) as leads;\n\nUPDATE tenants SET lastActiveAt = NOW() WHERE id = 150001;",
+  "rows": [
+    {
+      "deals": "11",
+      "loans": "3",
+      "leads": "13"
+    }
+  ],
+  "messages": [],
+  "stdout": "deals\tloans\tleads\n11\t3\t13\n",
+  "stderr": "",
+  "execution_time_ms": 1777
+}

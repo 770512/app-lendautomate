@@ -1,0 +1,9 @@
+{
+  "query": "INSERT INTO loans (tenantId, dealId, loanNumber, borrowerFirstName, borrowerLastName, borrowerEmail, borrowerPhone, productType, paymentType, originalPrincipal, currentPrincipal, interestRate, termMonths, paymentFrequency, currency, jurisdiction, fundedDate, firstPaymentDate, maturityDate, status)\nSELECT 150001, d.id, CONCAT('LN-ACT-150001-', d.id), d.borrowerFirstName, d.borrowerLastName, d.borrowerEmail, d.borrowerPhone, d.productType, 'interest_only', d.loanAmount, d.loanAmount, d.interestRate, d.termMonths, 'monthly', 'USD', 'US', d.createdAt, d.createdAt + INTERVAL 1 MONTH, d.createdAt + INTERVAL d.termMonths MONTH, 'active'\nFROM deals d WHERE d.tenantId = 150001 AND d.stage = 'funded' AND d.loanNumber LIKE 'LN-2026-150001-D%'\nLIMIT 2;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute INSERT INTO loans (tenantId, dealId, loanNumber, borrowerFirstName, borrowerLastName, borrowerEmail, borrowerPhone, productType, paymentType, originalPrincipal, currentPrincipal, interestRate, termMonths, paymentFrequency, currency, jurisdiction, fundedDate, firstPaymentDate, maturityDate, status)\nSELECT 150001, d.id, CONCAT('LN-ACT-150001-', d.id), d.borrowerFirstName, d.borrowerLastName, d.borrowerEmail, d.borrowerPhone, d.productType, 'interest_only', d.loanAmount, d.loanAmount, d.interestRate, d.termMonths, 'monthly', 'USD', 'US', d.createdAt, d.createdAt + INTERVAL 1 MONTH, d.createdAt + INTERVAL d.termMonths MONTH, 'active'\nFROM deals d WHERE d.tenantId = 150001 AND d.stage = 'funded' AND d.loanNumber LIKE 'LN-2026-150001-D%'\nLIMIT 2;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1656
+}

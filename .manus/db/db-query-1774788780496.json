@@ -1,0 +1,37 @@
+{
+  "query": "SELECT MAX(id) as max_deal_id FROM deals;\nSELECT MAX(id) as max_loan_id FROM loans;\nSELECT MAX(id) as max_lead_id FROM leads;\nSELECT id, loanNumber FROM deals WHERE tenantId = 150001 ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT MAX(id) as max_deal_id FROM deals;\nSELECT MAX(id) as max_loan_id FROM loans;\nSELECT MAX(id) as max_lead_id FROM leads;\nSELECT id, loanNumber FROM deals WHERE tenantId = 150001 ORDER BY id;",
+  "rows": [
+    {
+      "max_deal_id": "240023"
+    },
+    {
+      "max_deal_id": "max_loan_id"
+    },
+    {
+      "max_deal_id": "150006"
+    },
+    {
+      "max_deal_id": "max_lead_id"
+    },
+    {
+      "max_deal_id": "150005"
+    },
+    {
+      "max_deal_id": "id\tloanNumber"
+    },
+    {
+      "max_deal_id": "210001\tAPP-1774448760806"
+    },
+    {
+      "max_deal_id": "210002\tLN-2026-150001-532033"
+    },
+    {
+      "max_deal_id": "210003\tAPP-1774455017036"
+    }
+  ],
+  "messages": [],
+  "stdout": "max_deal_id\n240023\nmax_loan_id\n150006\nmax_lead_id\n150005\nid\tloanNumber\n210001\tAPP-1774448760806\n210002\tLN-2026-150001-532033\n210003\tAPP-1774455017036\n",
+  "stderr": "",
+  "execution_time_ms": 2149
+}

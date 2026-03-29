@@ -1,0 +1,85 @@
+{
+  "query": "SELECT t.id, t.name, COUNT(d.id) as deal_count\nFROM tenants t\nLEFT JOIN deals d ON d.tenantId = t.id\nGROUP BY t.id, t.name\nORDER BY deal_count DESC\nLIMIT 15;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT t.id, t.name, COUNT(d.id) as deal_count\nFROM tenants t\nLEFT JOIN deals d ON d.tenantId = t.id\nGROUP BY t.id, t.name\nORDER BY deal_count DESC\nLIMIT 15;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "Vivek Ghai Capital",
+      "deal_count": "8"
+    },
+    {
+      "id": "180001",
+      "name": "Yieldi LLC",
+      "deal_count": "4"
+    },
+    {
+      "id": "150001",
+      "name": "vivghai's Organization",
+      "deal_count": "3"
+    },
+    {
+      "id": "3",
+      "name": "Apex Bridge Finance",
+      "deal_count": "3"
+    },
+    {
+      "id": "5",
+      "name": "Alpha Mortgage Solutions",
+      "deal_count": "3"
+    },
+    {
+      "id": "2",
+      "name": "Meridian Private Lending",
+      "deal_count": "3"
+    },
+    {
+      "id": "4",
+      "name": "Summit Capital Group",
+      "deal_count": "2"
+    },
+    {
+      "id": "60001",
+      "name": "Nitisha Nimbalkar's Organization",
+      "deal_count": "0"
+    },
+    {
+      "id": "210003",
+      "name": "Batch64 Test Tenant",
+      "deal_count": "0"
+    },
+    {
+      "id": "120001",
+      "name": "Yieldi LLC",
+      "deal_count": "0"
+    },
+    {
+      "id": "240081",
+      "name": "Batch64 Test Tenant",
+      "deal_count": "0"
+    },
+    {
+      "id": "210001",
+      "name": "Batch64 Test Tenant",
+      "deal_count": "0"
+    },
+    {
+      "id": "210002",
+      "name": "Batch64 Test Tenant",
+      "deal_count": "0"
+    },
+    {
+      "id": "210025",
+      "name": "Batch66 Test Tenant",
+      "deal_count": "0"
+    },
+    {
+      "id": "30001",
+      "name": "vivghai's Organization",
+      "deal_count": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tdeal_count\n1\tVivek Ghai Capital\t8\n180001\tYieldi LLC\t4\n150001\tvivghai's Organization\t3\n3\tApex Bridge Finance\t3\n5\tAlpha Mortgage Solutions\t3\n2\tMeridian Private Lending\t3\n4\tSummit Capital Group\t2\n60001\tNitisha Nimbalkar's Organization\t0\n210003\tBatch64 Test Tenant\t0\n120001\tYieldi LLC\t0\n240081\tBatch64 Test Tenant\t0\n210001\tBatch64 Test Tenant\t0\n210002\tBatch64 Test Tenant\t0\n210025\tBatch66 Test Tenant\t0\n30001\tvivghai's Organization\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1607
+}

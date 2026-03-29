@@ -1,0 +1,26 @@
+{
+  "query": "SELECT 'deals' as tbl, COUNT(*) as cnt FROM deals\nUNION ALL\nSELECT 'leads', COUNT(*) FROM leads\nUNION ALL\nSELECT 'loans', COUNT(*) FROM loans\nUNION ALL\nSELECT 'payment_transactions', COUNT(*) FROM payment_transactions;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT 'deals' as tbl, COUNT(*) as cnt FROM deals\nUNION ALL\nSELECT 'leads', COUNT(*) FROM leads\nUNION ALL\nSELECT 'loans', COUNT(*) FROM loans\nUNION ALL\nSELECT 'payment_transactions', COUNT(*) FROM payment_transactions;",
+  "rows": [
+    {
+      "tbl": "payment_transactions",
+      "cnt": "35"
+    },
+    {
+      "tbl": "leads",
+      "cnt": "11"
+    },
+    {
+      "tbl": "loans",
+      "cnt": "18"
+    },
+    {
+      "tbl": "deals",
+      "cnt": "26"
+    }
+  ],
+  "messages": [],
+  "stdout": "tbl\tcnt\npayment_transactions\t35\nleads\t11\nloans\t18\ndeals\t26\n",
+  "stderr": "",
+  "execution_time_ms": 1538
+}
