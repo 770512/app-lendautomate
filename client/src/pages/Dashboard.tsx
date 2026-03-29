@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,6 +17,27 @@ import { HelpSection } from '@/components/HelpSection';
 import { useLocation } from "wouter";
 import { PieChart as RechartsPie, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { MapView } from "@/components/Map";
+
+/**
+ * LazyMount — renders children only after the wrapper enters the viewport.
+ * Defers heavy components (e.g. GeoHeatMapCard) so the Maps JS API is not
+ * loaded until the user scrolls down to that section.
+ */
+function LazyMount({ children, className }: { children: React.ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  const onIntersect = useCallback<IntersectionObserverCallback>((entries) => {
+    if (entries[0]?.isIntersecting) setVisible(true);
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || visible) return;
+    const observer = new IntersectionObserver(onIntersect, { rootMargin: "200px" });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visible, onIntersect]);
+  return <div ref={ref} className={className}>{visible ? children : null}</div>;
+}
 
 function formatCurrency(value: number) {
   if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
@@ -915,8 +936,10 @@ export default function Dashboard() {
             </CardContent>
           </Card>
 
-          {/* Geographic Portfolio Heat Map */}
-          <GeoHeatMapCard geoSummary={geoSummary as GeoSummaryData | undefined} isLoading={geoLoading} />
+          {/* Geographic Portfolio Heat Map — deferred until scrolled into view */}
+          <LazyMount>
+            <GeoHeatMapCard geoSummary={geoSummary as GeoSummaryData | undefined} isLoading={geoLoading} />
+          </LazyMount>
         </div>
 
         {/* Right 1/3 */}

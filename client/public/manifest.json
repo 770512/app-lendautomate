@@ -1,9 +1,9 @@
 {
-  "name": "Investor Portal",
-  "short_name": "InvestorPortal",
-  "description": "Track your fund positions, distributions, and capital calls — anywhere, anytime.",
-  "start_url": "/investor/login",
-  "scope": "/investor/",
+  "name": "LendAutomate",
+  "short_name": "LendAutomate",
+  "description": "End-to-end private lending platform for managing leads, deals, loans, funds, and investor relations.",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0f172a",
@@ -25,9 +25,21 @@
   ],
   "shortcuts": [
     {
-      "name": "My Portfolio",
-      "short_name": "Portfolio",
-      "description": "View your fund positions and NAV",
+      "name": "Dashboard",
+      "short_name": "Dashboard",
+      "description": "Go to the main dashboard",
+      "url": "/dashboard",
+      "icons": [
+        {
+          "src": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/mnnNfkhxIptTWnWp.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Investor Portal",
+      "short_name": "Investors",
+      "description": "View fund positions and NAV",
       "url": "/investor/dashboard",
       "icons": [
         {
