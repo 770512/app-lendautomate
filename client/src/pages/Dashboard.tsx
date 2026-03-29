@@ -517,16 +517,23 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="space-y-6"><div className="flex items-start justify-between">
+    <div className="space-y-6">
+      <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">
-            Welcome back, <span className="font-medium text-foreground">{localUser?.name ?? "Admin"}</span>
+          <h1 className="page-heading">Dashboard</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Welcome back,{" "}
+            <span className="font-semibold text-foreground">{localUser?.name ?? "Admin"}</span>
+            {" · "}
+            <span className="text-muted-foreground/70">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</span>
           </p>
         </div>
         <div className="flex items-center gap-2">
           <PageHelpButton />
-          <Badge variant="outline" className="text-xs">Live</Badge>
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            Live
+          </span>
         </div>
       </div>
 
@@ -633,21 +640,26 @@ export default function Dashboard() {
             return (
               <Card
                 key={stat.label}
-                className={`border shadow-sm ${hasLink ? "cursor-pointer hover:shadow-md transition-shadow" : ""}`}
+                className={`border shadow-sm overflow-hidden relative card-hover stat-card-accent ${
+                  hasLink ? "cursor-pointer" : ""
+                }`}
+                style={{ "--stat-accent": stat.color.includes("emerald") ? "oklch(0.60 0.15 162)" : stat.color.includes("blue") ? "oklch(0.55 0.18 240)" : stat.color.includes("red") ? "oklch(0.55 0.22 25)" : stat.color.includes("purple") ? "oklch(0.55 0.18 290)" : stat.color.includes("amber") ? "oklch(0.65 0.18 75)" : "oklch(0.55 0.10 240)" } as React.CSSProperties}
                 onClick={() => hasLink ? navigate(stat.href as string) : undefined}
               >
                 <CardContent className="p-5">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className={`p-2 rounded-lg ${stat.bg}`}>
-                      <stat.icon className={`w-5 h-5 ${stat.color}`} />
+                  <div className="flex items-start justify-between mb-3">
+                    <div className={`p-2 rounded-lg ${stat.bg} flex-shrink-0`}>
+                      <stat.icon className={`w-4 h-4 ${stat.color}`} />
                     </div>
-                    <span className="text-2xl font-bold text-foreground">{stat.value}</span>
+                    {hasLink && (
+                      <span className={`text-[10px] font-medium ${stat.color} opacity-60 flex items-center gap-0.5`}>
+                        View <ArrowRight className="w-3 h-3" />
+                      </span>
+                    )}
                   </div>
-                  <p className="font-medium text-sm text-foreground">{stat.label}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">{stat.description}</p>
-                  {hasLink && (
-                    <p className="text-xs text-primary mt-1 font-medium">View details →</p>
-                  )}
+                  <p className="text-[2rem] font-extrabold text-foreground tracking-tight leading-none">{stat.value ?? "—"}</p>
+                  <p className="font-semibold text-sm text-foreground mt-2 leading-tight">{stat.label}</p>
+                  <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{stat.description}</p>
                 </CardContent>
               </Card>
             );
@@ -661,21 +673,24 @@ export default function Dashboard() {
           {/* Quick Actions */}
           <div>
             <h2 className="text-base font-semibold text-foreground mb-3">Quick Actions</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {quickLinks.map((link) => (
-                <Card key={link.href} className="border shadow-sm hover:shadow-md transition-shadow cursor-pointer group"
-                  onClick={() => navigate(link.href)}>
-                  <CardContent className="p-4 flex items-start gap-3">
-                    <div className={`p-2 rounded-lg ${link.color} flex-shrink-0`}>
-                      <link.icon className="w-4 h-4 text-white" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-sm text-foreground">{link.label}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{link.description}</p>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors flex-shrink-0 mt-0.5" />
-                  </CardContent>
-                </Card>
+                <button
+                  key={link.href}
+                  className="group flex flex-col items-start gap-2 rounded-xl border bg-card p-4 text-left shadow-sm card-hover focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => navigate(link.href)}
+                >
+                  <div className={`p-2 rounded-lg ${link.color} flex-shrink-0`}>
+                    <link.icon className="w-4 h-4 text-white" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-sm text-foreground flex items-center gap-1">
+                      {link.label}
+                      <ArrowRight className="w-3 h-3 text-muted-foreground/50 group-hover:text-foreground group-hover:translate-x-0.5 transition-all" />
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{link.description}</p>
+                  </div>
+                </button>
               ))}
             </div>
           </div>

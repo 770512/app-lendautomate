@@ -385,7 +385,7 @@ function App() {
           <CopilotQueryProvider>
             <CopilotProvider>
               <TooltipProvider>
-                <Toaster richColors position="top-right" />
+                <Toaster richColors position="bottom-right" closeButton />
                 <Router />
               </TooltipProvider>
             </CopilotProvider>

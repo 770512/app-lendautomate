@@ -296,14 +296,15 @@ function SidebarGroup({
                   <button
                     key={item.href}
                     onClick={() => { navigate(item.href); setSidebarOpen(false); }}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150 relative
                       ${isSubItem ? "pl-7" : ""}
                       ${active
-                        ? "bg-sidebar-accent text-sidebar-foreground"
-                        : "text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
+                        ? "bg-sidebar-accent text-sidebar-foreground shadow-sm"
+                        : "text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/40"
                       }`}
                   >
-                    <item.icon className={`flex-shrink-0 ${isSubItem ? "w-3.5 h-3.5" : "w-4 h-4"}`} />
+                    {active && <span className="absolute left-0 top-1 bottom-1 w-0.5 rounded-r-full bg-sidebar-primary" />}
+                    <item.icon className={`flex-shrink-0 ${isSubItem ? "w-3.5 h-3.5" : "w-4 h-4"} ${active ? "text-sidebar-primary" : ""}`} />
                     <span className="flex-1 text-left">{item.label}</span>
                     {/* Red badge: delinquent loans — Sprint 71 Tooltip wraps delinquentCount badge for consistent hover context */}
                     {isDelinquent && delinquentCount > 0 && (
@@ -785,10 +786,14 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
         </div>
 
         {/* Version badge */}
-        <div className="px-5 py-3 border-b border-sidebar-border">
-          <Badge className="text-xs bg-sidebar-primary/20 text-sidebar-primary border-sidebar-primary/30">
-            v1.0 — Private Lending Platform
-          </Badge>
+        <div className="px-4 py-2 border-b border-sidebar-border">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-sidebar-primary/70 bg-sidebar-primary/10 border border-sidebar-primary/20 rounded-full px-2 py-0.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              Live
+            </span>
+            <span className="text-[10px] text-sidebar-foreground/35 font-medium">v1.0 · Private Lending</span>
+          </div>
         </div>
 
         {/* Navigation */}
@@ -898,12 +903,19 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
         </header>
 
         {/* Top bar (desktop) */}
-        <header className="hidden lg:flex items-center gap-4 px-6 py-4 border-b bg-card">
-          <SimpleSearchBar className="flex-1" />
-          <ShortcutCheatSheet />
-          <button onClick={openHelp} className="text-muted-foreground hover:text-foreground" title="Help">
-            <HelpCircle className="w-5 h-5" />
-          </button>
+        <header className="hidden lg:flex items-center gap-3 px-6 py-3 border-b bg-card/80 backdrop-blur-sm sticky top-0 z-10">
+          <SimpleSearchBar className="flex-1 max-w-lg" />
+          <div className="flex items-center gap-1 ml-auto">
+            <ShortcutCheatSheet />
+            <button
+              onClick={openHelp}
+              className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-accent px-2.5 py-1.5 rounded-lg transition-colors"
+              title="Help (press ?)"
+            >
+              <HelpCircle className="w-4 h-4" />
+              <span className="hidden xl:inline">Help</span>
+            </button>
+          </div>
         </header>
 
         {/* Page content */}

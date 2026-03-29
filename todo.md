@@ -4875,3 +4875,28 @@
 - [x] Update /super-admin/tenants help: Stripe Sub/Customer links, copy-to-clipboard
 - [x] Update /tenants help: Billing tab, changePlan confirmation, stripeUpdated toast
 - [x] Update /super-admin/subscriptions help: stripePriceId, Fetch from Stripe, Pricing Manager
+- [x] UX/UI audit: identified 15 issues across navigation, typography, empty states, tables, micro-interactions
+- [x] Fix CollectionsAgentTab.tsx ?? operator precedence build error
+- [x] Fix features.map crash when opening plan edit dialog (JSON parse guard)
+- [x] Fix React is not defined crash in Webhook Log tab (PlatformConfig.tsx)
+- [x] Fix stripe_webhook_events column mismatch (DB migration applied)
+- [x] Fix getFailedWebhookCount MySQL timestamp comparison (use DATE_SUB raw SQL)
+- [x] Global CSS: custom scrollbar, shimmer skeleton animation, smooth focus rings, page-heading utility, table-row-hover utility, empty-state utility
+- [x] Dashboard: improved stat card visual hierarchy with accent borders, 3-column Quick Actions grid with arrow hover animation
+- [x] SuperAdminLayout: grouped nav sections (Overview/Tenant Management/Platform/Copilot), left-border active indicator, improved user footer
+- [x] Loans page: improved page heading, colored stat card icons, improved empty state
+- [x] Deals page: improved page heading and empty state
+- [x] Leads page: improved page heading and empty state
+- [x] Toast: moved to bottom-right with close button for less intrusive notifications
+
+- [x] UX/UI audit: identified and fixed 5 bugs, implemented 13 improvements across navigation, typography, empty states, tables, micro-interactions
+- [x] Fix CollectionsAgentTab.tsx ?? operator precedence build error
+- [x] Fix features.map crash when opening plan edit dialog (JSON parse guard)
+- [x] Fix React is not defined crash in Webhook Log tab (PlatformConfig.tsx)
+- [x] Fix stripe_webhook_events column mismatch (DB migration applied)
+- [x] Fix getFailedWebhookCount MySQL timestamp comparison (use DATE_SUB raw SQL)
+- [x] Global CSS: custom scrollbar, shimmer skeleton animation, smooth focus rings, page-heading/table-row-hover/empty-state utilities
+- [x] Dashboard: improved stat card visual hierarchy with accent borders, 3-column Quick Actions grid with arrow hover animation
+- [x] SuperAdminLayout: grouped nav sections (Overview/Tenant Management/Platform/Copilot), left-border active indicator, improved user footer
+- [x] Loans/Deals/Leads pages: improved headings, colored stat card icons, improved empty states
+- [x] Toast: moved to bottom-right with close button for less intrusive notifications

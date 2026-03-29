@@ -239,7 +239,7 @@ export default function Deals() {
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Loan Pipeline</h1>
+          <h1 className="page-heading">Loan Pipeline</h1>
           <p className="text-muted-foreground text-sm mt-0.5">Manage and track all loan origination deals</p>
         </div>
         <div className="flex gap-2">
@@ -470,12 +470,14 @@ export default function Deals() {
           <Loader2 className="w-8 h-8 animate-spin text-primary" />
         </div>
       ) : deals.length === 0 ? (
-        <div className="text-center py-16 border rounded-lg bg-muted/20">
-          <Building2 className="w-12 h-12 text-muted-foreground mx-auto mb-3" />
-          <p className="font-medium text-foreground">No deals found</p>
-          <p className="text-sm text-muted-foreground mt-1">Create your first deal to get started</p>
-          <Button className="mt-4" onClick={() => navigate("/deals/new")}>
-            <Plus className="w-4 h-4 mr-2" /> New Deal
+        <div className="empty-state">
+          <div className="empty-state-icon">
+            <Building2 className="w-7 h-7 text-muted-foreground/50" />
+          </div>
+          <p className="empty-state-title">No deals found</p>
+          <p className="empty-state-desc">Create your first deal to start tracking your loan pipeline.</p>
+          <Button className="mt-4" size="sm" onClick={() => navigate("/deals/new")}>
+            <Plus className="w-4 h-4 mr-1.5" /> New Deal
           </Button>
         </div>
       ) : (

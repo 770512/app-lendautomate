@@ -177,10 +177,11 @@ export default function Loans() {
   })();
 
   return (
-    <div className="p-6 space-y-6">{/* Header */}
+    <div className="p-6 space-y-6">
+      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Loan Servicing</h1>
+          <h1 className="page-heading">Loan Servicing</h1>
           <p className="text-sm text-muted-foreground mt-1">Manage active loans, payments, and portfolio</p>
         </div>
         <Button
@@ -205,50 +206,24 @@ export default function Loans() {
 
       {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-100 rounded-lg"><FileText className="h-5 w-5 text-blue-600" /></div>
-              <div>
-                <p className="text-sm text-muted-foreground">Total Loans</p>
-                <p className="text-2xl font-bold">{Number(stats?.totalLoans ?? 0)}</p>
+        {[
+          { label: "Total Loans", icon: FileText, iconBg: "bg-blue-100", iconColor: "text-blue-600", value: Number(stats?.totalLoans ?? 0), fmt: String },
+          { label: "Active Loans", icon: CheckCircle, iconBg: "bg-emerald-100", iconColor: "text-emerald-600", value: Number(stats?.activeLoans ?? 0), fmt: String },
+          { label: "Delinquent", icon: AlertTriangle, iconBg: "bg-amber-100", iconColor: "text-amber-600", value: Number(stats?.delinquentLoans ?? 0), fmt: String },
+          { label: "Portfolio Balance", icon: DollarSign, iconBg: "bg-purple-100", iconColor: "text-purple-600", value: stats?.totalPortfolio, fmt: fmtCurrency },
+        ].map((s) => (
+          <Card key={s.label} className="border shadow-sm">
+            <CardContent className="pt-5 pb-4">
+              <div className="flex items-center gap-3">
+                <div className={`p-2 ${s.iconBg} rounded-lg flex-shrink-0`}><s.icon className={`h-4 w-4 ${s.iconColor}`} /></div>
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground font-medium">{s.label}</p>
+                  <p className="text-xl font-bold text-foreground leading-tight">{s.fmt(s.value as never)}</p>
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-emerald-100 rounded-lg"><CheckCircle className="h-5 w-5 text-emerald-600" /></div>
-              <div>
-                <p className="text-sm text-muted-foreground">Active Loans</p>
-                <p className="text-2xl font-bold">{Number(stats?.activeLoans ?? 0)}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-amber-100 rounded-lg"><AlertTriangle className="h-5 w-5 text-amber-600" /></div>
-              <div>
-                <p className="text-sm text-muted-foreground">Delinquent</p>
-                <p className="text-2xl font-bold">{Number(stats?.delinquentLoans ?? 0)}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-purple-100 rounded-lg"><DollarSign className="h-5 w-5 text-purple-600" /></div>
-              <div>
-                <p className="text-sm text-muted-foreground">Portfolio Balance</p>
-                <p className="text-xl font-bold">{fmtCurrency(stats?.totalPortfolio)}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        ))}
       </div>
 
       {/* Quick-filter chips */}
@@ -352,12 +327,12 @@ export default function Loans() {
               {[...Array(5)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
             </div>
           ) : filtered.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center">
-              <TrendingUp className="h-12 w-12 text-muted-foreground/30 mb-3" />
-              <p className="text-muted-foreground font-medium">No loans found</p>
-              <p className="text-sm text-muted-foreground mt-1">
-                Activate a loan from a funded deal to get started.
-              </p>
+            <div className="empty-state">
+              <div className="empty-state-icon">
+                <TrendingUp className="h-7 w-7 text-muted-foreground/50" />
+              </div>
+              <p className="empty-state-title">No loans found</p>
+              <p className="empty-state-desc">Activate a loan from a funded deal to get started.</p>
             </div>
           ) : (
             <Table>
@@ -375,7 +350,7 @@ export default function Loans() {
               </TableHeader>
               <TableBody>
                 {filtered.map((loan) => (
-                  <TableRow key={loan.id}>
+                  <TableRow key={loan.id} className="table-row-hover">
                     <TableCell className="font-mono text-sm font-medium">
                       <span className="flex items-center gap-1.5">
                         {loan.loanNumber}

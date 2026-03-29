@@ -160,7 +160,7 @@ export default function Leads() {
       <div className="border-b bg-card px-6 py-4 flex-shrink-0">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-xl font-bold text-foreground">Leads</h1>
+            <h1 className="page-heading">Leads</h1>
             <p className="text-sm text-muted-foreground">
               {total} lead{total !== 1 ? "s" : ""} in pipeline
             </p>
@@ -242,17 +242,19 @@ export default function Leads() {
             <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
           </div>
         ) : leads.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-48 text-center">
-            <div className="w-12 h-12 bg-muted rounded-full flex items-center justify-center mb-3">
-              <User className="w-6 h-6 text-muted-foreground" />
+          <div className="empty-state">
+            <div className="empty-state-icon">
+              <User className="w-7 h-7 text-muted-foreground/50" />
             </div>
-            <p className="font-medium text-foreground mb-1">No leads found</p>
-            <p className="text-sm text-muted-foreground mb-4">
-              {search || statusFilter !== "all" ? "Try adjusting your filters" : "Add your first lead to get started"}
+            <p className="empty-state-title">No leads found</p>
+            <p className="empty-state-desc">
+              {search || statusFilter !== "all" ? "Try adjusting your filters or clearing the search." : "Add your first lead to start building your pipeline."}
             </p>
-            <Button onClick={() => navigate("/leads/new")}>
-              <Plus className="w-4 h-4 mr-2" /> Add Lead
-            </Button>
+            {!search && statusFilter === "all" && (
+              <Button className="mt-4" size="sm" onClick={() => navigate("/leads/new")}>
+                <Plus className="w-4 h-4 mr-1.5" /> Add Lead
+              </Button>
+            )}
           </div>
         ) : view === "kanban" ? (
           /* Kanban View */
