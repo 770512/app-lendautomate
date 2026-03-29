@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE `delinquency_notices` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`tenantId` int NOT NULL,\n\t`loanId` int NOT NULL,\n\t`loanNumber` varchar(50) NOT NULL,\n\t`borrowerName` varchar(200) NOT NULL,\n\t`borrowerEmail` varchar(255),\n\t`outstanding` decimal(15,2) NOT NULL,\n\t`daysPastDue` int NOT NULL,\n\t`sentBy` varchar(255) NOT NULL,\n\t`sentAt` timestamp NOT NULL DEFAULT (now()),\n\t`notes` text,\n\tCONSTRAINT `delinquency_notices_id` PRIMARY KEY(`id`)\n);\nCREATE INDEX `idx_dn_loanId` ON `delinquency_notices` (`loanId`);\nCREATE INDEX `idx_dn_tenantId` ON `delinquency_notices` (`tenantId`);\nCREATE INDEX `idx_dn_sentAt` ON `delinquency_notices` (`sentAt`);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute CREATE TABLE `delinquency_notices` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`tenantId` int NOT NULL,\n\t`loanId` int NOT NULL,\n\t`loanNumber` varchar(50) NOT NULL,\n\t`borrowerName` varchar(200) NOT NULL,\n\t`borrowerEmail` varchar(255),\n\t`outstanding` decimal(15,2) NOT NULL,\n\t`daysPastDue` int NOT NULL,\n\t`sentBy` varchar(255) NOT NULL,\n\t`sentAt` timestamp NOT NULL DEFAULT (now()),\n\t`notes` text,\n\tCONSTRAINT `delinquency_notices_id` PRIMARY KEY(`id`)\n);\nCREATE INDEX `idx_dn_loanId` ON `delinquency_notices` (`loanId`);\nCREATE INDEX `idx_dn_tenantId` ON `delinquency_notices` (`tenantId`);\nCREATE INDEX `idx_dn_sentAt` ON `delinquency_notices` (`sentAt`);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 3034
+}

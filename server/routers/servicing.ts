@@ -17,7 +17,7 @@ import { triggerDripEnrollments } from "../dripTrigger";
 import { sendPushToLenderUsers } from "../lenderPush";
 import { getDb, stampTenantActivity } from "../db";
 import { getTenantSettings } from "../db";
-import { payoffRequests, loans, users, tenants, tenantSettings, borrowerNotifications } from "../../drizzle/schema";
+import { payoffRequests, loans, users, tenants, tenantSettings, borrowerNotifications, delinquencyNotices } from "../../drizzle/schema";
 import { eq, and, desc, sql, SQL } from "drizzle-orm";
 import {
   bulkInsertSchedule,
@@ -823,6 +823,20 @@ export const servicingRouter = router({
       // Verify loan belongs to tenant
       const loan = await getLoanById(input.loanId, tenantId);
       if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
+      const db = getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      // Log the notice to the audit table
+      await db.insert(delinquencyNotices).values({
+        tenantId,
+        loanId: input.loanId,
+        loanNumber: input.loanNumber,
+        borrowerName: input.borrowerName,
+        borrowerEmail: input.borrowerEmail ?? null,
+        outstanding: String(input.outstanding),
+        daysPastDue: input.daysPastDue,
+        sentBy: ctx.user.name ?? ctx.user.email ?? "Unknown",
+        notes: `Delinquency notice sent via Loan Servicing — ${input.daysPastDue} days past due, $${input.outstanding.toLocaleString("en-US", { minimumFractionDigits: 2 })} outstanding.`,
+      });
       await notifyOwner({
         title: `Delinquency Reminder Sent — Loan ${input.loanNumber}`,
         content: `Reminder sent for ${input.borrowerName} (Loan ${input.loanNumber}). Outstanding: $${input.outstanding.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, ${input.daysPastDue} days past due.${
@@ -830,6 +844,22 @@ export const servicingRouter = router({
         }`,
       });
       return { sent: true };
+    }),
+
+  // ── Delinquency Notice Log (audit trail) ────────────────────────────────────
+  getDelinquencyNotices: protectedProcedure
+    .input(z.object({ loanId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      const notices = await db
+        .select()
+        .from(delinquencyNotices)
+        .where(and(eq(delinquencyNotices.loanId, input.loanId), eq(delinquencyNotices.tenantId, tenantId)))
+        .orderBy(desc(delinquencyNotices.sentAt));
+      return { notices };
     }),
 
   // ── Bulk Delinquency Reminders ───────────────────────────────────────────────

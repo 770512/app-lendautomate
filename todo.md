@@ -4963,3 +4963,10 @@
 
 ## Bug Fixes Round 2 (Mar 29 2026)
 - [x] Fix canvas.getBoundingClientRect still firing — added !data?.dismissed guard to confetti useEffect so it never fires when onboarding is already dismissed
+
+## Demo Final Polish (Mar 29 2026)
+- [x] Add sortable Days Until Maturity column to Loans list (click header to sort asc/desc)
+- [x] Mark Robert Chen capital call response as paid in DB and update reseedDemoData
+- [x] Add delinquency notice log tab to LoanDetail page with backend procedure
+- [x] Seed 2 historical delinquency notices for Marcus Thompson (17d and 47d past due)
+- [x] Create delinquency_notices table in schema + migration applied

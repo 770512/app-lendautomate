@@ -1,0 +1,9 @@
+{
+  "query": "INSERT INTO delinquency_notices (tenantId, loanId, loanNumber, borrowerName, borrowerEmail, outstanding, daysPastDue, sentBy, sentAt, notes)\nVALUES\n  (150001, 150009, 'LN-DEF-150001-240032', 'Marcus Thompson', 'marcus.thompson@email.com', 18750.00, 17, 'vivghai', DATE_SUB(NOW(), INTERVAL 30 DAY), 'First delinquency notice — 17 days past due. Borrower contacted via email.'),\n  (150001, 150009, 'LN-DEF-150001-240032', 'Marcus Thompson', 'marcus.thompson@email.com', 37500.00, 47, 'vivghai', DATE_SUB(NOW(), INTERVAL 2 DAY), 'Second delinquency notice — 47 days past due. Escalated to collections. No response from borrower.');",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute INSERT INTO delinquency_notices (tenantId, loanId, loanNumber, borrowerName, borrowerEmail, outstanding, daysPastDue, sentBy, sentAt, notes)\nVALUES\n  (150001, 150009, 'LN-DEF-150001-240032', 'Marcus Thompson', 'marcus.thompson@email.com', 18750.00, 17, 'vivghai', DATE_SUB(NOW(), INTERVAL 30 DAY), 'First delinquency notice — 17 days past due. Borrower contacted via email.'),\n  (150001, 150009, 'LN-DEF-150001-240032', 'Marcus Thompson', 'marcus.thompson@email.com', 37500.00, 47, 'vivghai', DATE_SUB(NOW(), INTERVAL 2 DAY), 'Second delinquency notice — 47 days past due. Escalated to collections. No response from borrower.');",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1637
+}

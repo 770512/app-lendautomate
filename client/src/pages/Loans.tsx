@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/table";
 import {
   DollarSign, TrendingUp, AlertTriangle, CheckCircle,
-  Search, Eye, FileText, Download, MessageSquare, ChevronDown, ShieldAlert,
+  Search, Eye, FileText, Download, MessageSquare, ChevronDown, ChevronUp, ChevronsUpDown, ShieldAlert,
 } from "lucide-react"
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useMemo } from "react";
@@ -80,6 +80,8 @@ export default function Loans() {
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
   const limit = 20;
+  // Sort state for Days Until Maturity column
+  const [maturitySort, setMaturitySort] = useState<"asc" | "desc" | null>(null);
 
   // Read ?filter=maturing from URL on mount
   useEffect(() => {
@@ -172,6 +174,14 @@ export default function Loans() {
       : loans;
     if (suspiciousOnly) {
       list = list.filter((l) => suspiciousLoanIds.has(l.id));
+    }
+    // Sort by days until maturity if active
+    if (maturitySort) {
+      list = [...list].sort((a, b) => {
+        const daysA = a.maturityDate ? Math.ceil((new Date(a.maturityDate).getTime() - Date.now()) / 86_400_000) : Infinity;
+        const daysB = b.maturityDate ? Math.ceil((new Date(b.maturityDate).getTime() - Date.now()) / 86_400_000) : Infinity;
+        return maturitySort === "asc" ? daysA - daysB : daysB - daysA;
+      });
     }
     return list;
   })();
@@ -344,7 +354,22 @@ export default function Loans() {
                   <TableHead className="text-right">Principal</TableHead>
                   <TableHead className="text-right">Rate</TableHead>
                   <TableHead>Next Payment</TableHead>
-                  <TableHead className="text-right">Maturity</TableHead>
+                  <TableHead
+                    className="text-right cursor-pointer select-none hover:text-foreground transition-colors"
+                    onClick={() => setMaturitySort(prev => prev === "asc" ? "desc" : prev === "desc" ? null : "asc")}
+                    title="Sort by days until maturity"
+                  >
+                    <span className="inline-flex items-center justify-end gap-1">
+                      Maturity
+                      {maturitySort === "asc" ? (
+                        <ChevronUp className="h-3.5 w-3.5 text-primary" />
+                      ) : maturitySort === "desc" ? (
+                        <ChevronDown className="h-3.5 w-3.5 text-primary" />
+                      ) : (
+                        <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground/50" />
+                      )}
+                    </span>
+                  </TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>

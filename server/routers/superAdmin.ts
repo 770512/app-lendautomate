@@ -2249,15 +2249,19 @@ export const superAdminRouter = router({
     if (newCC) {
       await db.insert(capitalCallResponses).values([
         {
+          // Robert Chen — paid (wire received)
           capitalCallId: newCC.id,
           investorId: 120001,
           subscriptionId: 90001,
           amountDue: "228560",
-          amountPaid: "0",
-          status: "pending" as any,
-          notes: "Q2 2026 capital call obligation — wire to fund account by due date.",
+          amountPaid: "228560",
+          paidDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // due date + 7 days
+          status: "paid" as any,
+          paymentReference: "WIRE-RCH-2026-0405",
+          notes: "Wire transfer received — First National Bank ref #FNB-2026-0405-RC",
         },
         {
+          // Blackstone RE Fund — pending
           capitalCallId: newCC.id,
           investorId: 150001,
           subscriptionId: 90002,

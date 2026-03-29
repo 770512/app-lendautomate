@@ -6518,3 +6518,27 @@ export const appSettings = mysqlTable("app_settings", {
 });
 export type AppSetting = typeof appSettings.$inferSelect;
 export type InsertAppSetting = typeof appSettings.$inferInsert;
+
+// ─────────────────────────────────────────────
+// DELINQUENCY NOTICES (audit trail for sent notices)
+// One row per notice sent via sendDelinquencyReminder.
+// ─────────────────────────────────────────────
+export const delinquencyNotices = mysqlTable("delinquency_notices", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull(),
+  loanId: int("loanId").notNull(),
+  loanNumber: varchar("loanNumber", { length: 50 }).notNull(),
+  borrowerName: varchar("borrowerName", { length: 200 }).notNull(),
+  borrowerEmail: varchar("borrowerEmail", { length: 255 }),
+  outstanding: decimal("outstanding", { precision: 15, scale: 2 }).notNull(),
+  daysPastDue: int("daysPastDue").notNull(),
+  sentBy: varchar("sentBy", { length: 255 }).notNull(),
+  sentAt: timestamp("sentAt").defaultNow().notNull(),
+  notes: text("notes"),
+}, (t) => [
+  index("idx_dn_loanId").on(t.loanId),
+  index("idx_dn_tenantId").on(t.tenantId),
+  index("idx_dn_sentAt").on(t.sentAt),
+]);
+export type DelinquencyNotice = typeof delinquencyNotices.$inferSelect;
+export type InsertDelinquencyNotice = typeof delinquencyNotices.$inferInsert;

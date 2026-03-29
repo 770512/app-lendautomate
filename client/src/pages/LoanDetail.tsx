@@ -707,9 +707,18 @@ export default function LoanDetail() {
   });
 
   const sendDelinquencyReminderMutation = trpc.servicing.sendDelinquencyReminder.useMutation({
-    onSuccess: () => toast.success("Delinquency notice sent — owner notified."),
+    onSuccess: () => {
+      toast.success("Delinquency notice sent — owner notified.");
+      utils.servicing.getDelinquencyNotices.invalidate({ loanId });
+    },
     onError: (e) => toast.error(e.message),
   });
+
+  const { data: delinquencyNoticesData } = trpc.servicing.getDelinquencyNotices.useQuery(
+    { loanId },
+    { enabled: loanId > 0 && ["default", "delinquent"].includes(loan?.status ?? "") }
+  );
+  const delinquencyNoticesList = delinquencyNoticesData?.notices ?? [];
 
   const {
     register,
@@ -1168,6 +1177,11 @@ export default function LoanDetail() {
           {/* Sprint 250: Escrow tab */}
           <TabsTrigger value="escrow">Escrow</TabsTrigger>
           <TabsTrigger value="sms-log">SMS Log</TabsTrigger>
+          {["default", "delinquent"].includes(loan.status ?? "") && (
+            <TabsTrigger value="delinquency-log">
+              Delinquency Log {delinquencyNoticesList.length > 0 ? `(${delinquencyNoticesList.length})` : ""}
+            </TabsTrigger>
+          )}
           {["construction", "rehab", "fix_and_flip", "bridge_construction"].includes(loan.productType ?? "") && (
             <TabsTrigger value="draws">Construction Draws</TabsTrigger>
           )}
@@ -2099,6 +2113,77 @@ export default function LoanDetail() {
         </TabsContent>
         <TabsContent value="sms-log">
           <SmsLogTab loanId={loanId} />
+        </TabsContent>
+
+        {/* Delinquency Notice Log — shown only for default/delinquent loans */}
+        <TabsContent value="delinquency-log">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-semibold">Delinquency Notice Log</h3>
+                <p className="text-sm text-muted-foreground mt-0.5">Audit trail of all delinquency notices sent for this loan</p>
+              </div>
+            </div>
+            {delinquencyNoticesList.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-12 text-center">
+                <div className="rounded-full bg-amber-50 p-3 mb-3">
+                  <svg className="h-6 w-6 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg>
+                </div>
+                <p className="text-sm font-medium">No notices sent yet</p>
+                <p className="text-xs text-muted-foreground mt-1">Use the "Send Delinquency Notice" button to log a notice</p>
+              </div>
+            ) : (
+              <div className="border rounded-lg overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/40">
+                    <tr>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">#</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Date Sent</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Sent By</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Recipient</th>
+                      <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">Outstanding</th>
+                      <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">Days Past Due</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {delinquencyNoticesList.map((notice, idx) => (
+                      <tr key={notice.id} className="hover:bg-muted/20 transition-colors">
+                        <td className="px-4 py-3 text-muted-foreground">{delinquencyNoticesList.length - idx}</td>
+                        <td className="px-4 py-3 font-medium">
+                          {new Date(notice.sentAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+                          <span className="block text-xs text-muted-foreground">{new Date(notice.sentAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span>
+                        </td>
+                        <td className="px-4 py-3">{notice.sentBy}</td>
+                        <td className="px-4 py-3">
+                          {notice.borrowerEmail ? (
+                            <span className="text-blue-600">{notice.borrowerEmail}</span>
+                          ) : (
+                            <span className="text-muted-foreground italic">No email on file</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right font-medium">
+                          ${Number(notice.outstanding).toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+                            notice.daysPastDue >= 45 ? 'bg-red-100 text-red-700' :
+                            notice.daysPastDue >= 30 ? 'bg-orange-100 text-orange-700' :
+                            'bg-amber-100 text-amber-700'
+                          }`}>
+                            {notice.daysPastDue}d
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground max-w-xs truncate" title={notice.notes ?? undefined}>
+                          {notice.notes ?? "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </TabsContent>
       </Tabs>
 

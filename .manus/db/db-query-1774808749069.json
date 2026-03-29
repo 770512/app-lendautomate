@@ -1,0 +1,9 @@
+{
+  "query": "\n-- Get Robert Chen's investor ID (first investor for tenant 150001)\n-- and mark his capital call response as paid with a payment reference\nUPDATE capital_call_responses\nSET\n  status = 'paid',\n  amountPaid = amountDue,\n  paidDate = '2026-04-05',\n  paymentReference = 'WIRE-RCH-2026-0405',\n  notes = 'Wire transfer received — First National Bank ref #FNB-2026-0405-RC',\n  updatedAt = NOW()\nWHERE\n  capitalCallId = (SELECT id FROM capital_calls WHERE tenantId = 150001 LIMIT 1)\n  AND investorId = (\n    SELECT i.id FROM investors i\n    JOIN investor_subscriptions isub ON isub.investorId = i.id\n    WHERE i.tenantId = 150001\n    ORDER BY i.id ASC\n    LIMIT 1\n  );\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \n-- Get Robert Chen's investor ID (first investor for tenant 150001)\n-- and mark his capital call response as paid with a payment reference\nUPDATE capital_call_responses\nSET\n  status = 'paid',\n  amountPaid = amountDue,\n  paidDate = '2026-04-05',\n  paymentReference = 'WIRE-RCH-2026-0405',\n  notes = 'Wire transfer received — First National Bank ref #FNB-2026-0405-RC',\n  updatedAt = NOW()\nWHERE\n  capitalCallId = (SELECT id FROM capital_calls WHERE tenantId = 150001 LIMIT 1)\n  AND investorId = (\n    SELECT i.id FROM investors i\n    JOIN investor_subscriptions isub ON isub.investorId = i.id\n    WHERE i.tenantId = 150001\n    ORDER BY i.id ASC\n    LIMIT 1\n  );\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1691
+}
