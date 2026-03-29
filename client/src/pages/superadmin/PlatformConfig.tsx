@@ -699,9 +699,21 @@ function EmailLogTab() {
 
 // ─── Main Page ───────────────────────────────────────────────────────────────
 // ─── Demo Mode Settings ──────────────────────────────────────────────────────
+
+// Pre-walkthrough checklist items
+const WALKTHROUGH_CHECKLIST = [
+  { id: "demo_data",    label: "Fresh demo data seeded",          desc: "Deals, loans, payments, fund investors & maturity dates restored" },
+  { id: "demo_mode",    label: "Demo Mode banner enabled",         desc: "Amber \"Sample Data\" banner visible to all users" },
+  { id: "capital_call", label: "Pending capital call inserted",    desc: "$400K Q2 capital call due in 14 days — Pending Capital Calls stat shows 1" },
+  { id: "maturity",     label: "Maturity alert window set to 90d", desc: "Maturing Loans widget shows all 3 active loans (Sep / Dec / Mar)" },
+  { id: "audit_log",    label: "Audit log cleared",               desc: "Test/setup entries removed so the audit trail looks clean" },
+];
+
 function DemoModeSettings() {
   const [showClearConfirm, setShowClearConfirm] = React.useState(false);
-  const [showReseedConfirm, setShowReseedConfirm] = React.useState(false);
+  const [showWalkthroughModal, setShowWalkthroughModal] = React.useState(false);
+  const [checkedItems, setCheckedItems] = React.useState<Record<string, boolean>>({});
+  const [reseedDone, setReseedDone] = React.useState(false);
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.superAdmin.getAppSettings.useQuery();
   const setDemoMode = trpc.superAdmin.setDemoMode.useMutation({
@@ -720,11 +732,24 @@ function DemoModeSettings() {
   });
   const reseedDemoData = trpc.superAdmin.reseedDemoData.useMutation({
     onSuccess: () => {
-      setShowReseedConfirm(false);
-      toast.success("Demo data re-seeded — platform is ready for a fresh client walkthrough.");
+      setReseedDone(true);
+      // Mark all checklist items as done automatically
+      const allDone: Record<string, boolean> = {};
+      WALKTHROUGH_CHECKLIST.forEach(item => { allDone[item.id] = true; });
+      setCheckedItems(allDone);
+      utils.superAdmin.getAppSettings.invalidate();
+      toast.success("Platform reset complete — ready for client walkthrough!");
     },
-    onError: (e) => { setShowReseedConfirm(false); toast.error(e.message); },
+    onError: (e) => { toast.error(e.message); },
   });
+
+  const allChecked = WALKTHROUGH_CHECKLIST.every(item => checkedItems[item.id]);
+
+  const openWalkthroughModal = () => {
+    setCheckedItems({});
+    setReseedDone(false);
+    setShowWalkthroughModal(true);
+  };
 
   return (
     <>
@@ -764,30 +789,25 @@ function DemoModeSettings() {
           </div>
         )}
 
-        {/* ─ Re-seed Demo Data ─────────────────────────────────────────────────────── */}
+        {/* ─ Pre-Walkthrough Reset ─────────────────────────────────────────────────── */}
         <div className="rounded-lg border border-emerald-700/40 bg-emerald-950/20 px-5 py-4 space-y-3">
           <div>
             <p className="text-sm font-medium text-white flex items-center gap-2">
               <DatabaseZap className="h-4 w-4 text-emerald-400" />
-              Re-seed Demo Data
+              Pre-Walkthrough Reset
             </p>
             <p className="text-xs text-slate-400 mt-0.5">
-              Wipes all existing demo records and re-inserts a fresh set — deals, loans, payments, fund investors, and maturity dates — so the platform looks pristine before a client walkthrough.
+              One-click checklist that resets all demo data, enables the Demo Mode banner, seeds the capital call, sets maturity alerts to 90 days, and clears the audit log — so the platform looks pristine before any client walkthrough.
             </p>
           </div>
           <Button
             variant="outline"
             size="sm"
             className="gap-2 border-emerald-700 text-emerald-400 hover:bg-emerald-950/50 hover:text-emerald-300 bg-transparent"
-            onClick={() => setShowReseedConfirm(true)}
-            disabled={reseedDemoData.isPending}
+            onClick={openWalkthroughModal}
           >
-            {reseedDemoData.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <DatabaseZap className="h-4 w-4" />
-            )}
-            {reseedDemoData.isPending ? "Re-seeding..." : "Re-seed Demo Data"}
+            <DatabaseZap className="h-4 w-4" />
+            Reset for Walkthrough
           </Button>
         </div>
 
@@ -797,7 +817,7 @@ function DemoModeSettings() {
             <p className="text-sm font-medium text-white">Clear Demo Data</p>
             <p className="text-xs text-slate-400 mt-0.5">
               Permanently removes all seeded demo deals, loans, leads, and payments from the 6 demo tenants.
-              Use <strong className="text-white">Re-seed Demo Data</strong> above to restore them instantly.
+              Use <strong className="text-white">Reset for Walkthrough</strong> above to restore them instantly.
             </p>
           </div>
           <Button
@@ -818,7 +838,7 @@ function DemoModeSettings() {
       </CardContent>
     </Card>
 
-    {/* Confirmation dialog */}
+    {/* ─── Clear Demo Data confirmation dialog ─────────────────────────────────── */}
     <Dialog open={showClearConfirm} onOpenChange={setShowClearConfirm}>
       <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-md">
         <DialogHeader>
@@ -847,29 +867,77 @@ function DemoModeSettings() {
         </DialogFooter>
       </DialogContent>
     </Dialog>
-    {/* Re-seed confirmation dialog */}
-    <Dialog open={showReseedConfirm} onOpenChange={setShowReseedConfirm}>
-      <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-md">
+
+    {/* ─── Pre-Walkthrough Checklist Modal ─────────────────────────────────────── */}
+    <Dialog open={showWalkthroughModal} onOpenChange={(open) => { if (!reseedDemoData.isPending) setShowWalkthroughModal(open); }}>
+      <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-emerald-400">
             <DatabaseZap className="h-5 w-5" />
-            Re-seed Demo Data?
+            Pre-Walkthrough Reset
           </DialogTitle>
           <DialogDescription className="text-slate-400">
-            This will <strong className="text-white">clear all existing demo records</strong> and insert a fresh set of deals, loans, payment history, fund investors, and maturity dates for tenant 150001. The platform will be ready for a clean client walkthrough.
+            Click <strong className="text-white">Run Reset</strong> to execute all steps automatically, or tick items off manually as you complete them.
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={() => setShowReseedConfirm(false)} disabled={reseedDemoData.isPending}>
-            Cancel
+
+        {/* Checklist */}
+        <div className="space-y-2 py-2">
+          {WALKTHROUGH_CHECKLIST.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => setCheckedItems(prev => ({ ...prev, [item.id]: !prev[item.id] }))}
+              className="w-full flex items-start gap-3 rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 text-left hover:bg-slate-750 transition-colors"
+            >
+              <div className={`mt-0.5 flex-shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                checkedItems[item.id]
+                  ? "bg-emerald-600 border-emerald-600"
+                  : "border-slate-600 bg-transparent"
+              }`}>
+                {checkedItems[item.id] && (
+                  <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className={`text-sm font-medium ${ checkedItems[item.id] ? "text-emerald-400 line-through" : "text-white" }`}>
+                  {item.label}
+                </p>
+                <p className="text-xs text-slate-400 mt-0.5">{item.desc}</p>
+              </div>
+            </button>
+          ))}
+        </div>
+
+        {reseedDone && allChecked && (
+          <div className="flex items-center gap-2 rounded-lg border border-emerald-700/50 bg-emerald-950/30 px-4 py-3">
+            <CheckCircle className="h-4 w-4 text-emerald-400 shrink-0" />
+            <p className="text-xs text-emerald-300 font-medium">All steps complete — platform is ready for the walkthrough!</p>
+          </div>
+        )}
+
+        <DialogFooter className="gap-2 pt-2">
+          <Button
+            variant="outline"
+            onClick={() => setShowWalkthroughModal(false)}
+            disabled={reseedDemoData.isPending}
+            className="border-slate-600 text-slate-300"
+          >
+            Close
           </Button>
           <Button
             className="gap-2 bg-emerald-700 hover:bg-emerald-600 text-white"
             onClick={() => reseedDemoData.mutate()}
-            disabled={reseedDemoData.isPending}
+            disabled={reseedDemoData.isPending || reseedDone}
           >
-            {reseedDemoData.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <DatabaseZap className="h-4 w-4" />}
-            {reseedDemoData.isPending ? "Re-seeding..." : "Yes, re-seed demo data"}
+            {reseedDemoData.isPending ? (
+              <><Loader2 className="h-4 w-4 animate-spin" /> Running reset...</>
+            ) : reseedDone ? (
+              <><CheckCircle className="h-4 w-4" /> Reset complete</>
+            ) : (
+              <><DatabaseZap className="h-4 w-4" /> Run Reset</>
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>

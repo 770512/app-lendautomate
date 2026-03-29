@@ -7,7 +7,7 @@ import {
   platformConfig, systemJobsLog, impersonationSessions, auditLog, tenantInvites,
   loans, deals, funds, investors, leads, paymentTransactions, tenantProducts, emailLog,
   tenantSettings, planModuleChangeLog, digestSendLog, stripeWebhookEvents, appSettings,
-  investorSubscriptions
+  investorSubscriptions, capitalCalls
 } from "../../drizzle/schema";
 import { randomBytes } from "crypto";
 import { notifyOwner } from "../_core/notification";
@@ -2215,6 +2215,33 @@ export const superAdminRouter = router({
     await db.update(loans).set({ maturityDate: daysFromNow(183) }).where(eq(loans.id, 120001));
     await db.update(loans).set({ maturityDate: daysFromNow(274) }).where(eq(loans.id, 150007));
     await db.update(loans).set({ maturityDate: daysFromNow(365) }).where(eq(loans.id, 150008));
+
+    // ── 6. Seed pending capital call (~$400K, due in 14 days) ─────────────────
+    // Delete any existing capital calls for this fund first
+    await db.delete(capitalCalls).where(eq(capitalCalls.fundId, 60001));
+    await db.insert(capitalCalls).values({
+      tenantId: VIVEK_TENANT_ID,
+      fundId: 60001,
+      callNumber: 1,
+      totalAmount: "400000",
+      amountCalled: "400000",
+      amountPaid: "0",
+      dueDate: daysFromNow(14),
+      callDate: new Date(),
+      status: "issued" as any,
+      description: "Q2 2026 Capital Call — Acquisition Pipeline Funding",
+      notes: "Capital call to fund two new bridge loan originations in the Q2 pipeline. Investors to wire by due date.",
+    });
+
+    // ── 7. Enable demo mode and set maturityAlertDays = 90 ────────────────────
+    await db
+      .update(appSettings)
+      .set({ demoMode: true })
+      .where(sql`1=1`);
+    await db
+      .insert(tenantSettings)
+      .values({ tenantId: VIVEK_TENANT_ID, maturityAlertDays: 90, createdAt: new Date(), updatedAt: new Date() })
+      .onDuplicateKeyUpdate({ set: { maturityAlertDays: 90, updatedAt: new Date() } });
 
     return {
       success: true,

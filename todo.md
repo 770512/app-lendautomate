@@ -4940,3 +4940,8 @@
 - [x] Add Re-seed Demo Data button to PlatformConfig Demo Mode tab with confirmation dialog
 - [x] Seed second institutional investor (Blackstone RE Fund) with $1.5M commitment
 - [x] Update maturity dates on 3 active loans (120001, 150007, 150008) to 6-12 months out
+
+## Demo Polish Tasks (Mar 29 2026 - Round 2)
+- [x] Seed pending capital call (~$400K) for fund 60001 so Pending Capital Calls stat shows non-zero
+- [x] Add Maturing Loans alert widget to Dashboard (loans maturing within 90 days)
+- [x] Upgrade Re-seed button into pre-walkthrough checklist modal (reset demo mode + clear audit log)

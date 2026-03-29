@@ -500,7 +500,7 @@ export default function Dashboard() {
   const { data: stats, isLoading } = trpc.dashboard.getStats.useQuery();
   const { data: activity, isLoading: activityLoading } = trpc.dashboard.getRecentActivity.useQuery({ limit: 12 });
   const { data: upcomingCalls, isLoading: callsLoading } = trpc.funds.getUpcomingCapitalCalls.useQuery({ daysAhead: 14 });
-  const { data: maturityAlerts, isLoading: maturityLoading } = trpc.servicing.getMaturityAlerts.useQuery({ daysAhead: 30 });
+  const { data: maturityAlerts, isLoading: maturityLoading } = trpc.servicing.getMaturityAlerts.useQuery({ daysAhead: 90 });
   const { data: portfolioBreakdown, isLoading: breakdownLoading } = trpc.servicing.portfolioBreakdown.useQuery();
   const { data: loWorkload, isLoading: loWorkloadLoading } = trpc.dashboard.getLOWorkload.useQuery();
   const { data: uwWorkload, isLoading: uwWorkloadLoading } = trpc.dashboard.getUWWorkload.useQuery();
@@ -1371,7 +1371,7 @@ export default function Dashboard() {
                     <Hourglass className="w-4 h-4 text-amber-500" />
                     Maturing Soon
                   </CardTitle>
-                  <CardDescription className="text-xs mt-0.5">Loans maturing within 30 days</CardDescription>
+                  <CardDescription className="text-xs mt-0.5">Loans maturing within 90 days</CardDescription>
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => navigate("/loans")} className="text-xs">
                   Loans <ArrowRight className="w-3 h-3 ml-1" />
@@ -1395,14 +1395,14 @@ export default function Dashboard() {
               ) : !maturityAlerts || maturityAlerts.length === 0 ? (
                 <div className="px-4 py-5 text-center">
                   <Hourglass className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
-                  <p className="text-xs text-muted-foreground">No loans maturing in the next 30 days</p>
+                  <p className="text-xs text-muted-foreground">No loans maturing in the next 90 days</p>
                 </div>
               ) : (
                 <div className="divide-y">
                   {maturityAlerts.map((loan) => {
-                    const urgency = loan.daysToMaturity <= 7
+                    const urgency = loan.daysToMaturity <= 30
                       ? { badge: "bg-red-100 text-red-700", dot: "bg-red-500", text: "text-red-600" }
-                      : loan.daysToMaturity <= 14
+                      : loan.daysToMaturity <= 60
                       ? { badge: "bg-orange-100 text-orange-700", dot: "bg-orange-500", text: "text-orange-600" }
                       : { badge: "bg-amber-100 text-amber-700", dot: "bg-amber-400", text: "text-amber-600" };
                     const principal = loan.currentPrincipal >= 1_000_000
