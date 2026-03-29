@@ -1,0 +1,37 @@
+{
+  "query": "SELECT id, loanNumber, borrowerFirstName, borrowerLastName, originalPrincipal, interestRate, status FROM loans WHERE tenantId = 150001;\nSELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'fund_investors' ORDER BY ORDINAL_POSITION;\nSELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'deals' AND (COLUMN_NAME LIKE '%lat%' OR COLUMN_NAME LIKE '%lng%' OR COLUMN_NAME LIKE '%geo%' OR COLUMN_NAME LIKE '%address%' OR COLUMN_NAME LIKE '%city%');",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, loanNumber, borrowerFirstName, borrowerLastName, originalPrincipal, interestRate, status FROM loans WHERE tenantId = 150001;\nSELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'fund_investors' ORDER BY ORDINAL_POSITION;\nSELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'deals' AND (COLUMN_NAME LIKE '%lat%' OR COLUMN_NAME LIKE '%lng%' OR COLUMN_NAME LIKE '%geo%' OR COLUMN_NAME LIKE '%address%' OR COLUMN_NAME LIKE '%city%');",
+  "rows": [
+    {
+      "id": "120001",
+      "loanNumber": "LN-2026-150001-532033",
+      "borrowerFirstName": "John",
+      "borrowerLastName": "Smith",
+      "originalPrincipal": "350000.00",
+      "interestRate": "9.0000",
+      "status": "active"
+    },
+    {
+      "id": "150007",
+      "loanNumber": "LN-ACT-150001-240028",
+      "borrowerFirstName": "Robert",
+      "borrowerLastName": "Williams",
+      "originalPrincipal": "2870000.00",
+      "interestRate": "0.1075",
+      "status": "active"
+    },
+    {
+      "id": "150008",
+      "loanNumber": "LN-ACT-150001-240031",
+      "borrowerFirstName": "Lisa",
+      "borrowerLastName": "Anderson",
+      "originalPrincipal": "5250000.00",
+      "interestRate": "0.1000",
+      "status": "active"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tloanNumber\tborrowerFirstName\tborrowerLastName\toriginalPrincipal\tinterestRate\tstatus\n120001\tLN-2026-150001-532033\tJohn\tSmith\t350000.00\t9.0000\tactive\n150007\tLN-ACT-150001-240028\tRobert\tWilliams\t2870000.00\t0.1075\tactive\n150008\tLN-ACT-150001-240031\tLisa\tAnderson\t5250000.00\t0.1000\tactive\n",
+  "stderr": "",
+  "execution_time_ms": 2075
+}

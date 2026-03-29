@@ -1,0 +1,87 @@
+{
+  "query": "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'fund_investors' ORDER BY ORDINAL_POSITION;\nSELECT id, loanNumber, propertyAddress, propertyCity, propertyState FROM deals WHERE tenantId = 150001 ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'fund_investors' ORDER BY ORDINAL_POSITION;\nSELECT id, loanNumber, propertyAddress, propertyCity, propertyState FROM deals WHERE tenantId = 150001 ORDER BY id;",
+  "rows": [
+    {
+      "id": "210001",
+      "loanNumber": "APP-1774448760806",
+      "propertyAddress": "",
+      "propertyCity": "NULL",
+      "propertyState": "NULL"
+    },
+    {
+      "id": "210002",
+      "loanNumber": "LN-2026-150001-532033",
+      "propertyAddress": "NULL",
+      "propertyCity": "NULL",
+      "propertyState": "NULL"
+    },
+    {
+      "id": "210003",
+      "loanNumber": "APP-1774455017036",
+      "propertyAddress": "",
+      "propertyCity": "NULL",
+      "propertyState": "NULL"
+    },
+    {
+      "id": "240024",
+      "loanNumber": "LN-2026-150001-D001",
+      "propertyAddress": "1420 Wilshire Blvd",
+      "propertyCity": "Los Angeles",
+      "propertyState": "CA"
+    },
+    {
+      "id": "240025",
+      "loanNumber": "LN-2026-150001-D002",
+      "propertyAddress": "890 Market St",
+      "propertyCity": "San Francisco",
+      "propertyState": "CA"
+    },
+    {
+      "id": "240026",
+      "loanNumber": "LN-2026-150001-D003",
+      "propertyAddress": "55 Water St",
+      "propertyCity": "New York",
+      "propertyState": "NY"
+    },
+    {
+      "id": "240027",
+      "loanNumber": "LN-2026-150001-D004",
+      "propertyAddress": "2100 Brickell Ave",
+      "propertyCity": "Miami",
+      "propertyState": "FL"
+    },
+    {
+      "id": "240028",
+      "loanNumber": "LN-2026-150001-D005",
+      "propertyAddress": "333 N Michigan Ave",
+      "propertyCity": "Chicago",
+      "propertyState": "IL"
+    },
+    {
+      "id": "240029",
+      "loanNumber": "LN-2026-150001-D006",
+      "propertyAddress": "1600 Pike Place",
+      "propertyCity": "Seattle",
+      "propertyState": "WA"
+    },
+    {
+      "id": "240030",
+      "loanNumber": "LN-2026-150001-D007",
+      "propertyAddress": "200 State St",
+      "propertyCity": "Boston",
+      "propertyState": "MA"
+    },
+    {
+      "id": "240031",
+      "loanNumber": "LN-2026-150001-D008",
+      "propertyAddress": "1700 Lincoln St",
+      "propertyCity": "Denver",
+      "propertyState": "CO"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tloanNumber\tpropertyAddress\tpropertyCity\tpropertyState\n210001\tAPP-1774448760806\t\tNULL\tNULL\n210002\tLN-2026-150001-532033\tNULL\tNULL\tNULL\n210003\tAPP-1774455017036\t\tNULL\tNULL\n240024\tLN-2026-150001-D001\t1420 Wilshire Blvd\tLos Angeles\tCA\n240025\tLN-2026-150001-D002\t890 Market St\tSan Francisco\tCA\n240026\tLN-2026-150001-D003\t55 Water St\tNew York\tNY\n240027\tLN-2026-150001-D004\t2100 Brickell Ave\tMiami\tFL\n240028\tLN-2026-150001-D005\t333 N Michigan Ave\tChicago\tIL\n240029\tLN-2026-150001-D006\t1600 Pike Place\tSeattle\tWA\n240030\tLN-2026-150001-D007\t200 State St\tBoston\tMA\n240031\tLN-2026-150001-D008\t1700 Lincoln St\tDenver\tCO\n",
+  "stderr": "",
+  "execution_time_ms": 1856
+}

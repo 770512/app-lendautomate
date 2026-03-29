@@ -1,0 +1,103 @@
+{
+  "query": "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'payment_transactions' ORDER BY ORDINAL_POSITION;\nSELECT id, loanNumber, borrowerFirstName, borrowerLastName, originalPrincipal, interestRate, status FROM loans WHERE tenantId = 150001;\nSELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'fund_investors' ORDER BY ORDINAL_POSITION;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'payment_transactions' ORDER BY ORDINAL_POSITION;\nSELECT id, loanNumber, borrowerFirstName, borrowerLastName, originalPrincipal, interestRate, status FROM loans WHERE tenantId = 150001;\nSELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'fund_investors' ORDER BY ORDINAL_POSITION;",
+  "rows": [
+    {
+      "COLUMN_NAME": "id"
+    },
+    {
+      "COLUMN_NAME": "loanId"
+    },
+    {
+      "COLUMN_NAME": "tenantId"
+    },
+    {
+      "COLUMN_NAME": "transactionType"
+    },
+    {
+      "COLUMN_NAME": "paymentMethod"
+    },
+    {
+      "COLUMN_NAME": "amount"
+    },
+    {
+      "COLUMN_NAME": "paymentDate"
+    },
+    {
+      "COLUMN_NAME": "effectiveDate"
+    },
+    {
+      "COLUMN_NAME": "allocatedPrincipal"
+    },
+    {
+      "COLUMN_NAME": "allocatedInterest"
+    },
+    {
+      "COLUMN_NAME": "allocatedFees"
+    },
+    {
+      "COLUMN_NAME": "allocatedEscrow"
+    },
+    {
+      "COLUMN_NAME": "unallocated"
+    },
+    {
+      "COLUMN_NAME": "status"
+    },
+    {
+      "COLUMN_NAME": "referenceNumber"
+    },
+    {
+      "COLUMN_NAME": "checkNumber"
+    },
+    {
+      "COLUMN_NAME": "bankAccount"
+    },
+    {
+      "COLUMN_NAME": "reversedById"
+    },
+    {
+      "COLUMN_NAME": "reversalReason"
+    },
+    {
+      "COLUMN_NAME": "reversedAt"
+    },
+    {
+      "COLUMN_NAME": "nsfFeeAssessed"
+    },
+    {
+      "COLUMN_NAME": "nsfReturnDate"
+    },
+    {
+      "COLUMN_NAME": "notes"
+    },
+    {
+      "COLUMN_NAME": "postedBy"
+    },
+    {
+      "COLUMN_NAME": "scheduleId"
+    },
+    {
+      "COLUMN_NAME": "createdAt"
+    },
+    {
+      "COLUMN_NAME": "updatedAt"
+    },
+    {
+      "COLUMN_NAME": "id\tloanNumber\tborrowerFirstName\tborrowerLastName\toriginalPrincipal\tinterestRate\tstatus"
+    },
+    {
+      "COLUMN_NAME": "120001\tLN-2026-150001-532033\tJohn\tSmith\t350000.00\t9.0000\tactive"
+    },
+    {
+      "COLUMN_NAME": "150007\tLN-ACT-150001-240028\tRobert\tWilliams\t2870000.00\t0.1075\tactive"
+    },
+    {
+      "COLUMN_NAME": "150008\tLN-ACT-150001-240031\tLisa\tAnderson\t5250000.00\t0.1000\tactive"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\nid\nloanId\ntenantId\ntransactionType\npaymentMethod\namount\npaymentDate\neffectiveDate\nallocatedPrincipal\nallocatedInterest\nallocatedFees\nallocatedEscrow\nunallocated\nstatus\nreferenceNumber\ncheckNumber\nbankAccount\nreversedById\nreversalReason\nreversedAt\nnsfFeeAssessed\nnsfReturnDate\nnotes\npostedBy\nscheduleId\ncreatedAt\nupdatedAt\nid\tloanNumber\tborrowerFirstName\tborrowerLastName\toriginalPrincipal\tinterestRate\tstatus\n120001\tLN-2026-150001-532033\tJohn\tSmith\t350000.00\t9.0000\tactive\n150007\tLN-ACT-150001-240028\tRobert\tWilliams\t2870000.00\t0.1075\tactive\n150008\tLN-ACT-150001-240031\tLisa\tAnderson\t5250000.00\t0.1000\tactive\n",
+  "stderr": "",
+  "execution_time_ms": 2157
+}

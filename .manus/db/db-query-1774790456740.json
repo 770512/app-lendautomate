@@ -1,0 +1,25 @@
+{
+  "query": "SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'payment_transactions' AND COLUMN_NAME = 'status';\nSELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'payment_transactions' AND COLUMN_NAME = 'transactionType';\nSELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'payment_transactions' AND COLUMN_NAME = 'paymentMethod';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'payment_transactions' AND COLUMN_NAME = 'status';\nSELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'payment_transactions' AND COLUMN_NAME = 'transactionType';\nSELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'payment_transactions' AND COLUMN_NAME = 'paymentMethod';",
+  "rows": [
+    {
+      "COLUMN_TYPE": "enum('pending','posted','reversed','returned','voided')"
+    },
+    {
+      "COLUMN_TYPE": "COLUMN_TYPE"
+    },
+    {
+      "COLUMN_TYPE": "enum('payment','extra_principal','fee_payment','nsf_return','reversal','payoff','advance','adjustment')"
+    },
+    {
+      "COLUMN_TYPE": "COLUMN_TYPE"
+    },
+    {
+      "COLUMN_TYPE": "enum('ach','check','wire','card','cash','internal')"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_TYPE\nenum('pending','posted','reversed','returned','voided')\nCOLUMN_TYPE\nenum('payment','extra_principal','fee_payment','nsf_return','reversal','payoff','advance','adjustment')\nCOLUMN_TYPE\nenum('ach','check','wire','card','cash','internal')\n",
+  "stderr": "",
+  "execution_time_ms": 2027
+}
