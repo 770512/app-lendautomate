@@ -165,7 +165,8 @@ function vitePluginResourceHints(): Plugin {
     apply: 'build',
     generateBundle(_opts, bundle) {
       // Collect asset file names by chunk name prefix
-      const modulepreloadPrefixes = ['vendor-react', 'vendor-trpc', 'vendor-radix'];
+      // vendor-radix is now merged into vendor-react to avoid circular deps
+      const modulepreloadPrefixes = ['vendor-react', 'vendor-trpc'];
       const prefetchPrefixes = ['FloatingCopilot', 'chunk-diagrams', 'chunk-katex'];
 
       const modulepreloadFiles: string[] = [];
@@ -225,11 +226,16 @@ export default defineConfig({
           if (id.includes('highlight.js') || id.includes('highlightjs')) return 'chunk-hljs';
           if (id.includes('shiki') || id.includes('@shikijs')) return 'chunk-shiki';
           if (id.includes('monaco-editor')) return 'chunk-monaco';
-          // Core React vendor (cached aggressively after first load)
-          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) return 'vendor-react';
+          // Core React + Radix UI in ONE chunk to prevent circular-dependency
+          // between vendor-react and vendor-radix (Radix internally calls
+          // React.forwardRef, so splitting them causes "forwardRef is undefined"
+          // in production builds).
+          if (
+            id.includes('node_modules/react/') ||
+            id.includes('node_modules/react-dom/') ||
+            id.includes('node_modules/@radix-ui/')
+          ) return 'vendor-react';
           if (id.includes('node_modules/@trpc/') || id.includes('node_modules/@tanstack/react-query')) return 'vendor-trpc';
-          // Radix UI (shared across all pages, cache separately)
-          if (id.includes('node_modules/@radix-ui/')) return 'vendor-radix';
         },
       },
     },
