@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe, Bot, CreditCard, Tag, Webhook, Trash2, XCircle, RotateCcw, FlaskConical } from "lucide-react";
+import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe, Bot, CreditCard, Tag, Webhook, Trash2, XCircle, RotateCcw, FlaskConical, DatabaseZap } from "lucide-react";
 
 const categoryColors: Record<string, string> = {
   email: "bg-blue-900/50 text-blue-400 border-blue-700",
@@ -701,6 +701,7 @@ function EmailLogTab() {
 // ─── Demo Mode Settings ──────────────────────────────────────────────────────
 function DemoModeSettings() {
   const [showClearConfirm, setShowClearConfirm] = React.useState(false);
+  const [showReseedConfirm, setShowReseedConfirm] = React.useState(false);
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.superAdmin.getAppSettings.useQuery();
   const setDemoMode = trpc.superAdmin.setDemoMode.useMutation({
@@ -716,6 +717,13 @@ function DemoModeSettings() {
       toast.success(`Demo data cleared — ${res.dealsDeleted} deal(s) removed. Re-run the seed script to restore.`);
     },
     onError: (e) => { setShowClearConfirm(false); toast.error(e.message); },
+  });
+  const reseedDemoData = trpc.superAdmin.reseedDemoData.useMutation({
+    onSuccess: () => {
+      setShowReseedConfirm(false);
+      toast.success("Demo data re-seeded — platform is ready for a fresh client walkthrough.");
+    },
+    onError: (e) => { setShowReseedConfirm(false); toast.error(e.message); },
   });
 
   return (
@@ -756,13 +764,40 @@ function DemoModeSettings() {
           </div>
         )}
 
+        {/* ─ Re-seed Demo Data ─────────────────────────────────────────────────────── */}
+        <div className="rounded-lg border border-emerald-700/40 bg-emerald-950/20 px-5 py-4 space-y-3">
+          <div>
+            <p className="text-sm font-medium text-white flex items-center gap-2">
+              <DatabaseZap className="h-4 w-4 text-emerald-400" />
+              Re-seed Demo Data
+            </p>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Wipes all existing demo records and re-inserts a fresh set — deals, loans, payments, fund investors, and maturity dates — so the platform looks pristine before a client walkthrough.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2 border-emerald-700 text-emerald-400 hover:bg-emerald-950/50 hover:text-emerald-300 bg-transparent"
+            onClick={() => setShowReseedConfirm(true)}
+            disabled={reseedDemoData.isPending}
+          >
+            {reseedDemoData.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <DatabaseZap className="h-4 w-4" />
+            )}
+            {reseedDemoData.isPending ? "Re-seeding..." : "Re-seed Demo Data"}
+          </Button>
+        </div>
+
         {/* ─ Clear Demo Data ───────────────────────────────────────────────────────── */}
         <div className="rounded-lg border border-slate-700 bg-slate-800 px-5 py-4 space-y-3">
           <div>
             <p className="text-sm font-medium text-white">Clear Demo Data</p>
             <p className="text-xs text-slate-400 mt-0.5">
               Permanently removes all seeded demo deals, loans, leads, and payments from the 6 demo tenants.
-              Re-run <code className="bg-slate-700 px-1 rounded text-amber-300">node scripts/seed-demo.mjs</code> to restore them.
+              Use <strong className="text-white">Re-seed Demo Data</strong> above to restore them instantly.
             </p>
           </div>
           <Button
@@ -808,6 +843,33 @@ function DemoModeSettings() {
           >
             {clearDemoData.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
             Yes, clear demo data
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    {/* Re-seed confirmation dialog */}
+    <Dialog open={showReseedConfirm} onOpenChange={setShowReseedConfirm}>
+      <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-emerald-400">
+            <DatabaseZap className="h-5 w-5" />
+            Re-seed Demo Data?
+          </DialogTitle>
+          <DialogDescription className="text-slate-400">
+            This will <strong className="text-white">clear all existing demo records</strong> and insert a fresh set of deals, loans, payment history, fund investors, and maturity dates for tenant 150001. The platform will be ready for a clean client walkthrough.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={() => setShowReseedConfirm(false)} disabled={reseedDemoData.isPending}>
+            Cancel
+          </Button>
+          <Button
+            className="gap-2 bg-emerald-700 hover:bg-emerald-600 text-white"
+            onClick={() => reseedDemoData.mutate()}
+            disabled={reseedDemoData.isPending}
+          >
+            {reseedDemoData.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <DatabaseZap className="h-4 w-4" />}
+            {reseedDemoData.isPending ? "Re-seeding..." : "Yes, re-seed demo data"}
           </Button>
         </DialogFooter>
       </DialogContent>

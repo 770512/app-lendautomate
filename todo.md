@@ -4934,3 +4934,9 @@
 - [ ] Add GitHub secrets guidance doc and verify smoke-test.yml secret names
 - [ ] Extend seed-demo.mjs for Yieldi LLC tenant (id 180001)
 - [ ] Add dismissible Demo Mode banner to the app
+
+## Demo Enhancement Tasks (Mar 29 2026)
+- [x] Add reseedDemoData tRPC procedure to superAdmin router
+- [x] Add Re-seed Demo Data button to PlatformConfig Demo Mode tab with confirmation dialog
+- [x] Seed second institutional investor (Blackstone RE Fund) with $1.5M commitment
+- [x] Update maturity dates on 3 active loans (120001, 150007, 150008) to 6-12 months out
