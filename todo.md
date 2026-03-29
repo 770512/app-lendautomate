@@ -4960,3 +4960,6 @@
 - [x] Update reseedDemoData to re-dismiss onboarding after each reset
 - [x] Add Days Until Maturity column to Loans list page (colour-coded: red ≤30d, orange ≤60d, amber ≤90d)
 - [x] Add Send Delinquency Notice CTA to delinquent loan detail page (default/delinquent status only)
+
+## Bug Fixes Round 2 (Mar 29 2026)
+- [x] Fix canvas.getBoundingClientRect still firing — added !data?.dismissed guard to confetti useEffect so it never fires when onboarding is already dismissed

@@ -353,9 +353,12 @@ function OnboardingChecklist({ navigate }: { navigate: (path: string) => void })
   });
   const prevAllDone = useRef(false);
 
-  // Fire confetti exactly once when allDone transitions false → true
+  // Fire confetti exactly once when allDone transitions false → true,
+  // but ONLY if the checklist has NOT been previously dismissed.
+  // When dismissed=true the checklist is already hidden, so allDone fires
+  // on every mount (prevAllDone.current resets to false) — guard against it.
   useEffect(() => {
-    if (data?.allDone && !prevAllDone.current) {
+    if (data?.allDone && !data?.dismissed && !prevAllDone.current) {
       prevAllDone.current = true;
       // useWorker: false avoids the OffscreenCanvas path where getBoundingClientRect
       // is unavailable, which throws a TypeError in some browser environments.
@@ -372,7 +375,7 @@ function OnboardingChecklist({ navigate }: { navigate: (path: string) => void })
     } else if (!data?.allDone) {
       prevAllDone.current = false;
     }
-  }, [data?.allDone]);
+  }, [data?.allDone, data?.dismissed]);
 
   // Don't render while loading, when all steps are done, or when dismissed
   if (isLoading || !data || data.allDone || !data.showChecklist) return null;
