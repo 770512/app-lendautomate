@@ -12,7 +12,7 @@ import {
 import { randomBytes } from "crypto";
 import { notifyOwner } from "../_core/notification";
 import { sendEmail, buildTenantInviteEmail } from "../_core/email";
-import { eq, desc, count, sql, and, like, gte, inArray } from "drizzle-orm";
+import { eq, desc, count, sql, and, like, gte, inArray, isNull } from "drizzle-orm";
 
 // ─── Plan → Product Defaults ─────────────────────────────────────────────────
 // Defines which modules are enabled by default for each subscription plan code.
@@ -2370,6 +2370,14 @@ export const superAdminRouter = router({
         updatedAt: _now,
       },
     ]);
+
+    // ── 10. Dismiss onboarding checklist for all users on the demo tenant ─────
+    // Prevents confetti from firing on every Dashboard load after a reset
+    // (allDone=true once deals + active loans are seeded).
+    await db
+      .update(users)
+      .set({ onboardingDismissedAt: new Date() })
+      .where(and(eq(users.tenantId, VIVEK_TENANT_ID), isNull(users.onboardingDismissedAt)));
 
     return {
       success: true,

@@ -706,6 +706,11 @@ export default function LoanDetail() {
     onError: (e) => toast.error(e.message),
   });
 
+  const sendDelinquencyReminderMutation = trpc.servicing.sendDelinquencyReminder.useMutation({
+    onSuccess: () => toast.success("Delinquency notice sent — owner notified."),
+    onError: (e) => toast.error(e.message),
+  });
+
   const {
     register,
     handleSubmit,
@@ -902,6 +907,27 @@ export default function LoanDetail() {
               </div>
             </DialogContent>
           </Dialog>
+
+          {/* Send Delinquency Notice — only shown when loan is in default or delinquent status */}
+          {(loan.status === "default" || loan.status === "delinquent") && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-red-300 text-red-700 hover:bg-red-50"
+              disabled={sendDelinquencyReminderMutation.isPending}
+              onClick={() => sendDelinquencyReminderMutation.mutate({
+                loanId: loan.id,
+                loanNumber: loan.loanNumber ?? "",
+                borrowerName: `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim(),
+                borrowerEmail: loan.borrowerEmail ?? null,
+                outstanding: parseFloat(loan.accruedInterest ?? "0"),
+                daysPastDue: loan.daysDelinquent ?? 0,
+              })}
+            >
+              <Mail className="h-4 w-4 mr-1" />
+              {sendDelinquencyReminderMutation.isPending ? "Sending..." : "Send Delinquency Notice"}
+            </Button>
+          )}
 
           {/* Late Fee */}
           <Dialog open={lateFeeOpen} onOpenChange={setLateFeeOpen}>

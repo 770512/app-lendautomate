@@ -4954,3 +4954,9 @@
 
 ## Bug Fixes (Mar 29 2026)
 - [x] Fix canvas.getBoundingClientRect TypeError on Dashboard (canvas-confetti OffscreenCanvas worker path; fixed with useWorker: false)
+
+## Demo UX Polish (Mar 29 2026 - Round 4)
+- [x] Dismiss onboarding checklist for demo user (vivghai) via SQL so confetti only fires once
+- [x] Update reseedDemoData to re-dismiss onboarding after each reset
+- [x] Add Days Until Maturity column to Loans list page (colour-coded: red ≤30d, orange ≤60d, amber ≤90d)
+- [x] Add Send Delinquency Notice CTA to delinquent loan detail page (default/delinquent status only)

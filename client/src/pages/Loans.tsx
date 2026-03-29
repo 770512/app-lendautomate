@@ -344,6 +344,7 @@ export default function Loans() {
                   <TableHead className="text-right">Principal</TableHead>
                   <TableHead className="text-right">Rate</TableHead>
                   <TableHead>Next Payment</TableHead>
+                  <TableHead className="text-right">Maturity</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
@@ -454,6 +455,17 @@ export default function Loans() {
                       {loan.nextPaymentDate
                         ? new Date(loan.nextPaymentDate).toLocaleDateString()
                         : "—"}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {(() => {
+                        if (!loan.maturityDate) return <span className="text-muted-foreground">—</span>;
+                        const daysLeft = Math.ceil((new Date(loan.maturityDate).getTime() - Date.now()) / 86_400_000);
+                        if (daysLeft < 0) return <span className="text-xs font-medium text-red-600">Matured</span>;
+                        if (daysLeft <= 30) return <span className="text-xs font-semibold text-red-600">{daysLeft}d</span>;
+                        if (daysLeft <= 60) return <span className="text-xs font-semibold text-orange-500">{daysLeft}d</span>;
+                        if (daysLeft <= 90) return <span className="text-xs font-semibold text-amber-500">{daysLeft}d</span>;
+                        return <span className="text-xs text-muted-foreground">{daysLeft}d</span>;
+                      })()}
                     </TableCell>
                     <TableCell>
                       <Badge className={STATUS_COLORS[loan.status ?? "active"] ?? ""}>
