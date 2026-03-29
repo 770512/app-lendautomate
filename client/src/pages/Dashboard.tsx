@@ -357,8 +357,10 @@ function OnboardingChecklist({ navigate }: { navigate: (path: string) => void })
   useEffect(() => {
     if (data?.allDone && !prevAllDone.current) {
       prevAllDone.current = true;
+      // useWorker: false avoids the OffscreenCanvas path where getBoundingClientRect
+      // is unavailable, which throws a TypeError in some browser environments.
       const fire = (ratio: number, opts: confetti.Options) =>
-        confetti({ origin: { y: 0.6 }, ...opts, particleCount: Math.floor(200 * ratio) });
+        confetti({ origin: { y: 0.6 }, ...opts, particleCount: Math.floor(200 * ratio), useWorker: false });
       // Left cannon
       fire(0.25, { spread: 26, startVelocity: 55, angle: 60, origin: { x: 0.1, y: 0.6 } });
       fire(0.35, { spread: 100, decay: 0.91, scalar: 0.8, angle: 60, origin: { x: 0.1, y: 0.6 } });

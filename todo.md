@@ -4951,3 +4951,6 @@
 - [x] Add Walkthrough Mode toggle to app header (super admin only, flips demo mode on/off instantly)
 - [x] Seed defaulted loan (45+ days past due) to trigger Delinquent Loans stat card and SLA breach banner
 - [x] Update reseedDemoData to include capital call responses and defaulted loan
+
+## Bug Fixes (Mar 29 2026)
+- [x] Fix canvas.getBoundingClientRect TypeError on Dashboard (canvas-confetti OffscreenCanvas worker path; fixed with useWorker: false)
