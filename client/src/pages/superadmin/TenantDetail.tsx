@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { SuperAdminLayout } from "@/components/SuperAdminLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,12 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { Input } from "@/components/ui/input";
 import {
   ArrowLeft, Building2, Users, CreditCard, Activity,
   FileText, Briefcase, DollarSign, TrendingUp, BarChart3, Layers,
-  Package, CheckCircle2, XCircle, Loader2, Save, Clock, ExternalLink
+  Package, CheckCircle2, XCircle, Loader2, Save, Clock, ExternalLink, Copy, Check as CheckIcon
 } from "lucide-react";
 import { Link, useParams } from "wouter";
 import { formatDistanceToNow, format } from "date-fns";
@@ -249,6 +248,13 @@ export default function TenantDetail() {
   const tenantId = Number(params.id);
   const { data, isLoading } = trpc.superAdmin.getTenant.useQuery({ id: tenantId });
   const { data: usage, isLoading: usageLoading } = trpc.superAdmin.getTenantUsage.useQuery({ tenantId });
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copyToClipboard = useCallback((text: string, key: string) => {
+    navigator.clipboard.writeText(text).then(() => {
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2000);
+    });
+  }, []);
   const [retentionDaysInput, setRetentionDaysInput] = useState<number | null>(null);
   const [copilotThresholdInput, setCopilotThresholdInput] = useState<string>("");
   const updateRetentionMutation = trpc.superAdmin.updateTenantRetentionDays.useMutation({
@@ -472,18 +478,27 @@ export default function TenantDetail() {
                       {/* Stripe subscription link */}
                       <div className="pt-2 border-t border-slate-800 space-y-2">
                         {(subscription as any).stripeSubscriptionId ? (
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs text-slate-500">Stripe Sub</span>
-                            <a
-                              href={`https://dashboard.stripe.com/subscriptions/${(subscription as any).stripeSubscriptionId}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="flex items-center gap-1 text-xs text-violet-400 hover:text-violet-300 font-mono"
-                              title="Open in Stripe Dashboard"
-                            >
-                              {(subscription as any).stripeSubscriptionId.slice(0, 20)}…
-                              <ExternalLink className="w-3 h-3 flex-shrink-0" />
-                            </a>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs text-slate-500 flex-shrink-0">Stripe Sub</span>
+                            <div className="flex items-center gap-1 min-w-0">
+                              <a
+                                href={`https://dashboard.stripe.com/subscriptions/${(subscription as any).stripeSubscriptionId}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-0.5 text-xs text-violet-400 hover:text-violet-300 font-mono truncate"
+                                title={(subscription as any).stripeSubscriptionId}
+                              >
+                                {(subscription as any).stripeSubscriptionId.slice(0, 18)}…
+                                <ExternalLink className="w-3 h-3 flex-shrink-0" />
+                              </a>
+                              <button
+                                onClick={() => copyToClipboard((subscription as any).stripeSubscriptionId, 'sub')}
+                                className="flex-shrink-0 p-0.5 rounded hover:bg-slate-700 text-slate-500 hover:text-slate-300 transition-colors"
+                                title="Copy full Subscription ID"
+                              >
+                                {copiedKey === 'sub' ? <CheckIcon className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                              </button>
+                            </div>
                           </div>
                         ) : (
                           <div className="flex items-center justify-between">
@@ -492,18 +507,27 @@ export default function TenantDetail() {
                           </div>
                         )}
                         {(subscription as any).stripeCustomerId && (
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs text-slate-500">Stripe Customer</span>
-                            <a
-                              href={`https://dashboard.stripe.com/customers/${(subscription as any).stripeCustomerId}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="flex items-center gap-1 text-xs text-violet-400 hover:text-violet-300 font-mono"
-                              title="Open customer in Stripe Dashboard"
-                            >
-                              {(subscription as any).stripeCustomerId.slice(0, 20)}…
-                              <ExternalLink className="w-3 h-3 flex-shrink-0" />
-                            </a>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs text-slate-500 flex-shrink-0">Stripe Customer</span>
+                            <div className="flex items-center gap-1 min-w-0">
+                              <a
+                                href={`https://dashboard.stripe.com/customers/${(subscription as any).stripeCustomerId}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-0.5 text-xs text-violet-400 hover:text-violet-300 font-mono truncate"
+                                title={(subscription as any).stripeCustomerId}
+                              >
+                                {(subscription as any).stripeCustomerId.slice(0, 18)}…
+                                <ExternalLink className="w-3 h-3 flex-shrink-0" />
+                              </a>
+                              <button
+                                onClick={() => copyToClipboard((subscription as any).stripeCustomerId, 'cus')}
+                                className="flex-shrink-0 p-0.5 rounded hover:bg-slate-700 text-slate-500 hover:text-slate-300 transition-colors"
+                                title="Copy full Customer ID"
+                              >
+                                {copiedKey === 'cus' ? <CheckIcon className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                              </button>
+                            </div>
                           </div>
                         )}
                       </div>

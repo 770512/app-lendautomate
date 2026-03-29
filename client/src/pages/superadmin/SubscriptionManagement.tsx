@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { SuperAdminLayout } from "@/components/SuperAdminLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,11 +24,66 @@ const subStatusColors: Record<string, string> = {
   trial: "bg-amber-900/50 text-amber-400 border-amber-700",
 };
 
+// ─── Stripe Price Picker ─────────────────────────────────────────────────────
+function StripePricePicker({ onSelect, onClose }: { onSelect: (priceId: string) => void; onClose: () => void }) {
+  const { data: prices, isLoading, error } = trpc.superAdmin.fetchStripePrices.useQuery({});
+  const [search, setSearch] = useState("");
+  const filtered = (prices ?? []).filter(p =>
+    p.id.toLowerCase().includes(search.toLowerCase()) ||
+    (p.nickname ?? "").toLowerCase().includes(search.toLowerCase()) ||
+    (p.productName ?? "").toLowerCase().includes(search.toLowerCase())
+  );
+  return (
+    <div className="mt-2 rounded-lg border border-violet-700/50 bg-slate-900 shadow-xl">
+      <div className="flex items-center justify-between px-3 pt-3 pb-2 border-b border-slate-700">
+        <span className="text-xs font-medium text-violet-300">Active Stripe Prices</span>
+        <button onClick={onClose} className="text-slate-500 hover:text-slate-300 text-xs">✕</button>
+      </div>
+      <div className="px-3 pt-2">
+        <Input
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="Search by name or ID…"
+          className="h-7 text-xs bg-slate-800 border-slate-700 text-white placeholder:text-slate-500"
+        />
+      </div>
+      <div className="max-h-52 overflow-y-auto px-1 py-2 space-y-0.5">
+        {isLoading && <p className="text-xs text-slate-500 text-center py-4">Loading prices from Stripe…</p>}
+        {error && <p className="text-xs text-red-400 text-center py-4">Failed to load: {error.message}</p>}
+        {!isLoading && filtered.length === 0 && <p className="text-xs text-slate-500 text-center py-4">No prices found</p>}
+        {filtered.map(p => (
+          <button
+            key={p.id}
+            onClick={() => onSelect(p.id)}
+            className="w-full text-left px-3 py-2 rounded hover:bg-slate-800 transition-colors group"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-white truncate">
+                  {p.productName || p.nickname || p.id}
+                </p>
+                <p className="text-xs text-slate-500 font-mono truncate">{p.id}</p>
+              </div>
+              <div className="flex-shrink-0 text-right">
+                <p className="text-xs text-emerald-400 font-medium">
+                  ${(p.amount / 100).toFixed(2)} {p.currency.toUpperCase()}
+                </p>
+                <p className="text-xs text-slate-500">{p.interval}</p>
+              </div>
+            </div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function SubscriptionManagement() {
   const utils = trpc.useUtils();
 
   // Plan management state
   const [showCreate, setShowCreate] = useState(false);
+  const [showPricePicker, setShowPricePicker] = useState(false);
   const [editPlan, setEditPlan] = useState<{
     id: number; name: string; monthlyPrice: number; annualPrice: number;
     maxUsers: number; maxLoans: number; maxFunds: number; maxStorageGb: number;
@@ -381,6 +436,27 @@ export default function SubscriptionManagement() {
                             <Label className="text-slate-300 text-xs">Storage (GB)</Label>
                             <Input type="number" defaultValue={selectedPlan.maxStorageGb} key={`storage-${selectedPlan.id}`} onBlur={e => updateMutation.mutate({ id: selectedPlan.id, maxStorageGb: Number(e.target.value) })} className="mt-1 bg-slate-800 border-slate-700 text-white" />
                           </div>
+                        </div>
+                        {/* Read-only Stripe Price ID */}
+                        <div className="col-span-2 mt-1">
+                          <Label className="text-slate-300 text-xs flex items-center gap-1.5">
+                            <CreditCard className="w-3 h-3 text-violet-400" /> Stripe Price ID
+                          </Label>
+                          {(selectedPlan as any).stripePriceId ? (
+                            <div className="mt-1 flex items-center gap-2 px-3 py-2 rounded bg-slate-800/60 border border-slate-700">
+                              <span className="font-mono text-xs text-violet-300 flex-1 truncate" title={(selectedPlan as any).stripePriceId}>{(selectedPlan as any).stripePriceId}</span>
+                              <ExternalLink
+                                className="w-3 h-3 text-slate-500 hover:text-violet-400 cursor-pointer flex-shrink-0"
+                                onClick={() => window.open(`https://dashboard.stripe.com/prices/${(selectedPlan as any).stripePriceId}`, '_blank')}
+                                title="Open in Stripe Dashboard"
+                              />
+                            </div>
+                          ) : (
+                            <div className="mt-1 flex items-center gap-2 px-3 py-2 rounded bg-amber-900/20 border border-amber-700/40">
+                              <Link2Off className="w-3 h-3 text-amber-500 flex-shrink-0" />
+                              <span className="text-xs text-amber-500 italic">No Stripe Price ID — billing sync disabled. Set it in the Plans tab → Edit Plan.</span>
+                            </div>
+                          )}
                         </div>
                         <div className="flex items-center gap-3 pt-2 border-t border-slate-700">
                           <Switch checked={selectedPlan.isActive ?? true} onCheckedChange={v => updateMutation.mutate({ id: selectedPlan.id, isActive: v })} />
@@ -900,15 +976,33 @@ export default function SubscriptionManagement() {
                 </div>
               </div>
               <div>
-                <Label className="text-slate-300 text-xs">Stripe Price ID</Label>
+                <div className="flex items-center justify-between mb-1">
+                  <Label className="text-slate-300 text-xs">Stripe Price ID</Label>
+                  <Button
+                    type="button" variant="ghost" size="sm"
+                    className="h-6 px-2 text-xs text-violet-400 hover:text-violet-300 hover:bg-violet-900/30"
+                    onClick={() => setShowPricePicker(p => !p)}
+                  >
+                    <RefreshCw className="w-3 h-3 mr-1" /> Fetch from Stripe
+                  </Button>
+                </div>
                 <Input
                   value={editPlan.stripePriceId}
                   onChange={e => setEditPlan(p => p ? { ...p, stripePriceId: e.target.value } : p)}
                   placeholder="price_xxxxxxxxxxxxxxxxxxxx"
-                  className="mt-1 bg-slate-800 border-slate-700 text-white placeholder:text-slate-500 font-mono text-xs"
+                  className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500 font-mono text-xs"
                 />
+                {showPricePicker && (
+                  <StripePricePicker
+                    onSelect={(priceId) => {
+                      setEditPlan(p => p ? { ...p, stripePriceId: priceId } : p);
+                      setShowPricePicker(false);
+                    }}
+                    onClose={() => setShowPricePicker(false)}
+                  />
+                )}
                 <p className="text-xs text-slate-500 mt-1">
-                  Paste the Stripe Price ID for this plan (from Stripe Dashboard → Products). Required for automatic billing sync when tenants change plans.
+                  Paste the Stripe Price ID or click "Fetch from Stripe" to pick from your active prices.
                 </p>
               </div>
               <div className="flex items-center gap-3">

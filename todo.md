@@ -4861,3 +4861,6 @@
 - [x] Show stripePriceId inline on plan cards in Super Admin Subscriptions (green "Billing wired" / amber "No Stripe Price ID")
 - [x] Add Retry All Failed confirmation dialog showing list of event IDs before re-dispatching
 - [x] Expose stripeSubscriptionId and stripeCustomerId on Tenant Detail subscription card with Stripe Dashboard deep-links
+- [x] Add copy-to-clipboard buttons for Stripe Sub ID and Customer ID on Tenant Detail card
+- [x] Add read-only stripePriceId field to Pricing Manager tab in SubscriptionManagement
+- [x] Add Fetch from Stripe backend procedure + StripePricePicker dropdown in plan edit dialog

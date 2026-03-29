@@ -1865,4 +1865,27 @@ export const superAdminRouter = router({
         );
       return { count: row?.count ?? 0 };
     }),
+
+  /**
+   * Super Admin: Fetch active prices from Stripe (optionally filtered by product ID).
+   * Used by the plan edit dialog's "Fetch from Stripe" price picker dropdown.
+   */
+  fetchStripePrices: superAdminProcedure
+    .input(z.object({ productId: z.string().optional() }))
+    .query(async ({ input }) => {
+      const Stripe = (await import("stripe")).default;
+      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? "", { apiVersion: "2024-06-20" as any });
+      const params: Record<string, unknown> = { active: true, limit: 100, expand: ["data.product"] };
+      if (input.productId) params.product = input.productId;
+      const prices = await stripe.prices.list(params as any);
+      return prices.data.map((p) => ({
+        id: p.id,
+        nickname: p.nickname ?? null,
+        amount: p.unit_amount ?? 0,
+        currency: p.currency,
+        interval: (p.recurring?.interval ?? "one_time") as string,
+        productId: typeof p.product === "string" ? p.product : (p.product as any)?.id ?? "",
+        productName: typeof p.product === "object" && p.product !== null ? (p.product as any).name ?? "" : "",
+      }));
+    }),
 });
