@@ -4931,3 +4931,6 @@
 - [ ] Extend smoke test with authenticated /api/trpc/auth.me endpoint check
 - [ ] Add canvas-confetti burst when onboarding checklist allDone transitions to true
 - [ ] Seed realistic demo records for presentable demo
+- [ ] Add GitHub secrets guidance doc and verify smoke-test.yml secret names
+- [ ] Extend seed-demo.mjs for Yieldi LLC tenant (id 180001)
+- [ ] Add dismissible Demo Mode banner to the app

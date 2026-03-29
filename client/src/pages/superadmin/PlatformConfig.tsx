@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe, Bot, CreditCard, Tag, Webhook, Trash2, XCircle, RotateCcw } from "lucide-react";
+import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe, Bot, CreditCard, Tag, Webhook, Trash2, XCircle, RotateCcw, FlaskConical } from "lucide-react";
 
 const categoryColors: Record<string, string> = {
   email: "bg-blue-900/50 text-blue-400 border-blue-700",
@@ -698,6 +698,59 @@ function EmailLogTab() {
 }
 
 // ─── Main Page ───────────────────────────────────────────────────────────────
+// ─── Demo Mode Settings ──────────────────────────────────────────────────────
+function DemoModeSettings() {
+  const utils = trpc.useUtils();
+  const { data, isLoading } = trpc.superAdmin.getAppSettings.useQuery();
+  const setDemoMode = trpc.superAdmin.setDemoMode.useMutation({
+    onSuccess: (res) => {
+      utils.superAdmin.getAppSettings.invalidate();
+      toast.success(res.demoMode ? "Demo Mode enabled — banner is now visible to all users" : "Demo Mode disabled — banner hidden");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <Card className="bg-slate-900 border-slate-700">
+      <CardHeader>
+        <CardTitle className="text-white flex items-center gap-2">
+          <FlaskConical className="h-5 w-5 text-amber-400" />
+          Demo Mode
+        </CardTitle>
+        <CardDescription className="text-slate-400">
+          When enabled, an amber banner is shown at the top of the app for all logged-in users, indicating this environment contains sample data. Useful during demos, UAT, or staging walkthroughs.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <div className="flex items-center justify-between rounded-lg border border-slate-700 bg-slate-800 px-5 py-4">
+          <div className="space-y-0.5">
+            <p className="text-sm font-medium text-white">Show Demo Mode banner</p>
+            <p className="text-xs text-slate-400">Displays a dismissible amber banner at the top of every dashboard page.</p>
+          </div>
+          {isLoading ? (
+            <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+          ) : (
+            <Switch
+              checked={data?.demoMode ?? false}
+              onCheckedChange={(checked) => setDemoMode.mutate({ enabled: checked })}
+              disabled={setDemoMode.isPending}
+              aria-label="Toggle Demo Mode banner"
+            />
+          )}
+        </div>
+        {data?.demoMode && (
+          <div className="flex items-start gap-3 rounded-lg border border-amber-700/50 bg-amber-950/30 px-4 py-3">
+            <FlaskConical className="h-4 w-4 text-amber-400 mt-0.5 shrink-0" />
+            <p className="text-xs text-amber-300">
+              Demo Mode is currently <strong>ON</strong>. The amber banner is visible to all users. Turn it off before going live with real data.
+            </p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function PlatformConfig() {
   return (
     <SuperAdminLayout>
@@ -733,6 +786,10 @@ export default function PlatformConfig() {
               <Webhook className="h-4 w-4 mr-2" />
               Webhook Log
             </TabsTrigger>
+            <TabsTrigger value="demomode" className="data-[state=active]:bg-slate-700 text-slate-300 data-[state=active]:text-white">
+              <FlaskConical className="h-4 w-4 mr-2" />
+              Demo Mode
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="email">
@@ -753,6 +810,9 @@ export default function PlatformConfig() {
           </TabsContent>
           <TabsContent value="webhooklog">
             <WebhookLogTab />
+          </TabsContent>
+          <TabsContent value="demomode">
+            <DemoModeSettings />
           </TabsContent>
         </Tabs>
       </div>

@@ -6,7 +6,7 @@ import {
   tenants, users, subscriptionPlans, tenantSubscriptions,
   platformConfig, systemJobsLog, impersonationSessions, auditLog, tenantInvites,
   loans, deals, funds, investors, leads, paymentTransactions, tenantProducts, emailLog,
-  tenantSettings, planModuleChangeLog, digestSendLog, stripeWebhookEvents
+  tenantSettings, planModuleChangeLog, digestSendLog, stripeWebhookEvents, appSettings
 } from "../../drizzle/schema";
 import { randomBytes } from "crypto";
 import { notifyOwner } from "../_core/notification";
@@ -1888,5 +1888,36 @@ export const superAdminRouter = router({
         productId: typeof p.product === "string" ? p.product : (p.product as any)?.id ?? "",
         productName: typeof p.product === "object" && p.product !== null ? (p.product as any).name ?? "" : "",
       }));
+    }),
+
+  // ── App Settings ────────────────────────────────────────────────────────────
+  getAppSettings: superAdminProcedure.query(async () => {
+    const db = await requireDb();
+    const rows = await db.select().from(appSettings);
+    const map: Record<string, string> = {};
+    for (const row of rows) map[row.key] = row.value;
+    return {
+      demoMode: map["demoMode"] === "true",
+    };
+  }),
+
+  setDemoMode: superAdminProcedure
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await requireDb();
+      await db
+        .insert(appSettings)
+        .values({
+          key: "demoMode",
+          value: input.enabled ? "true" : "false",
+          updatedBy: ctx.user.email ?? ctx.user.name ?? "super_admin",
+        })
+        .onDuplicateKeyUpdate({
+          set: {
+            value: input.enabled ? "true" : "false",
+            updatedBy: ctx.user.email ?? ctx.user.name ?? "super_admin",
+          },
+        });
+      return { success: true, demoMode: input.enabled };
     }),
 });

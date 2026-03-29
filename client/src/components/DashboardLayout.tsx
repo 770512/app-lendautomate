@@ -29,6 +29,7 @@ import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
 import { Button } from "./ui/button";
 import { NotificationBell } from "./NotificationBell";
+import { DemoModeBanner } from "./DemoModeBanner";
 
 /** Small component so it can use hooks without breaking the rules-of-hooks in DashboardLayoutContent */
 function ReShowChecklistMenuItem() {
@@ -309,6 +310,7 @@ function DashboardLayoutContent({
       </div>
 
       <SidebarInset>
+        <DemoModeBanner />
         {/* Top bar — always visible, contains notification bell */}
         <div className="flex border-b h-14 items-center justify-between bg-background/95 px-2 backdrop-blur supports-[backdrop-filter]:backdrop-blur sticky top-0 z-40">
           <div className="flex items-center gap-2">

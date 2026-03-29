@@ -6503,3 +6503,18 @@ export const stripeWebhookEvents = mysqlTable("stripe_webhook_events", {
 ]);
 export type StripeWebhookEvent = typeof stripeWebhookEvents.$inferSelect;
 export type InsertStripeWebhookEvent = typeof stripeWebhookEvents.$inferInsert;
+
+// ─────────────────────────────────────────────
+// APP SETTINGS (platform-wide key/value store)
+// Managed by Super Admins. One row per setting key.
+// Keys: "demoMode" (value: "true" | "false")
+// ─────────────────────────────────────────────
+export const appSettings = mysqlTable("app_settings", {
+  id: int("id").primaryKey().autoincrement(),
+  key: varchar("key", { length: 100 }).notNull().unique(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  updatedBy: varchar("updatedBy", { length: 255 }),
+});
+export type AppSetting = typeof appSettings.$inferSelect;
+export type InsertAppSetting = typeof appSettings.$inferInsert;
