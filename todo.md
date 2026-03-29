@@ -4945,3 +4945,9 @@
 - [x] Seed pending capital call (~$400K) for fund 60001 so Pending Capital Calls stat shows non-zero
 - [x] Add Maturing Loans alert widget to Dashboard (loans maturing within 90 days)
 - [x] Upgrade Re-seed button into pre-walkthrough checklist modal (reset demo mode + clear audit log)
+
+## Demo Polish Tasks (Mar 29 2026 - Round 3)
+- [x] Seed capital call responses for Robert Chen ($228K) and Blackstone ($172K) in capital_call_responses
+- [x] Add Walkthrough Mode toggle to app header (super admin only, flips demo mode on/off instantly)
+- [x] Seed defaulted loan (45+ days past due) to trigger Delinquent Loans stat card and SLA breach banner
+- [x] Update reseedDemoData to include capital call responses and defaulted loan

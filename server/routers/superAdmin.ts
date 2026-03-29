@@ -7,7 +7,7 @@ import {
   platformConfig, systemJobsLog, impersonationSessions, auditLog, tenantInvites,
   loans, deals, funds, investors, leads, paymentTransactions, tenantProducts, emailLog,
   tenantSettings, planModuleChangeLog, digestSendLog, stripeWebhookEvents, appSettings,
-  investorSubscriptions, capitalCalls
+  investorSubscriptions, capitalCalls, capitalCallResponses, loanSchedule
 } from "../../drizzle/schema";
 import { randomBytes } from "crypto";
 import { notifyOwner } from "../_core/notification";
@@ -2242,6 +2242,134 @@ export const superAdminRouter = router({
       .insert(tenantSettings)
       .values({ tenantId: VIVEK_TENANT_ID, maturityAlertDays: 90, createdAt: new Date(), updatedAt: new Date() })
       .onDuplicateKeyUpdate({ set: { maturityAlertDays: 90, updatedAt: new Date() } });
+
+    // ── 8. Seed capital call responses (Robert Chen + Blackstone) ─────────────
+    await db.delete(capitalCallResponses).where(sql`capitalCallId = 90001`);
+    const [newCC] = await db.select({ id: capitalCalls.id }).from(capitalCalls).where(eq(capitalCalls.fundId, 60001)).limit(1);
+    if (newCC) {
+      await db.insert(capitalCallResponses).values([
+        {
+          capitalCallId: newCC.id,
+          investorId: 120001,
+          subscriptionId: 90001,
+          amountDue: "228560",
+          amountPaid: "0",
+          status: "pending" as any,
+          notes: "Q2 2026 capital call obligation — wire to fund account by due date.",
+        },
+        {
+          capitalCallId: newCC.id,
+          investorId: 150001,
+          subscriptionId: 90002,
+          amountDue: "171440",
+          amountPaid: "0",
+          status: "pending" as any,
+          notes: "Q2 2026 capital call obligation — wire to fund account by due date.",
+        },
+      ]);
+    }
+
+    // ── 9. Seed defaulted loan (Marcus Thompson — 47 days delinquent) ─────────
+    await db.delete(loanSchedule).where(eq(loanSchedule.loanId, 150009));
+    await db.delete(loans).where(eq(loans.id, 150009));
+    await db.delete(deals).where(eq(deals.id, 240032));
+    const _now = new Date();
+    const _fundedDate = new Date(_now.getTime() - 8 * 30 * 24 * 60 * 60 * 1000);
+    const _maturityDate = new Date(_now.getTime() - 2 * 30 * 24 * 60 * 60 * 1000);
+    const _missedDue = new Date(_now.getTime() - 47 * 24 * 60 * 60 * 1000);
+    const _lateDue = new Date(_now.getTime() - 17 * 24 * 60 * 60 * 1000);
+    await db.insert(deals).values({
+      id: 240032,
+      tenantId: VIVEK_TENANT_ID,
+      loanNumber: "LN-DEF-150001-240032",
+      borrowerFirstName: "Marcus",
+      borrowerLastName: "Thompson",
+      borrowerEmail: "marcus.thompson@example.com",
+      propertyAddress: "4521 Wilshire Blvd",
+      propertyCity: "Los Angeles",
+      propertyState: "CA",
+      propertyZip: "90010",
+      propertyType: "multifamily" as any,
+      propertyValue: "1800000",
+      productType: "bridge" as any,
+      loanPurpose: "acquisition" as any,
+      loanAmount: "1200000",
+      interestRate: "11.50",
+      termMonths: 12,
+      ltv: "66.67",
+      paymentType: "interest_only" as any,
+      stage: "funded" as any,
+      fundedDate: _fundedDate,
+      createdAt: _fundedDate,
+      updatedAt: _now,
+    });
+    await db.insert(loans).values({
+      id: 150009,
+      dealId: 240032,
+      tenantId: VIVEK_TENANT_ID,
+      loanNumber: "LN-DEF-150001-240032",
+      borrowerFirstName: "Marcus",
+      borrowerLastName: "Thompson",
+      borrowerEmail: "marcus.thompson@example.com",
+      borrowerPhone: "310-555-0192",
+      productType: "bridge" as any,
+      paymentType: "interest_only" as any,
+      originalPrincipal: "1200000",
+      currentPrincipal: "1200000",
+      interestRate: "11.50",
+      termMonths: 12,
+      amortizationMonths: 0,
+      paymentFrequency: "monthly" as any,
+      currency: "USD",
+      jurisdiction: "CA",
+      fundedDate: _fundedDate,
+      firstPaymentDate: new Date(_fundedDate.getTime() + 30 * 24 * 60 * 60 * 1000),
+      maturityDate: _maturityDate,
+      lastPaymentDate: new Date(_now.getTime() - 3 * 30 * 24 * 60 * 60 * 1000),
+      accruedInterest: "17250",
+      totalInterestPaid: "57500",
+      totalPrincipalPaid: "0",
+      totalFeesPaid: "0",
+      reserveBalance: "0",
+      status: "delinquent" as any,
+      daysDelinquent: 47,
+      nextPaymentDate: _missedDue,
+      nextPaymentAmount: "11500",
+      createdAt: _fundedDate,
+      updatedAt: _now,
+    });
+    await db.insert(loanSchedule).values([
+      {
+        loanId: 150009,
+        tenantId: VIVEK_TENANT_ID,
+        periodNumber: 6,
+        dueDate: _missedDue,
+        openingBalance: "1200000",
+        principalDue: "0",
+        interestDue: "11500",
+        totalDue: "11500",
+        closingBalance: "1200000",
+        status: "missed" as any,
+        paidAmount: "0",
+        createdAt: _fundedDate,
+        updatedAt: _now,
+      },
+      {
+        loanId: 150009,
+        tenantId: VIVEK_TENANT_ID,
+        periodNumber: 7,
+        dueDate: _lateDue,
+        openingBalance: "1200000",
+        principalDue: "0",
+        interestDue: "11500",
+        totalDue: "11500",
+        closingBalance: "1200000",
+        status: "late" as any,
+        paidAmount: "0",
+        createdAt: _fundedDate,
+        updatedAt: _now,
+      },
+    ]);
 
     return {
       success: true,

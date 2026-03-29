@@ -23,7 +23,8 @@ import {
 } from "@/components/ui/sidebar";
 import { getLoginUrl } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
-import { LayoutDashboard, LogOut, PanelLeft, Users, BarChart3, FileText, RotateCcw } from "lucide-react";
+import { LayoutDashboard, LogOut, PanelLeft, Users, BarChart3, FileText, RotateCcw, FlaskConical } from "lucide-react";
+import { toast } from "sonner";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
@@ -138,6 +139,47 @@ type DashboardLayoutContentProps = {
   children: React.ReactNode;
   setSidebarWidth: (width: number) => void;
 };
+
+/** Walkthrough Mode toggle — super admin only, shown in the top-right header bar */
+function WalkthroughModeToggle() {
+  const { user } = useAuth();
+  const utils = trpc.useUtils();
+  const { data: settings } = trpc.superAdmin.getAppSettings.useQuery(undefined, {
+    retry: false,
+    refetchInterval: 30_000,
+  });
+  const setDemoMode = trpc.superAdmin.setDemoMode.useMutation({
+    onSuccess: (result) => {
+      utils.superAdmin.getAppSettings.invalidate();
+      if (result.demoMode) {
+        toast.success("Walkthrough Mode ON", { description: "Demo banner is now visible. Sample data is active." });
+      } else {
+        toast("Walkthrough Mode OFF", { description: "Demo banner hidden. Platform is in normal mode." });
+      }
+    },
+  });
+
+  // Only render for super admins
+  if (user?.role !== "super_admin") return null;
+
+  const isDemoMode = settings?.demoMode ?? false;
+
+  return (
+    <button
+      onClick={() => setDemoMode.mutate({ enabled: !isDemoMode })}
+      disabled={setDemoMode.isPending}
+      title={isDemoMode ? "Walkthrough Mode ON — click to disable" : "Walkthrough Mode OFF — click to enable"}
+      className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors border ${
+        isDemoMode
+          ? "bg-amber-400/20 border-amber-500/50 text-amber-400 hover:bg-amber-400/30"
+          : "bg-muted/40 border-border text-muted-foreground hover:bg-muted/70"
+      } ${setDemoMode.isPending ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
+    >
+      <FlaskConical className="h-3.5 w-3.5" />
+      <span>{isDemoMode ? "Walkthrough ON" : "Walkthrough OFF"}</span>
+    </button>
+  );
+}
 
 function DashboardLayoutContent({
   children,
@@ -323,7 +365,8 @@ function DashboardLayoutContent({
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-1 pr-1">
+          <div className="flex items-center gap-2 pr-1">
+            <WalkthroughModeToggle />
             <NotificationBell />
           </div>
         </div>
