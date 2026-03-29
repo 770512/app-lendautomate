@@ -631,6 +631,30 @@ export default function Dashboard() {
         </div>
       )}
 
+      {/* Onboarding prompt — shown only when no data exists yet */}
+      {!isLoading && totalAUM === 0 && pipelineCount === 0 && (
+        <div className="rounded-xl border-2 border-dashed border-primary/20 bg-primary/5 p-8 flex flex-col sm:flex-row items-center gap-6">
+          <div className="flex-shrink-0 w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center">
+            <Briefcase className="w-8 h-8 text-primary" />
+          </div>
+          <div className="flex-1 text-center sm:text-left">
+            <h2 className="text-lg font-bold text-foreground">Welcome to your dashboard</h2>
+            <p className="text-sm text-muted-foreground mt-1 max-w-md">
+              You don't have any loans or deals yet. Create your first deal to start tracking your pipeline and portfolio.
+            </p>
+            <div className="flex flex-wrap gap-3 mt-4 justify-center sm:justify-start">
+              <Button size="sm" onClick={() => navigate("/deals/new")} className="gap-1.5">
+                <PenLine className="w-3.5 h-3.5" /> Create your first deal
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => navigate("/loans/new")} className="gap-1.5">
+                <DollarSign className="w-3.5 h-3.5" /> Add a loan
+              </Button>
+            </div>
+          </div>
+          <ArrowRight className="w-5 h-5 text-primary/40 hidden sm:block flex-shrink-0" />
+        </div>
+      )}
+
       {/* Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {isLoading

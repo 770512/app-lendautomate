@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { PageHelpButton } from "@/components/PageHelpButton";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -466,8 +467,25 @@ export default function Deals() {
 
       {/* Deal List */}
       {isLoading ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        <div className="space-y-2">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-4 rounded-lg border bg-card p-4 shadow-sm">
+              <Skeleton className="w-4 h-4 rounded flex-shrink-0" />
+              <div className="flex-1 min-w-0 space-y-2">
+                <div className="flex items-center gap-3">
+                  <Skeleton className="h-4 w-48 rounded" />
+                  <Skeleton className="h-5 w-20 rounded-full" />
+                  <Skeleton className="h-5 w-24 rounded-full" />
+                </div>
+                <div className="flex items-center gap-4">
+                  <Skeleton className="h-3 w-32 rounded" />
+                  <Skeleton className="h-3 w-24 rounded" />
+                  <Skeleton className="h-3 w-20 rounded" />
+                </div>
+              </div>
+              <Skeleton className="w-5 h-5 rounded flex-shrink-0" />
+            </div>
+          ))}
         </div>
       ) : deals.length === 0 ? (
         <div className="empty-state">

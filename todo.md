@@ -4900,3 +4900,10 @@
 - [x] SuperAdminLayout: grouped nav sections (Overview/Tenant Management/Platform/Copilot), left-border active indicator, improved user footer
 - [x] Loans/Deals/Leads pages: improved headings, colored stat card icons, improved empty states
 - [x] Toast: moved to bottom-right with close button for less intrusive notifications
+- [ ] Add Stripe not-configured banner to Super Admin Subscriptions listing plans missing stripePriceId
+- [ ] Improve Dashboard empty state with onboarding prompt card when no loans or deals exist
+- [ ] Add skeleton loading rows to Deals and Leads tables (5-6 shimmer rows)
+
+- [x] Add Stripe not-configured banner to Super Admin Subscriptions listing unconfigured plans
+- [x] Improve Dashboard empty state with onboarding prompt card when all stats are zero
+- [x] Add skeleton loading rows to Deals and Leads tables (replacing spinner)

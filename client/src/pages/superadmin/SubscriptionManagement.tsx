@@ -243,6 +243,27 @@ export default function SubscriptionManagement() {
           </Button>
         </div>
 
+        {/* Stripe not-configured banner */}
+        {!isLoading && plans && plans.filter((p: any) => p.isActive && !p.stripePriceId).length > 0 && (
+          <div className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 mb-6">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-amber-300">Stripe billing not configured for some plans</p>
+              <p className="text-xs text-amber-400/80 mt-0.5">
+                The following active plans are missing a Stripe Price ID — tenant plan changes will not sync billing until these are set:
+              </p>
+              <div className="flex flex-wrap gap-2 mt-2">
+                {plans.filter((p: any) => p.isActive && !p.stripePriceId).map((p: any) => (
+                  <span key={p.id} className="inline-flex items-center gap-1.5 text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-full px-2.5 py-0.5">
+                    <CreditCard className="w-3 h-3" />
+                    {p.name}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <p className="text-xs text-amber-400/60 shrink-0 mt-0.5">Edit each plan to add its Stripe Price ID</p>
+          </div>
+        )}
         <Tabs defaultValue="plans">
           <TabsList className="bg-slate-800 border border-slate-700 mb-6">
             <TabsTrigger value="plans" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-slate-400">
