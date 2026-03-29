@@ -1,9 +1,11 @@
 import { useAuth } from "@/_core/hooks/useAuth";
+import { trpc } from "@/lib/trpc";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -21,12 +23,40 @@ import {
 } from "@/components/ui/sidebar";
 import { getLoginUrl } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
-import { LayoutDashboard, LogOut, PanelLeft, Users, BarChart3, FileText } from "lucide-react";
+import { LayoutDashboard, LogOut, PanelLeft, Users, BarChart3, FileText, RotateCcw } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
 import { Button } from "./ui/button";
 import { NotificationBell } from "./NotificationBell";
+
+/** Small component so it can use hooks without breaking the rules-of-hooks in DashboardLayoutContent */
+function ReShowChecklistMenuItem() {
+  const utils = trpc.useUtils();
+  const { data: checklist } = trpc.dashboard.getOnboardingChecklist.useQuery(undefined, {
+    staleTime: 30_000,
+  });
+  const reset = trpc.dashboard.resetOnboarding.useMutation({
+    onSuccess: () => utils.dashboard.getOnboardingChecklist.invalidate(),
+  });
+
+  // Only show the option when the checklist was explicitly dismissed
+  if (!checklist?.dismissed) return null;
+
+  return (
+    <>
+      <DropdownMenuItem
+        onClick={() => reset.mutate()}
+        className="cursor-pointer"
+        disabled={reset.isPending}
+      >
+        <RotateCcw className="mr-2 h-4 w-4" />
+        <span>{reset.isPending ? "Restoring…" : "Re-show checklist"}</span>
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+    </>
+  );
+}
 
 const menuItems = [
   { icon: LayoutDashboard, label: "Page 1", path: "/" },
@@ -255,7 +285,8 @@ function DashboardLayoutContent({
                   </div>
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuContent align="end" className="w-56">
+                <ReShowChecklistMenuItem />
                 <DropdownMenuItem
                   onClick={logout}
                   className="cursor-pointer text-destructive focus:text-destructive"

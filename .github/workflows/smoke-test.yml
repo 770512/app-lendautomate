@@ -1,0 +1,42 @@
+name: Production Smoke Test
+
+on:
+  # Run every 15 minutes around the clock
+  schedule:
+    - cron: "*/15 * * * *"
+
+  # Also allow a manual trigger from the Actions tab
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    name: Smoke-test app.lendautomate.com
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run smoke test
+        # The script exits 0 on pass, 1 on any failure — GitHub Actions marks
+        # the job as failed automatically, which triggers the default email alert.
+        run: node scripts/smoke-test.mjs https://app.lendautomate.com
+        env:
+          # Optional: set to "true" to suppress verbose output in CI logs
+          CI: "true"
+
+      - name: Notify on failure (Slack / email)
+        if: failure()
+        run: |
+          echo "::error::Production smoke test FAILED for https://app.lendautomate.com"
+          echo "Check the step above for which assertion failed."
+          # To add Slack notifications, uncomment and configure:
+          # curl -X POST -H 'Content-type: application/json' \
+          #   --data '{"text":"🚨 LendAutomate smoke test FAILED — check https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"}' \
+          #   ${{ secrets.SLACK_WEBHOOK_URL }}

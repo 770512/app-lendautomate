@@ -4924,3 +4924,6 @@
 - [x] Add postpublish smoke-test entry to package.json scripts
 - [ ] Auto-stamp tenants.lastActiveAt in deal, loan, and payment procedures
 - [ ] Add Dismiss button to onboarding checklist (onboardingDismissedAt in user_settings)
+- [x] Stamp lastActiveAt on OAuth login in callback handler
+- [x] Add Re-show checklist toggle in user profile/settings page
+- [x] Add GitHub Actions scheduled smoke-test cron workflow (.github/workflows/smoke-test.yml)

@@ -505,6 +505,16 @@ export const dashboardRouter = router({
       .where(eq(users.id, ctx.user.id));
     return { success: true };
   }),
+
+  // Re-show the onboarding checklist by clearing the dismissed flag
+  resetOnboarding: protectedProcedure.mutation(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+    await db.update(users)
+      .set({ onboardingDismissedAt: null })
+      .where(eq(users.id, ctx.user.id));
+    return { success: true };
+  }),
 });
 // ─────────────────────────────────────────────
 // PRODUCT FEE DEFAULTS ROUTER
