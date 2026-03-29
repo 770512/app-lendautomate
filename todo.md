@@ -4927,3 +4927,7 @@
 - [x] Stamp lastActiveAt on OAuth login in callback handler
 - [x] Add Re-show checklist toggle in user profile/settings page
 - [x] Add GitHub Actions scheduled smoke-test cron workflow (.github/workflows/smoke-test.yml)
+- [ ] Wire SLACK_WEBHOOK_URL into smoke-test.yml and uncomment curl block
+- [ ] Extend smoke test with authenticated /api/trpc/auth.me endpoint check
+- [ ] Add canvas-confetti burst when onboarding checklist allDone transitions to true
+- [ ] Seed realistic demo records for presentable demo

@@ -28,15 +28,22 @@ jobs:
         # the job as failed automatically, which triggers the default email alert.
         run: node scripts/smoke-test.mjs https://app.lendautomate.com
         env:
-          # Optional: set to "true" to suppress verbose output in CI logs
           CI: "true"
+          # Add SMOKE_SESSION_TOKEN as a GitHub repo secret to enable the
+          # authenticated /api/trpc/auth.me check (verifies auth layer is up).
+          SMOKE_SESSION_TOKEN: ${{ secrets.SMOKE_SESSION_TOKEN }}
 
-      - name: Notify on failure (Slack / email)
+      - name: Notify on failure (Slack)
         if: failure()
         run: |
           echo "::error::Production smoke test FAILED for https://app.lendautomate.com"
           echo "Check the step above for which assertion failed."
-          # To add Slack notifications, uncomment and configure:
-          # curl -X POST -H 'Content-type: application/json' \
-          #   --data '{"text":"🚨 LendAutomate smoke test FAILED — check https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"}' \
-          #   ${{ secrets.SLACK_WEBHOOK_URL }}
+          if [ -n "$SLACK_WEBHOOK_URL" ]; then
+            curl -s -X POST -H 'Content-type: application/json' \
+              --data "{\"text\":\"🚨 *LendAutomate smoke test FAILED*\\nCheck: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
+              "$SLACK_WEBHOOK_URL"
+          else
+            echo "SLACK_WEBHOOK_URL not set — skipping Slack notification."
+          fi
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

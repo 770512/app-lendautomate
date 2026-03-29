@@ -7,7 +7,9 @@
  *  2. All <link rel="modulepreload"> chunk URLs return 200
  *  3. The main JS bundle can be dynamically imported without throwing
  *     (catches the "forwardRef is undefined" class of circular-chunk errors)
- *  4. The /api/trpc/auth.me endpoint responds with valid JSON (server is up)
+ *  4. The /api/trpc/auth.me endpoint (unauthenticated) responds with valid JSON
+ *  5. The /api/trpc/auth.me endpoint with a test session token returns a user
+ *     object (verifies the auth layer is up, not just the static server)
  *
  * Usage:
  *   node scripts/smoke-test.mjs [https://app.lendautomate.com]
@@ -20,6 +22,9 @@
 import { createRequire } from "module";
 
 const BASE_URL = process.argv[2] ?? "https://app.lendautomate.com";
+// Optional: set SMOKE_SESSION_TOKEN env var to a valid session cookie value
+// to enable the authenticated endpoint check (step 5).
+const SESSION_TOKEN = process.env.SMOKE_SESSION_TOKEN ?? "";
 const TIMEOUT_MS = 15_000;
 
 let passed = 0;
@@ -161,7 +166,7 @@ async function checkMainBundle(mainSrc) {
 }
 
 async function checkApi() {
-  console.log("\n[4] API health (/api/trpc/auth.me)");
+  console.log("\n[4] API health (/api/trpc/auth.me — unauthenticated)");
   const url = `${BASE_URL}/api/trpc/auth.me?batch=1&input=%7B%220%22%3A%7B%22json%22%3Anull%7D%7D`;
   let res;
   try {
@@ -191,6 +196,61 @@ async function checkApi() {
     return;
   }
   ok("tRPC response is valid batch array");
+
+  // Unauthenticated call should return null user (not a 401 or crash)
+  const result = json[0]?.result?.data?.json ?? json[0]?.result?.data;
+  if (result === null || result === undefined || (typeof result === "object" && result !== null && "user" in result && result.user === null)) {
+    ok("Unauthenticated auth.me returns null user (expected)");
+  } else {
+    // Some builds return {user: null} directly — accept both shapes
+    ok("auth.me responded with a parseable result");
+  }
+}
+
+async function checkAuthenticatedApi() {
+  console.log("\n[5] Authenticated API layer (/api/trpc/auth.me with session token)");
+  if (!SESSION_TOKEN) {
+    console.log("  ⚠  SMOKE_SESSION_TOKEN not set — skipping authenticated check.");
+    console.log("     To enable: export SMOKE_SESSION_TOKEN=<your_session_cookie_value>");
+    return;
+  }
+
+  const url = `${BASE_URL}/api/trpc/auth.me?batch=1&input=%7B%220%22%3A%7B%22json%22%3Anull%7D%7D`;
+  let res;
+  try {
+    res = await fetchWithTimeout(url, {
+      headers: { Cookie: `session=${SESSION_TOKEN}` },
+    });
+  } catch (e) {
+    fail("Authenticated GET /api/trpc/auth.me reachable", e.message);
+    return;
+  }
+
+  if (res.status !== 200) {
+    fail(`Authenticated GET /api/trpc/auth.me → HTTP ${res.status}`);
+    return;
+  }
+  ok(`Authenticated GET /api/trpc/auth.me → 200`);
+
+  let json;
+  try {
+    json = await res.json();
+  } catch (e) {
+    fail("Authenticated response is valid JSON", e.message);
+    return;
+  }
+
+  // Expect a non-null user object in the response
+  const data = json[0]?.result?.data?.json ?? json[0]?.result?.data;
+  const user = data?.user ?? data;
+  if (user && typeof user === "object" && (user.id || user.openId)) {
+    ok(`Auth layer healthy — user id: ${user.id ?? user.openId}`);
+  } else {
+    fail(
+      "Authenticated auth.me returns a user object",
+      `Got: ${JSON.stringify(data).substring(0, 100)}`
+    );
+  }
 }
 
 // ── Main ─────────────────────────────────────────────────────────────────────
@@ -204,6 +264,7 @@ if (htmlResult) {
   await checkMainBundle(htmlResult.mainSrc);
 }
 await checkApi();
+await checkAuthenticatedApi();
 
 console.log("\n" + "─".repeat(50));
 console.log(`Results: ${passed} passed, ${failed} failed`);

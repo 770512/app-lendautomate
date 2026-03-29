@@ -17,6 +17,7 @@ import { HelpSection } from '@/components/HelpSection';
 import { useLocation } from "wouter";
 import { PieChart as RechartsPie, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { MapView } from "@/components/Map";
+import confetti from "canvas-confetti";
 
 /**
  * LazyMount — renders children only after the wrapper enters the viewport.
@@ -350,6 +351,27 @@ function OnboardingChecklist({ navigate }: { navigate: (path: string) => void })
   const dismiss = trpc.dashboard.dismissOnboarding.useMutation({
     onSuccess: () => utils.dashboard.getOnboardingChecklist.invalidate(),
   });
+  const prevAllDone = useRef(false);
+
+  // Fire confetti exactly once when allDone transitions false → true
+  useEffect(() => {
+    if (data?.allDone && !prevAllDone.current) {
+      prevAllDone.current = true;
+      const fire = (ratio: number, opts: confetti.Options) =>
+        confetti({ origin: { y: 0.6 }, ...opts, particleCount: Math.floor(200 * ratio) });
+      // Left cannon
+      fire(0.25, { spread: 26, startVelocity: 55, angle: 60, origin: { x: 0.1, y: 0.6 } });
+      fire(0.35, { spread: 100, decay: 0.91, scalar: 0.8, angle: 60, origin: { x: 0.1, y: 0.6 } });
+      fire(0.1,  { spread: 120, startVelocity: 45, angle: 60, origin: { x: 0.1, y: 0.6 } });
+      // Right cannon
+      fire(0.25, { spread: 26, startVelocity: 55, angle: 120, origin: { x: 0.9, y: 0.6 } });
+      fire(0.35, { spread: 100, decay: 0.91, scalar: 0.8, angle: 120, origin: { x: 0.9, y: 0.6 } });
+      fire(0.1,  { spread: 120, startVelocity: 45, angle: 120, origin: { x: 0.9, y: 0.6 } });
+    } else if (!data?.allDone) {
+      prevAllDone.current = false;
+    }
+  }, [data?.allDone]);
+
   // Don't render while loading, when all steps are done, or when dismissed
   if (isLoading || !data || data.allDone || !data.showChecklist) return null;
 
