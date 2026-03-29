@@ -1920,4 +1920,68 @@ export const superAdminRouter = router({
         });
       return { success: true, demoMode: input.enabled };
     }),
+
+  // ─── Clear Demo Data ──────────────────────────────────────────────────────────
+  // Removes all records whose loanNumber matches the demo seed pattern
+  // (%-DEMO-% deals, LN-* loans) and leads with @example.com emails across
+  // the 6 demo tenants. Safe to call multiple times — idempotent.
+  clearDemoData: superAdminProcedure.mutation(async () => {
+    const db = await requireDb();
+    const DEMO_TENANT_IDS = [1, 2, 3, 4, 5, 180001];
+
+    // 1. Find demo deal IDs so we can cascade-delete payment_transactions
+    const demoDeals = await db
+      .select({ id: deals.id })
+      .from(deals)
+      .where(
+        and(
+          inArray(deals.tenantId, DEMO_TENANT_IDS),
+          like(deals.loanNumber, "%-DEMO-%")
+        )
+      );
+    const demoDealIds = demoDeals.map((d) => d.id);
+
+    // 2. Delete payment_transactions linked to demo deals
+    if (demoDealIds.length > 0) {
+      await db
+        .delete(paymentTransactions)
+        .where(inArray(paymentTransactions.dealId, demoDealIds));
+    }
+
+    // 3. Delete demo loans (loanNumber starts with LN-)
+    await db
+      .delete(loans)
+      .where(
+        and(
+          inArray(loans.tenantId, DEMO_TENANT_IDS),
+          like(loans.loanNumber, "LN-%")
+        )
+      );
+
+    // 4. Delete demo deals
+    await db
+      .delete(deals)
+      .where(
+        and(
+          inArray(deals.tenantId, DEMO_TENANT_IDS),
+          like(deals.loanNumber, "%-DEMO-%")
+        )
+      );
+
+    // 5. Delete demo leads (email ends with @example.com)
+    await db
+      .delete(leads)
+      .where(
+        and(
+          inArray(leads.tenantId, DEMO_TENANT_IDS),
+          like(leads.email, "%@example.com")
+        )
+      );
+
+    return {
+      success: true,
+      message: "Demo data cleared successfully.",
+      dealsDeleted: demoDealIds.length,
+    };
+  }),
 });

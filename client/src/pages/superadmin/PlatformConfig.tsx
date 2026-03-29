@@ -700,6 +700,7 @@ function EmailLogTab() {
 // ─── Main Page ───────────────────────────────────────────────────────────────
 // ─── Demo Mode Settings ──────────────────────────────────────────────────────
 function DemoModeSettings() {
+  const [showClearConfirm, setShowClearConfirm] = React.useState(false);
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.superAdmin.getAppSettings.useQuery();
   const setDemoMode = trpc.superAdmin.setDemoMode.useMutation({
@@ -709,8 +710,16 @@ function DemoModeSettings() {
     },
     onError: (e) => toast.error(e.message),
   });
+  const clearDemoData = trpc.superAdmin.clearDemoData.useMutation({
+    onSuccess: (res) => {
+      setShowClearConfirm(false);
+      toast.success(`Demo data cleared — ${res.dealsDeleted} deal(s) removed. Re-run the seed script to restore.`);
+    },
+    onError: (e) => { setShowClearConfirm(false); toast.error(e.message); },
+  });
 
   return (
+    <>
     <Card className="bg-slate-900 border-slate-700">
       <CardHeader>
         <CardTitle className="text-white flex items-center gap-2">
@@ -746,8 +755,64 @@ function DemoModeSettings() {
             </p>
           </div>
         )}
+
+        {/* ─ Clear Demo Data ───────────────────────────────────────────────────────── */}
+        <div className="rounded-lg border border-slate-700 bg-slate-800 px-5 py-4 space-y-3">
+          <div>
+            <p className="text-sm font-medium text-white">Clear Demo Data</p>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Permanently removes all seeded demo deals, loans, leads, and payments from the 6 demo tenants.
+              Re-run <code className="bg-slate-700 px-1 rounded text-amber-300">node scripts/seed-demo.mjs</code> to restore them.
+            </p>
+          </div>
+          <Button
+            variant="destructive"
+            size="sm"
+            className="gap-2"
+            onClick={() => setShowClearConfirm(true)}
+            disabled={clearDemoData.isPending}
+          >
+            {clearDemoData.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Trash2 className="h-4 w-4" />
+            )}
+            Clear Demo Data
+          </Button>
+        </div>
       </CardContent>
     </Card>
+
+    {/* Confirmation dialog */}
+    <Dialog open={showClearConfirm} onOpenChange={setShowClearConfirm}>
+      <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-red-400">
+            <Trash2 className="h-5 w-5" />
+            Clear Demo Data?
+          </DialogTitle>
+          <DialogDescription className="text-slate-400">
+            This will permanently delete all seeded demo deals, loans, leads, and payment records from the 6 demo tenants.
+            This action <strong className="text-white">cannot be undone</strong> — you will need to re-run the seed script to restore the data.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={() => setShowClearConfirm(false)} disabled={clearDemoData.isPending}>
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={() => clearDemoData.mutate()}
+            disabled={clearDemoData.isPending}
+            className="gap-2"
+          >
+            {clearDemoData.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+            Yes, clear demo data
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
 
