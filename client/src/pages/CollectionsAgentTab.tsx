@@ -1198,12 +1198,12 @@ function RunStatsDashboard() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <div className="text-xs text-muted-foreground">SMS rate</div>
-                <div className="font-semibold">${((s as any).smsRateCents / 100 ?? 0.0075).toFixed(4)}/msg</div>
+                <div className="font-semibold">${(((s as any).smsRateCents ?? 0.75) / 100).toFixed(4)}/msg</div>
                 <div className="text-xs text-muted-foreground">{(s as any).smsRateCents ?? 0.75}¢ per SMS</div>
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">Email rate</div>
-                <div className="font-semibold">${((s as any).emailRateCents / 100 ?? 0.001).toFixed(4)}/msg</div>
+                <div className="font-semibold">${(((s as any).emailRateCents ?? 0.10) / 100).toFixed(4)}/msg</div>
                 <div className="text-xs text-muted-foreground">{(s as any).emailRateCents ?? 0.10}¢ per email</div>
               </div>
             </div>

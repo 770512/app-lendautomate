@@ -1853,14 +1853,14 @@ export const superAdminRouter = router({
   getFailedWebhookCount: superAdminProcedure
     .query(async () => {
       const db = await requireDb();
-      const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      // Use raw SQL DATE_SUB to avoid MySQL timestamp type mismatch with JS Date objects
       const [row] = await db
         .select({ count: count() })
         .from(stripeWebhookEvents)
         .where(
           and(
             eq(stripeWebhookEvents.status, "failed"),
-            gte(stripeWebhookEvents.receivedAt, cutoff)
+            sql`${stripeWebhookEvents.receivedAt} >= DATE_SUB(NOW(), INTERVAL 24 HOUR)`
           )
         );
       return { count: row?.count ?? 0 };

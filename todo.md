@@ -4864,3 +4864,14 @@
 - [x] Add copy-to-clipboard buttons for Stripe Sub ID and Customer ID on Tenant Detail card
 - [x] Add read-only stripePriceId field to Pricing Manager tab in SubscriptionManagement
 - [x] Add Fetch from Stripe backend procedure + StripePricePicker dropdown in plan edit dialog
+
+## QA Run & Help File Updates (2026-03-29)
+- [x] Fix CollectionsAgentTab.tsx ?? operator build error (division precedence)
+- [x] Fix features.map crash in plan edit dialog (parse JSON string to array)
+- [x] Fix React is not defined crash in PlatformConfig.tsx WebhookLogTab
+- [x] Fix stripe_webhook_events column mismatch (DB migration to align schema)
+- [x] Fix getFailedWebhookCount MySQL timestamp comparison (use DATE_SUB raw SQL)
+- [x] Update /super-admin/config help: Webhook Log tab, retry features, sidebar badge
+- [x] Update /super-admin/tenants help: Stripe Sub/Customer links, copy-to-clipboard
+- [x] Update /tenants help: Billing tab, changePlan confirmation, stripeUpdated toast
+- [x] Update /super-admin/subscriptions help: stripePriceId, Fetch from Stripe, Pricing Manager

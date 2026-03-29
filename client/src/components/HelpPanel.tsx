@@ -1550,10 +1550,27 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         content:
           "Click the Fee Defaults button on a product card to define default fees that are automatically seeded into the Fees section when a deal is created with this product.",
       },
+      {
+        title: "Billing Tab — Subscription Plans",
+        content:
+          "The Billing tab shows your current subscription plan and lets you upgrade or downgrade to a different tier. The three available tiers are Originate ($299/mo), Lend ($599/mo), and Fund ($999/mo). Your current plan is highlighted. Click any other plan card to select it, then confirm the change. Upgrading immediately unlocks the new tier's modules and, if Stripe billing is wired by your platform administrator, updates your Stripe subscription in real time with prorated charges applied to your next invoice. Downgrading locks the modules not included in the lower tier.",
+      },
+      {
+        title: "Billing Tab — Plan Change Confirmation",
+        content:
+          "After confirming a plan change, a toast notification confirms the outcome. If Stripe billing is wired, the toast reads 'Billing updated in Stripe. Prorated charges will appear on your next invoice.' If Stripe billing is not yet configured by your administrator, the toast reads 'Stripe billing could not be updated automatically — contact your administrator to update billing.' The local plan change always takes effect immediately regardless of Stripe sync status.",
+      },
+      {
+        title: "Billing Tab — Add-on Subscriptions",
+        content:
+          "The Add-on Subscriptions section shows all active add-on modules (AI Credit, SMS Automation, Compliance Pack, White Label). Each add-on has its own billing cycle managed through Stripe. Click 'Stripe Billing Portal' to open the Stripe customer portal where you can manage payment methods, download invoices, and cancel add-on subscriptions.",
+      },
     ],
     tips: [
       "Set up your custom products before creating any deals — this ensures the right templates and fees are seeded automatically.",
       "The per-product eligibility rules override the tenant-wide rules for deals using that product.",
+      "After a plan upgrade, check the Billing tab to confirm the new plan is shown as 'Current Plan' before using the newly unlocked features.",
+      "Contact your platform administrator if the plan change toast shows a Stripe billing warning — they need to wire the Stripe Price ID for your plan.",
     ],
   },
 
@@ -1640,17 +1657,22 @@ const HELP_CONTENT: Record<string, PageHelp> = {
   },
   "/super-admin/subscriptions": {
     pageTitle: "Subscriptions & Billing",
-    summary: "Manage subscription plans, pricing tiers, module feature flags, and tenant subscription renewals from one central location.",
+    summary: "Manage subscription plans, pricing tiers, Stripe billing sync, module feature flags, and tenant subscription renewals from one central location.",
     sections: [
       {
         title: "Plans Tab",
         content:
-          "The Plans tab lists all subscription tiers defined in the platform. Each plan card shows the plan name, code, pricing, resource limits (users, loans, funds, storage), and included features. Click the pencil icon on any plan to edit its name, pricing, limits, and feature list. Use the 'New Plan' button to create additional tiers.",
+          "The Plans tab lists all subscription tiers defined in the platform. Each plan card shows the plan name, code, pricing, resource limits (users, loans, funds, storage), and included features. Click the pencil icon on any plan to edit its name, pricing, limits, and feature list. Use the 'New Plan' button to create additional tiers. Plans with a Stripe Price ID configured show a green 'Billing wired' indicator with the truncated price ID (hover for the full ID). Plans without a Stripe Price ID show an amber 'No Stripe Price ID — billing not synced' warning.",
+      },
+      {
+        title: "Wiring Stripe Billing Sync (Stripe Price ID)",
+        content:
+          "Each plan can be linked to a Stripe Price object so that tenant upgrades and downgrades automatically update the Stripe subscription in real time. To wire a plan: open the plan edit dialog (pencil icon on the plan card), then either (a) paste the Stripe Price ID (format: price_xxxx) directly into the 'Stripe Price ID' input field, or (b) click 'Fetch from Stripe' to open a searchable dropdown of all your active Stripe prices — click any row to auto-fill the field. Save the plan. From that point forward, any tenant that upgrades or downgrades to this plan will have their Stripe subscription updated immediately, with prorated charges applied to the next invoice for upgrades, and no proration for downgrades.",
       },
       {
         title: "Pricing Manager Tab",
         content:
-          "The Pricing Manager provides a focused interface for editing plan economics and module defaults. Select a plan from the left panel to open its detail editor on the right. You can update monthly price, annual price, user/loan/fund/storage limits, and toggle the plan active or inactive — all changes auto-save on field blur.",
+          "The Pricing Manager provides a focused interface for editing plan economics and module defaults. Select a plan from the left panel to open its detail editor on the right. You can update monthly price, annual price, user/loan/fund/storage limits, and toggle the plan active or inactive — all changes auto-save on field blur. The Pricing Manager also shows the Stripe Price ID as a read-only reference field with a direct Stripe Dashboard link, so you can cross-check billing configuration without switching tabs.",
       },
       {
         title: "Module Defaults",
@@ -1669,6 +1691,9 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       },
     ],
     tips: [
+      "Wire Stripe Price IDs to all active plans before going live — without them, tenant plan changes update the local database but do not charge or credit the tenant in Stripe.",
+      "Use 'Fetch from Stripe' in the plan edit dialog to avoid copy-paste errors — it lists all active Stripe prices with their amounts and intervals directly from your Stripe account.",
+      "The Pricing Manager tab shows the Stripe Price ID as a read-only reference — use it to quickly verify billing is wired without opening the edit dialog.",
       "Use the Pricing Manager tab for quick price changes — it auto-saves on field blur without needing a dialog.",
       "Module defaults are a template — individual tenants can always be overridden from the Tenant Detail page.",
       "Annual price is typically set to 10 months of the monthly price to incentivise annual billing.",
@@ -2044,11 +2069,13 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Tenant Detail",
         content:
-          "Click any tenant row to open the Tenant Detail page — showing full company info, enabled modules, subscription history, user list, and onboarding documents.",
+          "Click any tenant row to open the Tenant Detail page — showing full company info, enabled modules, subscription history, user list, and onboarding documents. The Subscription card on the Tenant Detail page shows the tenant's current plan, status, and trial end date. If the tenant has a Stripe subscription linked, two additional rows appear: 'Stripe Sub' (with a direct link to the Stripe Dashboard subscription page) and 'Stripe Customer' (with a direct link to the Stripe customer record). Click the copy icon next to either ID to copy the full Stripe ID to clipboard in one click — useful for pasting into Stripe's search bar.",
       },
     ],
     tips: [
       "Use the 'Expiring Soon' filter to proactively reach out to tenants before their subscription lapses.",
+      "Use the Stripe Sub link on the Tenant Detail page to jump directly to the Stripe Dashboard subscription when investigating billing discrepancies.",
+      "Copy the Stripe Subscription ID with one click from the Tenant Detail page instead of navigating to the Stripe Dashboard manually.",
       "Module access can be customised per tenant from the Tenant Detail page — useful for enterprise clients with bespoke requirements.",
     ],
   },
@@ -2099,7 +2126,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
   },
   "/super-admin/config": {
     pageTitle: "Platform Configuration",
-    summary: "Configure global platform settings — feature flags, API keys, email/SMS providers, rate limits, and system-wide defaults.",
+    summary: "Configure global platform settings — feature flags, API keys, email/SMS providers, rate limits, webhook event monitoring, and system-wide defaults.",
     sections: [
       {
         title: "Feature Flags",
@@ -2116,8 +2143,26 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         content:
           "Configure API rate limits per tenant tier to prevent abuse and ensure fair resource allocation. Changes take effect immediately.",
       },
+      {
+        title: "Webhook Log Tab",
+        content:
+          "The Webhook Log tab shows every inbound Stripe webhook event received by the platform — including event type, Stripe event ID, status (processed / skipped / failed), summary, error message, and timestamp. Use the search field to filter by event type or event ID. Use the status dropdown to filter to only failed events. Failed events are highlighted in red with the error message shown inline.",
+      },
+      {
+        title: "Retrying Failed Webhook Events",
+        content:
+          "Individual failed events can be retried by clicking the amber 'Retry' button on any failed row. The event is re-fetched from Stripe by its event ID and re-dispatched through the webhook handler — if it succeeds, the row updates to 'processed'; if it fails again, the error message is updated. To retry all failed events at once, click 'Retry All Failed (N)' in the table header. A confirmation dialog will appear listing all event IDs about to be re-dispatched — confirm to proceed. Events are processed sequentially with a live progress counter. Use bulk retry after a database outage or transient error that caused multiple simultaneous failures.",
+      },
+      {
+        title: "Failed Event Count Badge",
+        content:
+          "The 'Configuration' item in the Super Admin sidebar shows a red badge with the count of failed webhook events from the last 24 hours. This lets you spot delivery issues at a glance without opening the Webhook Log tab. The badge refreshes automatically every 60 seconds and shows '99+' when the count exceeds 99. A zero count means no failures in the last 24 hours — the badge is hidden when the count is zero.",
+      },
     ],
     tips: [
+      "Check the Webhook Log tab after any Stripe payment event (subscription change, invoice payment) to confirm the event was processed successfully.",
+      "Use 'Retry All Failed' after a database outage to recover all events that failed due to transient DB errors without needing to re-trigger them from the Stripe Dashboard.",
+      "The sidebar badge is your first signal of webhook delivery issues — if you see a red number, open the Webhook Log tab immediately to investigate.",
       "Test API key changes in a staging environment before applying to production.",
       "Document all configuration changes in the change log field — this creates an audit trail for platform changes.",
     ],

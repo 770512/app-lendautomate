@@ -296,7 +296,7 @@ export default function SubscriptionManagement() {
                                 monthlyPrice: Number(plan.monthlyPrice), annualPrice: Number(plan.annualPrice),
                                 maxUsers: plan.maxUsers, maxLoans: plan.maxLoans,
                                 maxFunds: plan.maxFunds ?? 0, maxStorageGb: plan.maxStorageGb,
-                                features: (plan.features as string[]) ?? [], isActive: plan.isActive ?? true,
+                                features: Array.isArray(plan.features) ? (plan.features as string[]) : (typeof plan.features === 'string' && plan.features ? (() => { try { return JSON.parse(plan.features as string); } catch { return []; } })() : []), isActive: plan.isActive ?? true,
                                 stripePriceId: (plan as any).stripePriceId ?? "",
                               })}>
                               <Pencil className="w-3.5 h-3.5" />
