@@ -4907,3 +4907,10 @@
 - [x] Add Stripe not-configured banner to Super Admin Subscriptions listing unconfigured plans
 - [x] Improve Dashboard empty state with onboarding prompt card when all stats are zero
 - [x] Add skeleton loading rows to Deals and Leads tables (replacing spinner)
+
+- [ ] Stripe not-configured tooltip disabling Confirm on Change Plan when plan has no stripePriceId
+- [ ] Last Active column in Tenant Directory showing most recent tenant activity
+- [ ] 3-step onboarding checklist progress card on Dashboard
+- [ ] Stripe not-configured tooltip disabling Confirm on Change Plan when plan has no stripePriceId
+- [ ] Last Active column in Tenant Directory showing most recent tenant activity
+- [ ] 3-step onboarding checklist progress card on Dashboard

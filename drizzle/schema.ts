@@ -32,6 +32,7 @@ export const tenants = mysqlTable("tenants", {
   onboardingComplete: boolean("onboardingComplete").default(false).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  lastActiveAt: timestamp("lastActiveAt"),
 });
 
 export type Tenant = typeof tenants.$inferSelect;

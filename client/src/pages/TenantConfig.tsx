@@ -18,6 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
 import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp, AlertTriangle, Sun, Moon, Bell, MessageSquare, RefreshCw, ArrowDown, ArrowUp, Layers } from "lucide-react"
@@ -394,8 +395,15 @@ function PlanChangeCard() {
   const utils = trpc.useUtils();
   const { data: products } = trpc.myProducts.getMyProducts.useQuery();
   const { data: addonSubs = [] } = trpc.myProducts.getAddonSubscriptions.useQuery();
+  const { data: planList = [] } = trpc.myProducts.listSubscriptionPlans.useQuery();
   const [selectedTier, setSelectedTier] = React.useState<string | null>(null);
   const [showConfirm, setShowConfirm] = React.useState(false);
+  // Map plan code → stripePriceId for billing sync validation
+  const planStripePriceMap = React.useMemo(() => {
+    const m: Record<string, string | null | undefined> = {};
+    for (const p of planList) m[p.code] = p.stripePriceId;
+    return m;
+  }, [planList]);
   const changePlanMutation = trpc.myProducts.changePlan.useMutation({
     onSuccess: (result) => {
       // Primary message
@@ -423,6 +431,9 @@ function PlanChangeCard() {
   const currentTier = (products as any)?.planCode ?? "originate";
   const targetTier = selectedTier ?? "";
   const isDowngrade = TIER_ORDER[targetTier] < TIER_ORDER[currentTier];
+  // Stripe billing sync check for the target plan
+  const targetHasStripePrice = !targetTier || !!planStripePriceMap[targetTier];
+  const stripeNotConfiguredMsg = "Billing sync not configured for this plan — contact your administrator";
 
   // Features that will be locked on downgrade
   const lockedFeatures = isDowngrade
@@ -488,13 +499,26 @@ function PlanChangeCard() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowConfirm(false)}>Cancel</Button>
-            <Button
-              variant={isDowngrade ? "destructive" : "default"}
-              onClick={() => changePlanMutation.mutate({ newPlanCode: targetTier as "originate" | "lend" | "fund" })}
-              disabled={changePlanMutation.isPending}
-            >
-              {changePlanMutation.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Processing…</> : isDowngrade ? "Confirm Downgrade" : "Confirm Upgrade"}
-            </Button>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span tabIndex={!targetHasStripePrice ? 0 : -1} className="inline-flex">
+                    <Button
+                      variant={isDowngrade ? "destructive" : "default"}
+                      onClick={() => changePlanMutation.mutate({ newPlanCode: targetTier as "originate" | "lend" | "fund" })}
+                      disabled={changePlanMutation.isPending || !targetHasStripePrice}
+                    >
+                      {changePlanMutation.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Processing…</> : isDowngrade ? "Confirm Downgrade" : "Confirm Upgrade"}
+                    </Button>
+                  </span>
+                </TooltipTrigger>
+                {!targetHasStripePrice && (
+                  <TooltipContent side="top" className="max-w-xs text-center">
+                    {stripeNotConfiguredMsg}
+                  </TooltipContent>
+                )}
+              </Tooltip>
+            </TooltipProvider>
           </DialogFooter>
         </DialogContent>
       </Dialog>

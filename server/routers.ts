@@ -2204,9 +2204,46 @@ export const appRouter = router({
           adminEmail: ctx.user.email,
           returnUrl: input.returnUrl,
         });
-        return { url: portalUrl };
+         return { url: portalUrl };
       }),
-
+    // Alias for TenantConfig — returns product flags + current planCode
+    getMyProducts: protectedProcedure.query(async ({ ctx }) => {
+      const FULL_ACCESS = {
+        deals: true, loans: true, leads: true, funds: true, investors: true,
+        syndication: true, collections: true, documents: true, reports: true,
+        automation: true, automationRuleLimit: 0, workflowBuilder: true,
+        integrations: true, taxForms: true, investorPortal: true,
+        creditDecisioning: true, userManagement: true, rolesPermissions: true,
+        auditLog: true, drawsAccess: true, escrowAccess: true,
+        copilotAccess: true, docAnnotation: true,
+        aiCredit: true, smsAutomation: true, compliancePack: true, whiteLabelAddon: true,
+        planCode: "originate" as string,
+      };
+      const db = await getDb();
+      if (!db || !ctx.user.tenantId) return FULL_ACCESS;
+      const rows = await db.select().from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId)).limit(1);
+      const subRows = await db
+        .select({ planCode: subscriptionPlans.code })
+        .from(tenantSubscriptions)
+        .innerJoin(subscriptionPlans, eq(tenantSubscriptions.planId, subscriptionPlans.id))
+        .where(eq(tenantSubscriptions.tenantId, ctx.user.tenantId))
+        .limit(1);
+      const planCode = subRows[0]?.planCode ?? "originate";
+      if (rows.length === 0) return { ...FULL_ACCESS, planCode };
+      return { ...rows[0], planCode };
+    }),
+    // Returns active subscription plans with stripePriceId for billing sync checks
+    listSubscriptionPlans: protectedProcedure.query(async () => {
+      const db = await getDb();
+      if (!db) return [];
+      return db.select({
+        id: subscriptionPlans.id,
+        name: subscriptionPlans.name,
+        code: subscriptionPlans.code,
+        stripePriceId: subscriptionPlans.stripePriceId,
+        isActive: subscriptionPlans.isActive,
+      }).from(subscriptionPlans).where(eq(subscriptionPlans.isActive, true));
+    }),
     changePlan: protectedProcedure
       .input(z.object({ newPlanCode: z.enum(["originate", "lend", "fund"]) }))
       .mutation(async ({ ctx, input }) => {

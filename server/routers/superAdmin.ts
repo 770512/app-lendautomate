@@ -211,6 +211,7 @@ export const superAdminRouter = router({
         addonAiCredit: sql<boolean>`(SELECT COALESCE(tp.aiCredit, 0) FROM tenantProducts tp WHERE tp.tenantId = ${tenants.id} LIMIT 1)`,
         addonSmsAutomation: sql<boolean>`(SELECT COALESCE(tp.smsAutomation, 0) FROM tenantProducts tp WHERE tp.tenantId = ${tenants.id} LIMIT 1)`,
         addonCompliancePack: sql<boolean>`(SELECT COALESCE(tp.compliancePack, 0) FROM tenantProducts tp WHERE tp.tenantId = ${tenants.id} LIMIT 1)`,
+        lastActiveAt: tenants.lastActiveAt,
       })
         .from(tenants)
         .leftJoin(tenantSubscriptions, eq(tenantSubscriptions.tenantId, tenants.id))

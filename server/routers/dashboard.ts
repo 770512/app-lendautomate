@@ -458,6 +458,39 @@ export const dashboardRouter = router({
       threshold,
     };
   }),
+  // 3-step onboarding checklist: Account created → First deal → First funded loan
+  getOnboardingChecklist: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    const tenantId = ctx.user.tenantId;
+    if (!db || !tenantId) {
+      return {
+        steps: [
+          { id: "account", label: "Account created", done: true },
+          { id: "first_deal", label: "Create first deal", done: false },
+          { id: "funded_loan", label: "Fund first loan", done: false },
+        ],
+        allDone: false,
+        showChecklist: true,
+      };
+    }
+    // Step 2: Has at least one deal
+    const dealRows = await db.select({ id: deals.id })
+      .from(deals).where(eq(deals.tenantId, tenantId)).limit(1);
+    const hasFirstDeal = dealRows.length > 0;
+    // Step 3: Has at least one active loan (funded)
+    const fundedLoanRows = await db.select({ id: loans.id })
+      .from(loans)
+      .where(and(eq(loans.tenantId, tenantId), eq(loans.status, "active")))
+      .limit(1);
+    const hasFundedLoan = fundedLoanRows.length > 0;
+    const steps = [
+      { id: "account", label: "Account created", done: true },
+      { id: "first_deal", label: "Create first deal", done: hasFirstDeal },
+      { id: "funded_loan", label: "Fund first loan", done: hasFundedLoan },
+    ];
+    const allDone = steps.every(s => s.done);
+    return { steps, allDone, showChecklist: !allDone };
+  }),
 });
 // ─────────────────────────────────────────────
 // PRODUCT FEE DEFAULTS ROUTER

@@ -322,6 +322,108 @@ function GeoHeatMapCard({ geoSummary, isLoading }: { geoSummary: GeoSummaryData 
   );
 }
 
+// ─── Onboarding Checklist Component ─────────────────────────────────────────
+function OnboardingChecklist({ navigate }: { navigate: (path: string) => void }) {
+  const { data, isLoading } = trpc.dashboard.getOnboardingChecklist.useQuery();
+
+  // Don't render while loading or when all steps are done
+  if (isLoading || !data || data.allDone) return null;
+
+  const stepConfig = [
+    {
+      id: "account",
+      label: "Account created",
+      description: "Your workspace is ready",
+      action: null,
+      actionLabel: null,
+    },
+    {
+      id: "first_deal",
+      label: "Create first deal",
+      description: "Start tracking your loan pipeline",
+      action: "/deals/new",
+      actionLabel: "Create Deal",
+    },
+    {
+      id: "funded_loan",
+      label: "Fund first loan",
+      description: "Activate a loan to begin servicing",
+      action: "/loans/new",
+      actionLabel: "Add Loan",
+    },
+  ];
+
+  const completedCount = data.steps.filter(s => s.done).length;
+  const totalCount = data.steps.length;
+  const progressPct = Math.round((completedCount / totalCount) * 100);
+
+  return (
+    <div className="rounded-xl border border-primary/20 bg-primary/5 p-5">
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
+            <Briefcase className="w-4 h-4 text-primary" />
+            Getting started
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">{completedCount} of {totalCount} steps complete</p>
+        </div>
+        <div className="text-right">
+          <span className="text-sm font-bold text-primary">{progressPct}%</span>
+        </div>
+      </div>
+      {/* Progress bar */}
+      <div className="w-full bg-muted rounded-full h-1.5 mb-5 overflow-hidden">
+        <div
+          className="h-full bg-primary rounded-full transition-all duration-500"
+          style={{ width: `${progressPct}%` }}
+        />
+      </div>
+      {/* Steps */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        {data.steps.map((step, idx) => {
+          const cfg = stepConfig[idx];
+          return (
+            <div
+              key={step.id}
+              className={`flex-1 flex items-start gap-3 rounded-lg p-3 border transition-colors ${
+                step.done
+                  ? "bg-emerald-50 border-emerald-200"
+                  : "bg-background border-border"
+              }`}
+            >
+              <div className={`mt-0.5 flex-shrink-0 w-5 h-5 rounded-full flex items-center justify-center ${
+                step.done ? "bg-emerald-500" : "bg-muted border-2 border-muted-foreground/30"
+              }`}>
+                {step.done ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-white" />
+                ) : (
+                  <span className="text-[10px] font-bold text-muted-foreground">{idx + 1}</span>
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className={`text-sm font-medium leading-tight ${
+                  step.done ? "text-emerald-800 line-through decoration-emerald-400" : "text-foreground"
+                }`}>
+                  {cfg?.label ?? step.label}
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5">{cfg?.description}</p>
+                {!step.done && cfg?.action && (
+                  <button
+                    onClick={() => navigate(cfg.action!)}
+                    className="mt-2 text-xs font-medium text-primary hover:underline flex items-center gap-1"
+                  >
+                    {cfg.actionLabel} <ArrowRight className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function StatCardSkeleton() {
   return (
     <Card className="border shadow-sm">
@@ -631,29 +733,8 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* Onboarding prompt — shown only when no data exists yet */}
-      {!isLoading && totalAUM === 0 && pipelineCount === 0 && (
-        <div className="rounded-xl border-2 border-dashed border-primary/20 bg-primary/5 p-8 flex flex-col sm:flex-row items-center gap-6">
-          <div className="flex-shrink-0 w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center">
-            <Briefcase className="w-8 h-8 text-primary" />
-          </div>
-          <div className="flex-1 text-center sm:text-left">
-            <h2 className="text-lg font-bold text-foreground">Welcome to your dashboard</h2>
-            <p className="text-sm text-muted-foreground mt-1 max-w-md">
-              You don't have any loans or deals yet. Create your first deal to start tracking your pipeline and portfolio.
-            </p>
-            <div className="flex flex-wrap gap-3 mt-4 justify-center sm:justify-start">
-              <Button size="sm" onClick={() => navigate("/deals/new")} className="gap-1.5">
-                <PenLine className="w-3.5 h-3.5" /> Create your first deal
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => navigate("/loans/new")} className="gap-1.5">
-                <DollarSign className="w-3.5 h-3.5" /> Add a loan
-              </Button>
-            </div>
-          </div>
-          <ArrowRight className="w-5 h-5 text-primary/40 hidden sm:block flex-shrink-0" />
-        </div>
-      )}
+      {/* Onboarding checklist — 3-step progress card */}
+      <OnboardingChecklist navigate={navigate} />
 
       {/* Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

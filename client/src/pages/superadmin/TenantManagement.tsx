@@ -259,6 +259,7 @@ export default function TenantManagement() {
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Plan</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Users</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Created</th>
+                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Last Active</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Log Retention</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Add-ons</th>
                         <th className="text-right text-xs text-slate-400 font-medium px-5 py-3">Actions</th>
@@ -305,6 +306,13 @@ export default function TenantManagement() {
                           <td className="px-4 py-4">
                             <span className="text-xs text-slate-400">
                               {row.createdAt ? formatDistanceToNow(new Date(row.createdAt), { addSuffix: true }) : "—"}
+                            </span>
+                          </td>
+                          <td className="px-4 py-4">
+                            <span className="text-xs text-slate-400">
+                              {(row as any).lastActiveAt
+                                ? formatDistanceToNow(new Date((row as any).lastActiveAt), { addSuffix: true })
+                                : <span className="text-slate-600 italic">No activity</span>}
                             </span>
                           </td>
                           <td className="px-4 py-4">
