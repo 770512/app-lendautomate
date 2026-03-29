@@ -165,7 +165,7 @@ function vitePluginResourceHints(): Plugin {
     apply: 'build',
     generateBundle(_opts, bundle) {
       // Collect asset file names by chunk name prefix
-      // vendor-radix is now merged into vendor-react to avoid circular deps
+      // vendor-radix is merged into vendor-react to avoid circular chunk deps.
       const modulepreloadPrefixes = ['vendor-react', 'vendor-trpc'];
       const prefetchPrefixes = ['FloatingCopilot', 'chunk-diagrams', 'chunk-katex'];
 
@@ -226,10 +226,12 @@ export default defineConfig({
           if (id.includes('highlight.js') || id.includes('highlightjs')) return 'chunk-hljs';
           if (id.includes('shiki') || id.includes('@shikijs')) return 'chunk-shiki';
           if (id.includes('monaco-editor')) return 'chunk-monaco';
-          // Core React + Radix UI in ONE chunk to prevent circular-dependency
-          // between vendor-react and vendor-radix (Radix internally calls
-          // React.forwardRef, so splitting them causes "forwardRef is undefined"
-          // in production builds).
+          // Core React + Radix UI in ONE chunk to prevent circular-dependency.
+          // Radix UI internally calls React.forwardRef / React.createContext, so
+          // splitting them into separate chunks creates a circular Rollup reference
+          // that causes React to be `undefined` at module init time (blank page).
+          // Keeping them merged is the only reliable solution without a custom
+          // Rollup plugin that can enforce strict chunk load ordering.
           if (
             id.includes('node_modules/react/') ||
             id.includes('node_modules/react-dom/') ||

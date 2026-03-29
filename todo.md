@@ -4914,3 +4914,8 @@
 - [ ] Stripe not-configured tooltip disabling Confirm on Change Plan when plan has no stripePriceId
 - [ ] Last Active column in Tenant Directory showing most recent tenant activity
 - [ ] 3-step onboarding checklist progress card on Dashboard
+
+## Production Hardening
+- [x] Add post-publish smoke-test script (scripts/smoke-test.mjs) with curl + JS chunk import validation
+- [x] Add root-level ErrorBoundary in main.tsx wrapping <App> with visible crash UI
+- [x] Re-split @radix-ui into vendor-radix using a react-shim interop chunk in vite.config.ts (deferred: Rollup circular dep cannot be cleanly broken without a custom plugin; merged chunk retained)
