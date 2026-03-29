@@ -15,7 +15,7 @@ import { storagePut } from "../storage";
 import { notifyInvestorsOfLoanEvent } from "./investorPortal";
 import { triggerDripEnrollments } from "../dripTrigger";
 import { sendPushToLenderUsers } from "../lenderPush";
-import { getDb } from "../db";
+import { getDb, stampTenantActivity } from "../db";
 import { getTenantSettings } from "../db";
 import { payoffRequests, loans, users, tenants, tenantSettings, borrowerNotifications } from "../../drizzle/schema";
 import { eq, and, desc, sql, SQL } from "drizzle-orm";
@@ -191,6 +191,8 @@ export const servicingRouter = router({
         entityType: "loan",
         entityId: loanId,
       }).catch((err: any) => console.error(`[DripTrigger] loan_funded error:`, err?.message));
+      // Stamp tenant activity (fire-and-forget)
+      stampTenantActivity(tenantId).catch(() => {});
       return { loanId, loanNumber: deal.loanNumber, schedule };
     }),
 
@@ -417,6 +419,8 @@ export const servicingRouter = router({
           loanAmount: parseFloat(loan.originalPrincipal ?? "0"),
         }).catch(() => {});
       }
+      // Stamp tenant activity (fire-and-forget)
+      stampTenantActivity(tenantId).catch(() => {});
       return {
         transactionId: txId,
         allocation,

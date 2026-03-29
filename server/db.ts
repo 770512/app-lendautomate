@@ -872,3 +872,22 @@ export async function saveValidationSnapshot(
     avgCompleteness: String(stats.avgCompleteness.toFixed(2)),
   });
 }
+
+// ── Tenant Activity Stamp ────────────────────────────────────────────────────
+/**
+ * Fire-and-forget: update tenants.lastActiveAt to NOW() for the given tenant.
+ * Called after any significant tenant action (deal created, loan activated, payment posted).
+ * Errors are swallowed so they never block the primary operation.
+ */
+export async function stampTenantActivity(tenantId: number): Promise<void> {
+  try {
+    const db = await getDb();
+    if (!db) return;
+    await db
+      .update(tenants)
+      .set({ lastActiveAt: new Date() })
+      .where(eq(tenants.id, tenantId));
+  } catch (err: any) {
+    console.warn("[stampTenantActivity] Failed to stamp tenant activity:", err?.message);
+  }
+}

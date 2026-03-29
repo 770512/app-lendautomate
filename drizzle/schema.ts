@@ -107,6 +107,7 @@ export const users = mysqlTable("users", {
   lastDigestSentAt: timestamp("lastDigestSentAt"),
   digestSendStatus: mysqlEnum("digestSendStatus", ["sent", "failed", "skipped"]),
   onboardingRole: varchar("onboardingRole", { length: 50 }),
+  onboardingDismissedAt: timestamp("onboardingDismissedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [

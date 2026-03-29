@@ -489,7 +489,21 @@ export const dashboardRouter = router({
       { id: "funded_loan", label: "Fund first loan", done: hasFundedLoan },
     ];
     const allDone = steps.every(s => s.done);
-    return { steps, allDone, showChecklist: !allDone };
+    // Check if user has permanently dismissed the checklist
+    const userRow = await db.select({ onboardingDismissedAt: users.onboardingDismissedAt })
+      .from(users).where(eq(users.id, ctx.user.id)).limit(1);
+    const dismissed = !!userRow[0]?.onboardingDismissedAt;
+    return { steps, allDone, showChecklist: !allDone && !dismissed, dismissed };
+  }),
+
+  // Permanently dismiss the onboarding checklist for this user
+  dismissOnboarding: protectedProcedure.mutation(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+    await db.update(users)
+      .set({ onboardingDismissedAt: new Date() })
+      .where(eq(users.id, ctx.user.id));
+    return { success: true };
   }),
 });
 // ─────────────────────────────────────────────

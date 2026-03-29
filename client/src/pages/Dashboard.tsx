@@ -10,7 +10,7 @@ import {
   Users, Building2, Shield, Activity, ArrowRight, PenLine,
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
   CreditCard, GitBranch, PhoneCall, Clock, CalendarClock, Hourglass,
-  CheckCircle2, AlertCircle, Settings, Timer, Bell, Banknote, Send, XCircle, ShieldAlert,
+  CheckCircle2, AlertCircle, Settings, Timer, Bell, Banknote, Send, XCircle, ShieldAlert, X,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
@@ -345,10 +345,13 @@ function GeoHeatMapCard({ geoSummary, isLoading }: { geoSummary: GeoSummaryData 
 
 // ─── Onboarding Checklist Component ─────────────────────────────────────────
 function OnboardingChecklist({ navigate }: { navigate: (path: string) => void }) {
+  const utils = trpc.useUtils();
   const { data, isLoading } = trpc.dashboard.getOnboardingChecklist.useQuery();
-
-  // Don't render while loading or when all steps are done
-  if (isLoading || !data || data.allDone) return null;
+  const dismiss = trpc.dashboard.dismissOnboarding.useMutation({
+    onSuccess: () => utils.dashboard.getOnboardingChecklist.invalidate(),
+  });
+  // Don't render while loading, when all steps are done, or when dismissed
+  if (isLoading || !data || data.allDone || !data.showChecklist) return null;
 
   const stepConfig = [
     {
@@ -388,8 +391,16 @@ function OnboardingChecklist({ navigate }: { navigate: (path: string) => void })
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">{completedCount} of {totalCount} steps complete</p>
         </div>
-        <div className="text-right">
+        <div className="flex items-center gap-3">
           <span className="text-sm font-bold text-primary">{progressPct}%</span>
+          <button
+            onClick={() => dismiss.mutate()}
+            disabled={dismiss.isPending}
+            title="Dismiss checklist"
+            className="text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       </div>
       {/* Progress bar */}

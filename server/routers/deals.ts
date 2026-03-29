@@ -17,7 +17,7 @@ import {
   addDealNote, listDealNotes, updateDealNote, deleteDealNote,
   getDefaultDocumentChecklist, getDefaultConditions,
 } from "../deals.db";
-import { listProductDocTemplates, listProductCondTemplates, checkProductEligibilityViolations, seedProductFeeDefaultsIntoDeal, listUsers } from "../db";
+import { listProductDocTemplates, listProductCondTemplates, checkProductEligibilityViolations, seedProductFeeDefaultsIntoDeal, listUsers, stampTenantActivity } from "../db";
 import { notifyOwner } from "../_core/notification";
 import { sendEmail } from "../_core/email";
 import { brokers, dealBrokerAssignments, tenantSettings, tenants, kycVerifications } from "../../drizzle/schema";
@@ -236,6 +236,8 @@ export const dealsRouter = router({
           tag: `new_deal_${dealId}`,
         },
       }).catch(() => {});
+      // Stamp tenant activity (fire-and-forget)
+      stampTenantActivity(tenantId).catch(() => {});
       return { success: true, dealId, loanNumber };
     }),
 
