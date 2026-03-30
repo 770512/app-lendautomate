@@ -7,7 +7,7 @@ import {
   platformConfig, systemJobsLog, impersonationSessions, auditLog, tenantInvites,
   loans, deals, funds, investors, leads, paymentTransactions, tenantProducts, emailLog,
   tenantSettings, planModuleChangeLog, digestSendLog, stripeWebhookEvents, appSettings,
-  investorSubscriptions, capitalCalls, capitalCallResponses, loanSchedule
+  investorSubscriptions, capitalCalls, capitalCallResponses, loanSchedule, delinquencyNotices
 } from "../../drizzle/schema";
 import { randomBytes } from "crypto";
 import { notifyOwner } from "../_core/notification";
@@ -2375,7 +2375,96 @@ export const superAdminRouter = router({
       },
     ]);
 
-    // ── 10. Dismiss onboarding checklist for all users on the demo tenant ─────
+    // ── 10. Seed second delinquent loan (Jennifer Walsh — 62 days delinquent) ──
+    await db.delete(delinquencyNotices).where(eq(delinquencyNotices.loanId, 150010));
+    await db.delete(loanSchedule).where(eq(loanSchedule.loanId, 150010));
+    await db.delete(loans).where(eq(loans.id, 150010));
+    const _jw_now = new Date();
+    const _jw_funded = new Date(_jw_now.getTime() - 8 * 30 * 24 * 60 * 60 * 1000);
+    const _jw_maturity = new Date(_jw_now.getTime() + 4 * 30 * 24 * 60 * 60 * 1000);
+    const _jw_missed = new Date(_jw_now.getTime() - 62 * 24 * 60 * 60 * 1000);
+    const _jw_late = new Date(_jw_now.getTime() - 32 * 24 * 60 * 60 * 1000);
+    await db.insert(loans).values({
+      id: 150010,
+      dealId: 240029,
+      tenantId: VIVEK_TENANT_ID,
+      loanNumber: "LN-DLQ-150001-240029",
+      borrowerFirstName: "Jennifer",
+      borrowerLastName: "Walsh",
+      borrowerEmail: "jennifer.walsh@walshproperties.com",
+      borrowerPhone: "(312) 555-0198",
+      productType: "commercial_bridge" as any,
+      paymentType: "interest_only" as any,
+      originalPrincipal: "875000",
+      currentPrincipal: "875000",
+      interestRate: "11.50",
+      termMonths: 12,
+      amortizationMonths: 0,
+      paymentFrequency: "monthly" as any,
+      currency: "USD",
+      jurisdiction: "Illinois",
+      fundedDate: _jw_funded,
+      firstPaymentDate: new Date(_jw_funded.getTime() + 30 * 24 * 60 * 60 * 1000),
+      maturityDate: _jw_maturity,
+      accruedInterest: "16718.75",
+      totalInterestPaid: "33437.50",
+      totalPrincipalPaid: "0",
+      totalFeesPaid: "4375",
+      reserveBalance: "43750",
+      status: "delinquent" as any,
+      daysDelinquent: 62,
+      lastPaymentAmount: "8359.38",
+      nextPaymentDate: new Date(_jw_now.getTime() + 1 * 24 * 60 * 60 * 1000),
+      nextPaymentAmount: "8359.38",
+      createdAt: _jw_funded,
+      updatedAt: _jw_now,
+    });
+    await db.insert(loanSchedule).values([
+      {
+        loanId: 150010,
+        tenantId: VIVEK_TENANT_ID,
+        periodNumber: 7,
+        dueDate: _jw_missed,
+        openingBalance: "875000",
+        principalDue: "0",
+        interestDue: "8359.38",
+        totalDue: "8359.38",
+        closingBalance: "875000",
+        status: "missed" as any,
+        paidAmount: "0",
+        createdAt: _jw_funded,
+        updatedAt: _jw_now,
+      },
+      {
+        loanId: 150010,
+        tenantId: VIVEK_TENANT_ID,
+        periodNumber: 8,
+        dueDate: _jw_late,
+        openingBalance: "875000",
+        principalDue: "0",
+        interestDue: "8359.38",
+        totalDue: "8359.38",
+        closingBalance: "875000",
+        status: "late" as any,
+        paidAmount: "0",
+        createdAt: _jw_funded,
+        updatedAt: _jw_now,
+      },
+    ]);
+    await db.insert(delinquencyNotices).values({
+      tenantId: VIVEK_TENANT_ID,
+      loanId: 150010,
+      loanNumber: "LN-DLQ-150001-240029",
+      borrowerName: "Jennifer Walsh",
+      borrowerEmail: "jennifer.walsh@walshproperties.com",
+      outstanding: "16718.75",
+      daysPastDue: 32,
+      sentBy: "Jane Smith",
+      notes: "Initial delinquency notice sent. Borrower has not responded to calls. Escalating to collections.",
+      sentAt: new Date(_jw_now.getTime() - 30 * 24 * 60 * 60 * 1000),
+    });
+
+    // ── 11. Dismiss onboarding checklist for all users on the demo tenant ─────
     // Prevents confetti from firing on every Dashboard load after a reset
     // (allDone=true once deals + active loans are seeded).
     await db

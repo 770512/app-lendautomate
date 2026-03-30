@@ -6,6 +6,7 @@ import {
   InsertLoanSchedule,
   InsertPaymentLedger,
   InsertPaymentTransaction,
+  delinquencyNotices,
   loanFees,
   loanSchedule,
   loans,
@@ -109,6 +110,7 @@ export async function getDelinquentScheduleItems(tenantId: number) {
       loanStatus: loans.status,
       daysDelinquent: loans.daysDelinquent,
       currentPrincipal: loans.currentPrincipal,
+      lastNoticeSentAt: sql<string | null>`(SELECT MAX(dn.sentAt) FROM delinquency_notices dn WHERE dn.loanId = ${loanSchedule.loanId} AND dn.tenantId = ${loanSchedule.tenantId})`,
     })
     .from(loanSchedule)
     .innerJoin(loans, eq(loanSchedule.loanId, loans.id))

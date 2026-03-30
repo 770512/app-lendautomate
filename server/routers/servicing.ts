@@ -1405,6 +1405,49 @@ export const servicingRouter = router({
       return { resolved: true };
     }),
 
+  // ── Bulk Resolve Delinquency ─────────────────────────────────────────────
+  bulkResolveDelinquency: protectedProcedure
+    .input(z.object({
+      loanIds: z.array(z.number().int().positive()).min(1).max(50),
+      resolutionNotes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
+      const db = getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      const resolvedBy = ctx.user.name ?? ctx.user.email ?? 'Unknown';
+      let resolved = 0;
+      for (const loanId of input.loanIds) {
+        const loan = await getLoanById(loanId, tenantId);
+        if (!loan || !['delinquent', 'default'].includes(loan.status ?? '')) continue;
+        await db.update(loans)
+          .set({ status: 'active' })
+          .where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
+        const notes = input.resolutionNotes
+          ? `RESOLVED (BULK) — ${input.resolutionNotes}`
+          : `RESOLVED (BULK) — Delinquency cleared and loan returned to active status by ${resolvedBy}.`;
+        await db.insert(delinquencyNotices).values({
+          tenantId,
+          loanId,
+          loanNumber: loan.loanNumber ?? '',
+          borrowerName: loan.borrowerName ?? '',
+          borrowerEmail: loan.borrowerEmail ?? null,
+          outstanding: '0.00',
+          daysPastDue: 0,
+          sentBy: resolvedBy,
+          notes,
+        });
+        resolved++;
+      }
+      if (resolved > 0) {
+        await notifyOwner({
+          title: `Bulk Delinquency Resolution — ${resolved} Loan(s)`,
+          content: `${resolved} delinquent loan(s) resolved and returned to active status by ${resolvedBy}.`,
+        });
+      }
+      return { resolved };
+    }),
   // ── Generate Payoff Letter Dataa ──────────────────────────────────────────
   getPayoffLetterData: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))

@@ -4977,3 +4977,9 @@
 - [x] Add Download Log as CSV button to Delinquency Log tab
 - [x] Seed second delinquent loan: Jennifer Walsh (LN-DLQ-150001-240029, $875K commercial bridge, 62 days past due)
 - [x] Update reseedDemoData to include second delinquent loan
+
+## Demo Collections Round 2 (Mar 30 2026)
+- [x] Update reseedDemoData to seed Jennifer Walsh loan (150010), schedule items, and delinquency notice
+- [x] Add Days Since Last Notice column to Delinquent Loans list page (colour-coded: green ≤7d, amber ≤14d, red >14d)
+- [x] Add Bulk Resolve action to Delinquent Loans list page (checkbox select + Bulk Resolve button)
+- [x] Add bulkResolveDelinquency tRPC procedure to servicing router
