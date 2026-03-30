@@ -524,6 +524,10 @@ export const leads = mysqlTable("leads", {
   lostReason: varchar("lostReason", { length: 255 }),
   convertedDealId: int("convertedDealId"), // populated when converted to deal
 
+  // AI Qualification Score
+  qualScore: tinyint("qualScore"),           // 1-10, AI-generated
+  qualScoredAt: timestamp("qualScoredAt"),   // when score was last computed
+
   // Timestamps
   lastContactedAt: timestamp("lastContactedAt"),
   followUpAt: timestamp("followUpAt"),
@@ -6563,3 +6567,21 @@ export const dealMemos = mysqlTable("deal_memos", {
 ]);
 export type DealMemo = typeof dealMemos.$inferSelect;
 export type InsertDealMemo = typeof dealMemos.$inferInsert;
+
+// ─────────────────────────────────────────────
+// LOAN RISK HISTORY (sparkline data)
+// One row per scoring event (nightly cron or on-demand re-score).
+// ─────────────────────────────────────────────
+export const loanRiskHistory = mysqlTable("loan_risk_history", {
+  id: int("id").primaryKey().autoincrement(),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  riskScore: tinyint("riskScore").notNull(),
+  scoredAt: timestamp("scoredAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_lrh_loanId").on(t.loanId),
+  index("idx_lrh_tenantId").on(t.tenantId),
+  index("idx_lrh_scoredAt").on(t.scoredAt),
+]);
+export type LoanRiskHistory = typeof loanRiskHistory.$inferSelect;
+export type InsertLoanRiskHistory = typeof loanRiskHistory.$inferInsert;

@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react'; // useEffect: auto-open Copilot panel; useRef: copilotRef for smooth scroll
+import { useState, useEffect, useRef, useMemo } from 'react'; // useEffect: auto-open Copilot panel; useRef: copilotRef for smooth scroll
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
 import { useParams, useLocation, useSearch } from "wouter"; // useEffect called after useSearch to auto-open Copilot
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -475,6 +476,72 @@ function PortalActivityHeatmap({ loanId }: { loanId: number }) {
             )}
           </div>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Risk Score Trend Sparkline Component ───────────────────────────────────────────
+
+function RiskScoreSparkline({ loanId, currentScore }: { loanId: number; currentScore: number | null | undefined }) {
+  const { data: history, isLoading } = trpc.copilot.getLoanRiskHistory.useQuery(
+    { loanId },
+    { enabled: !!loanId }
+  );
+
+  const chartData = useMemo(() => {
+    if (!history || history.length === 0) return [];
+    return history.map((h) => ({
+      date: new Date(h.scoredAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      score: h.riskScore,
+    }));
+  }, [history]);
+
+  if (isLoading) return null;
+  if (!chartData.length) return null;
+
+  const latest = chartData[chartData.length - 1]?.score ?? currentScore ?? 0;
+  const first = chartData[0]?.score ?? latest;
+  const trend = latest > first ? 'worsening' : latest < first ? 'improving' : 'stable';
+  const trendColor = trend === 'worsening' ? 'text-red-600' : trend === 'improving' ? 'text-emerald-600' : 'text-muted-foreground';
+  const trendArrow = trend === 'worsening' ? '↑' : trend === 'improving' ? '↓' : '→';
+
+  return (
+    <Card className="mt-4">
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-base flex items-center gap-2">
+            <BarChart2 className="h-4 w-4 text-muted-foreground" />
+            Risk Score Trend (30 days)
+          </CardTitle>
+          <span className={`text-sm font-semibold ${trendColor}`}>
+            {trendArrow} {trend.charAt(0).toUpperCase() + trend.slice(1)}
+          </span>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <ResponsiveContainer width="100%" height={140}>
+          <LineChart data={chartData} margin={{ top: 4, right: 8, bottom: 0, left: -20 }}>
+            <XAxis dataKey="date" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+            <YAxis domain={[1, 10]} ticks={[1, 3, 5, 7, 10]} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+            <Tooltip
+              formatter={(val: number) => [`${val}/10`, 'Risk Score']}
+              contentStyle={{ fontSize: 12, borderRadius: 6 }}
+            />
+            <ReferenceLine y={7} stroke="#f97316" strokeDasharray="3 3" strokeWidth={1} />
+            <Line
+              type="monotone"
+              dataKey="score"
+              stroke={latest >= 7 ? '#ef4444' : latest >= 4 ? '#f59e0b' : '#10b981'}
+              strokeWidth={2}
+              dot={{ r: 3 }}
+              activeDot={{ r: 5 }}
+            />
+          </LineChart>
+        </ResponsiveContainer>
+        <p className="text-xs text-muted-foreground mt-1">
+          Orange dashed line = high-risk threshold (7). Scores updated nightly by AI.
+        </p>
       </CardContent>
     </Card>
   );
@@ -1548,6 +1615,9 @@ export default function LoanDetail() {
               </CardContent>
             </Card>
           </div>
+
+          {/* Risk Score Trend Sparkline */}
+          <RiskScoreSparkline loanId={loanId} currentScore={liveRiskScore ?? (loan as any).riskScore} />
         </TabsContent>
 
         {/* E-Signature Tab */}

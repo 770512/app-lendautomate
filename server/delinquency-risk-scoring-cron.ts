@@ -13,7 +13,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { loans, paymentTransactions, deals } from "../drizzle/schema";
+import { loans, paymentTransactions, deals, loanRiskHistory } from "../drizzle/schema";
 import { eq, and, inArray, gte } from "drizzle-orm";
 
 // ─── Scoring logic ────────────────────────────────────────────────────────────
@@ -96,6 +96,7 @@ export async function runDelinquencyRiskScoringCron(): Promise<void> {
   const targetLoans = await db
     .select({
       id: loans.id,
+      tenantId: loans.tenantId,
       status: loans.status,
       daysDelinquent: loans.daysDelinquent,
       originalPrincipal: loans.originalPrincipal,
@@ -144,6 +145,13 @@ export async function runDelinquencyRiskScoringCron(): Promise<void> {
       .update(loans)
       .set({ riskScore: score, riskScoredAt: now })
       .where(eq(loans.id, loan.id));
+    // Record history entry for sparkline
+    await db.insert(loanRiskHistory).values({
+      loanId: loan.id,
+      tenantId: loan.tenantId,
+      riskScore: score,
+      scoredAt: now,
+    }).catch(() => { /* non-fatal */ });
     updated++;
   }
 

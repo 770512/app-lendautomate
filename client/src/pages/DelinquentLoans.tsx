@@ -17,6 +17,8 @@ import {
   Loader2,
   Search,
   Settings,
+  Sparkles,
+  FileText,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
@@ -99,6 +101,25 @@ export default function DelinquentLoans() {
     },
     onError: (e) => toast.error(e.message),
   });
+
+  const bulkDraftNotices = trpc.copilot.bulkDraftCollectionsNotices.useMutation({
+    onSuccess: (data) => {
+      toast.success(`${data.drafted} AI demand notice(s) drafted and saved to Copilot conversations`);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const handleBulkDraftNotices = () => {
+    // Only include loans with 14+ DPD
+    const overdue14 = filtered.filter(i => i.daysPastDue >= 14);
+    if (!overdue14.length) {
+      toast.error("No loans with 14+ days past due in the current view");
+      return;
+    }
+    bulkDraftNotices.mutate({
+      loanIds: overdue14.map(i => i.loanId),
+    });
+  };
 
   const bulkReminder = trpc.servicing.bulkSendDelinquencyReminders.useMutation({
     onSuccess: (data) => {
@@ -278,6 +299,21 @@ export default function DelinquentLoans() {
                   </Badge>
                 )}
               </CardTitle>
+              {/* Bulk Draft Notices for 14+ DPD */}
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs gap-1 border-purple-300 text-purple-700 hover:bg-purple-50 bg-transparent"
+                disabled={bulkDraftNotices.isPending}
+                onClick={handleBulkDraftNotices}
+                title="AI-draft first-demand letters for all loans 14+ days past due"
+              >
+                {bulkDraftNotices.isPending ? (
+                  <><Loader2 className="h-3 w-3 animate-spin" /> Drafting…</>
+                ) : (
+                  <><Sparkles className="h-3 w-3" /><FileText className="h-3 w-3" /> Draft Notices (14+ DPD)</>
+                )}
+              </Button>
               {selectedIds.size > 0 && (
                 <Button
                   size="sm"

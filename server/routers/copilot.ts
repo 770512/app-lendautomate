@@ -9,7 +9,7 @@ import { ENV } from '../_core/env';
 import { sendCopilotMessage, generateSuggestedPrompts, type DealContext, type CopilotMessage } from '../services/copilotService';
 import { invokeLLM } from '../_core/llm';
 import { getDb } from '../db';
-import { deals, loans, dealConditions, copilotConversations, copilotExportLogs, users, copilotSearchQueryLog, copilotClickEvent, platformConfig, tenantSettings, dealMemos } from '../../drizzle/schema';
+import { deals, loans, dealConditions, copilotConversations, copilotExportLogs, users, copilotSearchQueryLog, copilotClickEvent, platformConfig, tenantSettings, dealMemos, loanRiskHistory, leads } from '../../drizzle/schema';
 import { and, desc, eq, gte, lte, like, or, sql, inArray, count } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { requireModule } from '../_core/moduleGuard';
@@ -2458,6 +2458,171 @@ The letter should:
         noticeLabel,
         borrowerName,
         loanNumber: loan.loanNumber ?? `LOAN-${loan.id}`,
+      };
+    }),
+
+  // ─── Risk Score History (sparkline) ────────────────────────────────────────
+  getLoanRiskHistory: protectedProcedure
+    .input(z.object({ loanId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = getDb();
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+      const history = await db
+        .select({
+          id: loanRiskHistory.id,
+          riskScore: loanRiskHistory.riskScore,
+          scoredAt: loanRiskHistory.scoredAt,
+        })
+        .from(loanRiskHistory)
+        .where(
+          and(
+            eq(loanRiskHistory.loanId, input.loanId),
+            eq(loanRiskHistory.tenantId, tenantId),
+            gte(loanRiskHistory.scoredAt, thirtyDaysAgo)
+          )
+        )
+        .orderBy(loanRiskHistory.scoredAt);
+      return history;
+    }),
+
+  // ─── Lead Qualification Re-score (on-demand) ────────────────────────────────
+  rescoreLeadQualification: protectedProcedure
+    .input(z.object({ leadId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = getDb();
+
+      const [lead] = await db
+        .select()
+        .from(leads)
+        .where(and(eq(leads.id, input.leadId), eq(leads.tenantId, tenantId)))
+        .limit(1);
+      if (!lead) throw new TRPCError({ code: 'NOT_FOUND', message: 'Lead not found' });
+
+      // Rule-based scoring (same algorithm as nightly cron)
+      let score = 5;
+      if (lead.priority === 'urgent') score += 2;
+      else if (lead.priority === 'high') score += 1;
+      else if (lead.priority === 'low') score -= 1;
+
+      const ltvNum = parseFloat(String(lead.ltv ?? 0));
+      if (ltvNum > 0) {
+        if (ltvNum <= 60) score += 1.5;
+        else if (ltvNum <= 70) score += 1;
+        else if (ltvNum > 80 && ltvNum <= 90) score -= 1;
+        else if (ltvNum > 90) score -= 2;
+      }
+
+      const creditNum = lead.creditScore ?? 0;
+      if (creditNum >= 720) score += 1;
+      else if (creditNum >= 680) score += 0.5;
+      else if (creditNum > 0 && creditNum < 600) score -= 1;
+
+      const amountNum = parseFloat(String(lead.requestedAmount ?? 0));
+      if (amountNum >= 100000 && amountNum <= 10000000) score += 0.5;
+
+      // Completeness bonus
+      let completeness = 0;
+      if (lead.requestedAmount) completeness++;
+      if (lead.propertyValue) completeness++;
+      if (lead.ltv) completeness++;
+      if (lead.creditScore) completeness++;
+      if (lead.email) completeness++;
+      if (lead.phone) completeness++;
+      if (lead.propertyType) completeness++;
+      if (lead.loanPurpose) completeness++;
+      if (completeness >= 7) score += 1;
+      else if (completeness <= 2) score -= 1;
+
+      const finalScore = Math.min(10, Math.max(1, Math.round(score)));
+      const now = new Date();
+      await db.update(leads).set({ qualScore: finalScore, qualScoredAt: now }).where(eq(leads.id, lead.id));
+      return { qualScore: finalScore, qualScoredAt: now };
+    }),
+
+  // ─── Bulk AI Draft Notices (all 14+ DPD cases) ─────────────────────────────
+  bulkDraftCollectionsNotices: protectedProcedure
+    .input(z.object({
+      loanIds: z.array(z.number().int().positive()),
+      noticeType: z.enum(['first_notice', 'second_notice', 'final_demand', 'workout_proposal']).default('first_notice'),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = getDb();
+
+      const results: Array<{ loanId: number; loanNumber: string; borrowerName: string; draftText: string; success: boolean; error?: string }> = [];
+
+      for (const loanId of input.loanIds) {
+        try {
+          const [loan] = await db
+            .select({
+              id: loans.id,
+              loanNumber: loans.loanNumber,
+              borrowerFirstName: loans.borrowerFirstName,
+              borrowerLastName: loans.borrowerLastName,
+              currentPrincipal: loans.currentPrincipal,
+              daysDelinquent: loans.daysDelinquent,
+              status: loans.status,
+              interestRate: loans.interestRate,
+            })
+            .from(loans)
+            .where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)))
+            .limit(1);
+
+          if (!loan) {
+            results.push({ loanId, loanNumber: '', borrowerName: '', draftText: '', success: false, error: 'Loan not found' });
+            continue;
+          }
+
+          const borrowerName = `${loan.borrowerFirstName} ${loan.borrowerLastName}`;
+          const outstanding = parseFloat(String(loan.currentPrincipal ?? 0));
+          const dpd = loan.daysDelinquent ?? 0;
+          const rate = parseFloat(String(loan.interestRate ?? 0));
+          const monthlyInterest = (outstanding * (rate / 100)) / 12;
+
+          const noticeLabels: Record<string, string> = {
+            first_notice: 'First Notice of Default',
+            second_notice: 'Second Notice of Default',
+            final_demand: 'Final Demand Letter',
+            workout_proposal: 'Workout Proposal',
+          };
+          const noticeLabel = noticeLabels[input.noticeType] ?? 'Notice of Default';
+
+          const systemPrompt = `You are a collections specialist at a private lending firm. Draft a professional, legally-appropriate ${noticeLabel} for a delinquent borrower. Be firm but professional. Do not include actual legal advice.`;
+          const userPrompt = `Draft a ${noticeLabel} for:
+- Borrower: ${borrowerName}
+- Loan Number: ${loan.loanNumber}
+- Outstanding Balance: $${outstanding.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+- Days Past Due: ${dpd}
+- Monthly Interest Accruing: ~$${monthlyInterest.toLocaleString('en-US', { minimumFractionDigits: 2 })}/month
+- Loan Status: ${loan.status}
+
+Write a complete, ready-to-send letter. Include date placeholder [DATE], reference number [REF], and contact info placeholder [CONTACT_INFO].`;
+
+          const llmResp = await invokeLLM({
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+          });
+
+          const draftText = llmResp.choices[0]?.message?.content ?? 'Unable to generate draft.';
+          results.push({ loanId, loanNumber: loan.loanNumber, borrowerName, draftText, success: true });
+        } catch (err: any) {
+          results.push({ loanId, loanNumber: '', borrowerName: '', draftText: '', success: false, error: err?.message ?? 'Unknown error' });
+        }
+      }
+
+      return {
+        total: input.loanIds.length,
+        succeeded: results.filter(r => r.success).length,
+        failed: results.filter(r => !r.success).length,
+        results,
       };
     }),
 });

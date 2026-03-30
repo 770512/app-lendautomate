@@ -4992,3 +4992,18 @@
 - [ ] On-demand Risk Re-score button on Loan detail page
 - [ ] Deal Memo History (deal_memos table + history list on Deal Overview)
 - [ ] Collections AI Draft Notice button (LLM-generated demand letters)
+
+## AI/ML Roadmap - Batch 4
+
+- [ ] Lead Qualification Scoring: qualScore + qualScoredAt columns on leads table
+- [ ] Lead Qualification Scoring: nightly cron to score all leads 1-10 via LLM
+- [ ] Lead Qualification Scoring: rescoreLeadQualification on-demand tRPC procedure
+- [ ] Lead Qualification Scoring: colour-coded score badge on Leads list
+- [ ] Lead Qualification Scoring: Re-score button on Lead detail page
+- [ ] Risk Score Trend: loan_risk_history table (loanId, score, scoredAt)
+- [ ] Risk Score Trend: record history entry on every risk score write (cron + on-demand)
+- [ ] Risk Score Trend: getLoanRiskHistory tRPC procedure
+- [ ] Risk Score Trend: 30-day sparkline chart on Loan detail page
+- [ ] Bulk AI Draft Notices: bulkDraftCollectionsNotices tRPC procedure (all 14+ DPD)
+- [ ] Bulk AI Draft Notices: "Draft Notices for All 14+ DPD" button on DelinquentLoans page
+- [ ] Bulk AI Draft Notices: progress/result toast showing how many notices were drafted

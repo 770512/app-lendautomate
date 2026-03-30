@@ -142,6 +142,14 @@ export default function LeadDetail() {
     },
     onError: (e) => toast.error(e.message),
   });
+  const rescoreQual = trpc.copilot.rescoreLeadQualification.useMutation({
+    onSuccess: (result) => {
+      toast.success(`AI Score updated: ${result.qualScore}/10`);
+      utils.leads.get.invalidate({ id: parseInt(id!) });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const convertToDeal = trpc.leads.convertToDeal.useMutation({
     onSuccess: () => {
       toast.success("Lead converted to deal!");
@@ -236,6 +244,19 @@ export default function LeadDetail() {
               {lead.priority === "urgent" && (
                 <Badge variant="destructive" className="text-xs">Urgent</Badge>
               )}
+              {lead.qualScore != null && (
+                <span
+                  className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded border font-semibold ${
+                    lead.qualScore >= 8 ? "bg-emerald-100 text-emerald-700 border-emerald-200" :
+                    lead.qualScore >= 6 ? "bg-blue-100 text-blue-700 border-blue-200" :
+                    lead.qualScore >= 4 ? "bg-yellow-100 text-yellow-700 border-yellow-200" :
+                                         "bg-red-100 text-red-700 border-red-200"
+                  }`}
+                  title="AI Qualification Score (1-10)"
+                >
+                  <Sparkles className="w-3 h-3" /> {lead.qualScore}/10
+                </span>
+              )}
             </div>
             {lead.companyName && (
               <p className="text-sm text-muted-foreground">{lead.companyName}</p>
@@ -292,6 +313,17 @@ export default function LeadDetail() {
                 <Archive className="w-4 h-4 mr-1" /> Archive
               </Button>
             )}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => rescoreQual.mutate({ leadId: parseInt(id!) })}
+              disabled={rescoreQual.isPending}
+              className="border-purple-200 hover:bg-purple-50 text-purple-700 bg-transparent"
+              title="Re-run AI qualification scoring for this lead"
+            >
+              {rescoreQual.isPending ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Sparkles className="w-3 h-3 mr-1" />}
+              Re-score
+            </Button>
             <Button
               size="sm"
               variant="outline"

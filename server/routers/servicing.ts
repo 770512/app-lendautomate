@@ -17,7 +17,7 @@ import { triggerDripEnrollments } from "../dripTrigger";
 import { sendPushToLenderUsers } from "../lenderPush";
 import { getDb, stampTenantActivity } from "../db";
 import { getTenantSettings } from "../db";
-import { payoffRequests, loans, users, tenants, tenantSettings, borrowerNotifications, delinquencyNotices, paymentTransactions, deals } from "../../drizzle/schema";
+import { payoffRequests, loans, users, tenants, tenantSettings, borrowerNotifications, delinquencyNotices, paymentTransactions, deals, loanRiskHistory } from "../../drizzle/schema";
 import { inArray, gte } from "drizzle-orm";
 import { eq, and, desc, sql, SQL } from "drizzle-orm";
 import {
@@ -1437,6 +1437,13 @@ export const servicingRouter = router({
       const finalScore = Math.min(10, Math.round(score * 10) / 10);
       const now = new Date();
       await db.update(loans).set({ riskScore: finalScore, riskScoredAt: now }).where(eq(loans.id, loan.id));
+      // Record history entry for sparkline
+      await db.insert(loanRiskHistory).values({
+        loanId: loan.id,
+        tenantId,
+        riskScore: Math.round(finalScore),
+        scoredAt: now,
+      }).catch(() => { /* non-fatal */ });
       return { riskScore: finalScore, riskScoredAt: now };
     }),
 });

@@ -1,0 +1,9 @@
+{
+  "query": "\n-- Add AI qualification score columns to leads\nALTER TABLE leads\n  ADD COLUMN qualScore TINYINT NULL COMMENT 'AI qualification score 1-10',\n  ADD COLUMN qualScoredAt TIMESTAMP NULL COMMENT 'When the qualification score was last computed';\n\n-- Create loan risk history table for sparkline\nCREATE TABLE IF NOT EXISTS loan_risk_history (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  loanId INT NOT NULL,\n  tenantId INT NOT NULL,\n  riskScore TINYINT NOT NULL,\n  scoredAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  INDEX idx_lrh_loanId (loanId),\n  INDEX idx_lrh_tenantId (tenantId),\n  INDEX idx_lrh_scoredAt (scoredAt)\n);\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \n-- Add AI qualification score columns to leads\nALTER TABLE leads\n  ADD COLUMN qualScore TINYINT NULL COMMENT 'AI qualification score 1-10',\n  ADD COLUMN qualScoredAt TIMESTAMP NULL COMMENT 'When the qualification score was last computed';\n\n-- Create loan risk history table for sparkline\nCREATE TABLE IF NOT EXISTS loan_risk_history (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  loanId INT NOT NULL,\n  tenantId INT NOT NULL,\n  riskScore TINYINT NOT NULL,\n  scoredAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  INDEX idx_lrh_loanId (loanId),\n  INDEX idx_lrh_tenantId (tenantId),\n  INDEX idx_lrh_scoredAt (scoredAt)\n);\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2569
+}

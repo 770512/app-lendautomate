@@ -42,6 +42,25 @@ const PRIORITY_BADGE: Record<string, string> = {
 
 const PIPELINE_STATUSES = ["new", "contacted", "qualified", "proposal_sent", "negotiating"];
 
+// ─── Qual Score Badge ────────────────────────────────────────────────────────
+
+function QualScoreBadge({ score }: { score: number | null | undefined }) {
+  if (!score) return null;
+  const color =
+    score >= 8 ? "bg-emerald-100 text-emerald-700 border-emerald-200" :
+    score >= 6 ? "bg-blue-100 text-blue-700 border-blue-200" :
+    score >= 4 ? "bg-yellow-100 text-yellow-700 border-yellow-200" :
+                 "bg-red-100 text-red-700 border-red-200";
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 text-xs px-1.5 py-0.5 rounded border font-semibold ${color}`}
+      title={`AI Qualification Score: ${score}/10`}
+    >
+      <Sparkles className="w-2.5 h-2.5" />{score}
+    </span>
+  );
+}
+
 function formatCurrency(val: string | null | undefined) {
   if (!val) return "—";
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(parseFloat(val));
@@ -74,9 +93,12 @@ function LeadCard({ lead, onClick, onCopilot }: { lead: any; onClick: () => void
             <p className="text-xs text-muted-foreground">{lead.companyName}</p>
           )}
         </div>
-        <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${PRIORITY_BADGE[lead.priority]}`}>
-          {lead.priority}
-        </span>
+        <div className="flex items-center gap-1">
+          <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${PRIORITY_BADGE[lead.priority]}`}>
+            {lead.priority}
+          </span>
+          <QualScoreBadge score={lead.qualScore} />
+        </div>
       </div>
       {lead.requestedAmount && (
         <div className="flex items-center gap-1 text-xs text-muted-foreground mb-1.5">
@@ -350,6 +372,7 @@ export default function Leads() {
                   <th className="text-left px-4 py-3 font-medium text-muted-foreground">Loan Request</th>
                   <th className="text-left px-4 py-3 font-medium text-muted-foreground">Status</th>
                   <th className="text-left px-4 py-3 font-medium text-muted-foreground">Priority</th>
+                  <th className="text-left px-4 py-3 font-medium text-muted-foreground">AI Score</th>
                   <th className="text-left px-4 py-3 font-medium text-muted-foreground">Assigned To</th>
                   <th className="text-left px-4 py-3 font-medium text-muted-foreground">Created</th>
                   <th className="px-4 py-3"></th>
@@ -381,6 +404,9 @@ export default function Leads() {
                         <span className={`text-xs px-2 py-1 rounded font-medium ${PRIORITY_BADGE[lead.priority]}`}>
                           {lead.priority}
                         </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <QualScoreBadge score={lead.qualScore} />
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">
                         {lead.assigneeName || "—"}
