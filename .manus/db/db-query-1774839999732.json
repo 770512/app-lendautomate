@@ -1,0 +1,46 @@
+{
+  "query": "\nSELECT id, loanNumber, borrowerFirstName, borrowerLastName FROM deals\nWHERE tenantId = 150001 AND loanNumber IN ('LN-2026-150001-D009','LN-2026-150001-D010','LN-2026-150001-D011','LN-2026-150001-D012','LN-2026-150001-D013','LN-2026-150001-D014')\nORDER BY id ASC;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nSELECT id, loanNumber, borrowerFirstName, borrowerLastName FROM deals\nWHERE tenantId = 150001 AND loanNumber IN ('LN-2026-150001-D009','LN-2026-150001-D010','LN-2026-150001-D011','LN-2026-150001-D012','LN-2026-150001-D013','LN-2026-150001-D014')\nORDER BY id ASC;\n",
+  "rows": [
+    {
+      "id": "300001",
+      "loanNumber": "LN-2026-150001-D009",
+      "borrowerFirstName": "Carlos",
+      "borrowerLastName": "Mendez"
+    },
+    {
+      "id": "300002",
+      "loanNumber": "LN-2026-150001-D010",
+      "borrowerFirstName": "Patricia",
+      "borrowerLastName": "Okafor"
+    },
+    {
+      "id": "300003",
+      "loanNumber": "LN-2026-150001-D011",
+      "borrowerFirstName": "Thomas",
+      "borrowerLastName": "Bergman"
+    },
+    {
+      "id": "300004",
+      "loanNumber": "LN-2026-150001-D012",
+      "borrowerFirstName": "Aisha",
+      "borrowerLastName": "Kamara"
+    },
+    {
+      "id": "300005",
+      "loanNumber": "LN-2026-150001-D013",
+      "borrowerFirstName": "Nathan",
+      "borrowerLastName": "Goldstein"
+    },
+    {
+      "id": "300006",
+      "loanNumber": "LN-2026-150001-D014",
+      "borrowerFirstName": "Mei",
+      "borrowerLastName": "Zhang"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tloanNumber\tborrowerFirstName\tborrowerLastName\n300001\tLN-2026-150001-D009\tCarlos\tMendez\n300002\tLN-2026-150001-D010\tPatricia\tOkafor\n300003\tLN-2026-150001-D011\tThomas\tBergman\n300004\tLN-2026-150001-D012\tAisha\tKamara\n300005\tLN-2026-150001-D013\tNathan\tGoldstein\n300006\tLN-2026-150001-D014\tMei\tZhang\n",
+  "stderr": "",
+  "execution_time_ms": 1510
+}

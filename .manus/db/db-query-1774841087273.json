@@ -1,0 +1,31 @@
+{
+  "query": "\nSELECT id, name, email, tenantId, role FROM users WHERE name LIKE '%Demo%' OR email LIKE '%demo%' OR email LIKE '%lendautomat%' ORDER BY id;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nSELECT id, name, email, tenantId, role FROM users WHERE name LIKE '%Demo%' OR email LIKE '%demo%' OR email LIKE '%lendautomat%' ORDER BY id;\n",
+  "rows": [
+    {
+      "id": "1890009",
+      "name": "Admin User",
+      "email": "admin@lendautomate.com",
+      "tenantId": "NULL",
+      "role": "admin"
+    },
+    {
+      "id": "1890010",
+      "name": "John Officer",
+      "email": "officer@lendautomate.com",
+      "tenantId": "NULL",
+      "role": "user"
+    },
+    {
+      "id": "1890011",
+      "name": "Sarah Underwriter",
+      "email": "underwriter@lendautomate.com",
+      "tenantId": "NULL",
+      "role": "user"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\temail\ttenantId\trole\n1890009\tAdmin User\tadmin@lendautomate.com\tNULL\tadmin\n1890010\tJohn Officer\tofficer@lendautomate.com\tNULL\tuser\n1890011\tSarah Underwriter\tunderwriter@lendautomate.com\tNULL\tuser\n",
+  "stderr": "",
+  "execution_time_ms": 1537
+}

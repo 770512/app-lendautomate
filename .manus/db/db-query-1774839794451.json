@@ -1,0 +1,38 @@
+{
+  "query": "\nSELECT 'loans' AS tbl, COUNT(*) AS cnt FROM loans WHERE tenantId = 150001\nUNION ALL SELECT 'deals', COUNT(*) FROM deals WHERE tenantId = 150001\nUNION ALL SELECT 'leads', COUNT(*) FROM leads WHERE tenantId = 150001\nUNION ALL SELECT 'funds', COUNT(*) FROM funds WHERE tenantId = 150001\nUNION ALL SELECT 'investors', COUNT(*) FROM investors WHERE tenantId = 150001\nUNION ALL SELECT 'delinquency_notices', COUNT(*) FROM delinquency_notices WHERE tenantId = 150001\nUNION ALL SELECT 'payment_transactions', COUNT(*) FROM payment_transactions WHERE tenantId = 150001;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nSELECT 'loans' AS tbl, COUNT(*) AS cnt FROM loans WHERE tenantId = 150001\nUNION ALL SELECT 'deals', COUNT(*) FROM deals WHERE tenantId = 150001\nUNION ALL SELECT 'leads', COUNT(*) FROM leads WHERE tenantId = 150001\nUNION ALL SELECT 'funds', COUNT(*) FROM funds WHERE tenantId = 150001\nUNION ALL SELECT 'investors', COUNT(*) FROM investors WHERE tenantId = 150001\nUNION ALL SELECT 'delinquency_notices', COUNT(*) FROM delinquency_notices WHERE tenantId = 150001\nUNION ALL SELECT 'payment_transactions', COUNT(*) FROM payment_transactions WHERE tenantId = 150001;\n",
+  "rows": [
+    {
+      "tbl": "deals",
+      "cnt": "12"
+    },
+    {
+      "tbl": "investors",
+      "cnt": "2"
+    },
+    {
+      "tbl": "leads",
+      "cnt": "13"
+    },
+    {
+      "tbl": "delinquency_notices",
+      "cnt": "3"
+    },
+    {
+      "tbl": "loans",
+      "cnt": "5"
+    },
+    {
+      "tbl": "funds",
+      "cnt": "1"
+    },
+    {
+      "tbl": "payment_transactions",
+      "cnt": "22"
+    }
+  ],
+  "messages": [],
+  "stdout": "tbl\tcnt\ndeals\t12\ninvestors\t2\nleads\t13\ndelinquency_notices\t3\nloans\t5\nfunds\t1\npayment_transactions\t22\n",
+  "stderr": "",
+  "execution_time_ms": 1622
+}

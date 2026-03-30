@@ -1,0 +1,8 @@
+{
+  "query": "\nSELECT t.id AS tenant_id, t.name AS tenant_name, t.status, u.email, u.name AS user_name\nFROM tenants t\nJOIN users u ON u.id = t.owner_id\nWHERE u.email NOT LIKE '%demo%' AND u.email NOT LIKE '%test%'\nORDER BY t.created_at ASC\nLIMIT 10;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nSELECT t.id AS tenant_id, t.name AS tenant_name, t.status, u.email, u.name AS user_name\nFROM tenants t\nJOIN users u ON u.id = t.owner_id\nWHERE u.email NOT LIKE '%demo%' AND u.email NOT LIKE '%test%'\nORDER BY t.created_at ASC\nLIMIT 10;\n",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 2: Unknown column 't.owner_id' in 'on clause'"
+  ]
+}

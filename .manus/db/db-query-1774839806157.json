@@ -1,0 +1,65 @@
+{
+  "query": "\nSELECT id, loanNumber, status, productType, currentPrincipal, interestRate, maturityDate,\n       borrowerFirstName, borrowerLastName\nFROM loans\nWHERE tenantId = 150001\nORDER BY id ASC;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nSELECT id, loanNumber, status, productType, currentPrincipal, interestRate, maturityDate,\n       borrowerFirstName, borrowerLastName\nFROM loans\nWHERE tenantId = 150001\nORDER BY id ASC;\n",
+  "rows": [
+    {
+      "id": "120001",
+      "loanNumber": "LN-2026-150001-532033",
+      "status": "active",
+      "productType": "bridge",
+      "currentPrincipal": "350000.00",
+      "interestRate": "9.0000",
+      "maturityDate": "2026-09-28 16:46:19",
+      "borrowerFirstName": "John",
+      "borrowerLastName": "Smith"
+    },
+    {
+      "id": "150007",
+      "loanNumber": "LN-ACT-150001-240028",
+      "status": "active",
+      "productType": "bridge",
+      "currentPrincipal": "2870000.00",
+      "interestRate": "0.1075",
+      "maturityDate": "2026-12-28 16:46:19",
+      "borrowerFirstName": "Robert",
+      "borrowerLastName": "Williams"
+    },
+    {
+      "id": "150008",
+      "loanNumber": "LN-ACT-150001-240031",
+      "status": "active",
+      "productType": "bridge",
+      "currentPrincipal": "5250000.00",
+      "interestRate": "0.1000",
+      "maturityDate": "2027-03-29 16:46:19",
+      "borrowerFirstName": "Lisa",
+      "borrowerLastName": "Anderson"
+    },
+    {
+      "id": "150009",
+      "loanNumber": "LN-DEF-150001-240032",
+      "status": "delinquent",
+      "productType": "bridge",
+      "currentPrincipal": "1200000.00",
+      "interestRate": "11.5000",
+      "maturityDate": "2026-01-29 17:33:41",
+      "borrowerFirstName": "Marcus",
+      "borrowerLastName": "Thompson"
+    },
+    {
+      "id": "150010",
+      "loanNumber": "LN-DLQ-150001-240029",
+      "status": "delinquent",
+      "productType": "commercial_bridge",
+      "currentPrincipal": "875000.00",
+      "interestRate": "11.5000",
+      "maturityDate": "2026-07-30 00:15:08",
+      "borrowerFirstName": "Jennifer",
+      "borrowerLastName": "Walsh"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tloanNumber\tstatus\tproductType\tcurrentPrincipal\tinterestRate\tmaturityDate\tborrowerFirstName\tborrowerLastName\n120001\tLN-2026-150001-532033\tactive\tbridge\t350000.00\t9.0000\t2026-09-28 16:46:19\tJohn\tSmith\n150007\tLN-ACT-150001-240028\tactive\tbridge\t2870000.00\t0.1075\t2026-12-28 16:46:19\tRobert\tWilliams\n150008\tLN-ACT-150001-240031\tactive\tbridge\t5250000.00\t0.1000\t2027-03-29 16:46:19\tLisa\tAnderson\n150009\tLN-DEF-150001-240032\tdelinquent\tbridge\t1200000.00\t11.5000\t2026-01-29 17:33:41\tMarcus\tThompson\n150010\tLN-DLQ-150001-240029\tdelinquent\tcommercial_bridge\t875000.00\t11.5000\t2026-07-30 00:15:08\tJennifer\tWalsh\n",
+  "stderr": "",
+  "execution_time_ms": 1623
+}

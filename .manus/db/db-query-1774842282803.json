@@ -1,0 +1,31 @@
+{
+  "query": "\nUPDATE users SET \n  passwordHash = 'd2472e9d5fe35ded6cdac13bb4a19c0d:6f3deeccce42c78c204e311f3744f761b1cfe64a92c42c7f0af94cae6f128a3a',\n  loginMethod = 'password'\nWHERE id = 1890009;\n\nUPDATE users SET \n  passwordHash = 'a6937118f6beea430f991603a73dac37:90d0b3614d5ddc52005e4011f4322148ab6012b58409a73950b205a80ef40b44',\n  loginMethod = 'password'\nWHERE id = 1890010;\n\nUPDATE users SET \n  passwordHash = '0787a01327424e94566251e669cdc7fb:af4ca7ffdd899d8109b75d94d8b76c539d7bb7c28a5eaa78a6050f8b8b7a3964',\n  loginMethod = 'password'\nWHERE id = 1890011;\n\nSELECT id, name, email, loginMethod, LEFT(passwordHash, 20) as hashPreview FROM users WHERE id IN (1890009, 1890010, 1890011);\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nUPDATE users SET \n  passwordHash = 'd2472e9d5fe35ded6cdac13bb4a19c0d:6f3deeccce42c78c204e311f3744f761b1cfe64a92c42c7f0af94cae6f128a3a',\n  loginMethod = 'password'\nWHERE id = 1890009;\n\nUPDATE users SET \n  passwordHash = 'a6937118f6beea430f991603a73dac37:90d0b3614d5ddc52005e4011f4322148ab6012b58409a73950b205a80ef40b44',\n  loginMethod = 'password'\nWHERE id = 1890010;\n\nUPDATE users SET \n  passwordHash = '0787a01327424e94566251e669cdc7fb:af4ca7ffdd899d8109b75d94d8b76c539d7bb7c28a5eaa78a6050f8b8b7a3964',\n  loginMethod = 'password'\nWHERE id = 1890011;\n\nSELECT id, name, email, loginMethod, LEFT(passwordHash, 20) as hashPreview FROM users WHERE id IN (1890009, 1890010, 1890011);\n",
+  "rows": [
+    {
+      "id": "1890009",
+      "name": "Admin User",
+      "email": "admin@lendautomate.com",
+      "loginMethod": "password",
+      "hashPreview": "d2472e9d5fe35ded6cda"
+    },
+    {
+      "id": "1890010",
+      "name": "John Officer",
+      "email": "officer@lendautomate.com",
+      "loginMethod": "password",
+      "hashPreview": "a6937118f6beea430f99"
+    },
+    {
+      "id": "1890011",
+      "name": "Sarah Underwriter",
+      "email": "underwriter@lendautomate.com",
+      "loginMethod": "password",
+      "hashPreview": "0787a01327424e945662"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\temail\tloginMethod\thashPreview\n1890009\tAdmin User\tadmin@lendautomate.com\tpassword\td2472e9d5fe35ded6cda\n1890010\tJohn Officer\tofficer@lendautomate.com\tpassword\ta6937118f6beea430f99\n1890011\tSarah Underwriter\tunderwriter@lendautomate.com\tpassword\t0787a01327424e945662\n",
+  "stderr": "",
+  "execution_time_ms": 2213
+}

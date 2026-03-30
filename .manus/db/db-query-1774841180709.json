@@ -1,0 +1,31 @@
+{
+  "query": "\nUPDATE users SET tenantId = 270001 WHERE id IN (1890009, 1890010, 1890011);\nSELECT id, name, email, tenantId, role FROM users WHERE id IN (1890009, 1890010, 1890011);\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nUPDATE users SET tenantId = 270001 WHERE id IN (1890009, 1890010, 1890011);\nSELECT id, name, email, tenantId, role FROM users WHERE id IN (1890009, 1890010, 1890011);\n",
+  "rows": [
+    {
+      "id": "1890009",
+      "name": "Admin User",
+      "email": "admin@lendautomate.com",
+      "tenantId": "270001",
+      "role": "admin"
+    },
+    {
+      "id": "1890010",
+      "name": "John Officer",
+      "email": "officer@lendautomate.com",
+      "tenantId": "270001",
+      "role": "user"
+    },
+    {
+      "id": "1890011",
+      "name": "Sarah Underwriter",
+      "email": "underwriter@lendautomate.com",
+      "tenantId": "270001",
+      "role": "user"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\temail\ttenantId\trole\n1890009\tAdmin User\tadmin@lendautomate.com\t270001\tadmin\n1890010\tJohn Officer\tofficer@lendautomate.com\t270001\tuser\n1890011\tSarah Underwriter\tunderwriter@lendautomate.com\t270001\tuser\n",
+  "stderr": "",
+  "execution_time_ms": 1785
+}

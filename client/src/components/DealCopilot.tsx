@@ -11,7 +11,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Sparkles, Copy, Mail, FileText, BookOpen } from 'lucide-react';
+import {
+  Sparkles, Copy, Mail, FileText, BookOpen,
+  ShieldCheck, BarChart2, ListChecks, CheckCircle2,
+  FileCheck, ClipboardList, Search, TrendingUp, Layers,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 export interface DealCopilotProps {
@@ -22,10 +26,25 @@ export interface DealCopilotProps {
   pendingMessage?: string | null;
 }
 
+// Map icon string from backend to Lucide icon component
+const CHIP_ICONS: Record<string, React.ReactNode> = {
+  'shield': <ShieldCheck className="w-3.5 h-3.5" />,
+  'bar-chart': <BarChart2 className="w-3.5 h-3.5" />,
+  'list-checks': <ListChecks className="w-3.5 h-3.5" />,
+  'check-circle': <CheckCircle2 className="w-3.5 h-3.5" />,
+  'file-text': <FileText className="w-3.5 h-3.5" />,
+  'clipboard-list': <ClipboardList className="w-3.5 h-3.5" />,
+  'file-check': <FileCheck className="w-3.5 h-3.5" />,
+  'check-square': <CheckCircle2 className="w-3.5 h-3.5" />,
+  'search': <Search className="w-3.5 h-3.5" />,
+  'trending-up': <TrendingUp className="w-3.5 h-3.5" />,
+  'layers': <Layers className="w-3.5 h-3.5" />,
+};
+
 export function DealCopilot({
   dealId,
   className,
-  height = '600px',
+  height = '520px',
   showTabs = true,
   pendingMessage = null,
 }: DealCopilotProps) {
@@ -37,7 +56,15 @@ export function DealCopilot({
     },
   ]);
   const [lastResponse, setLastResponse] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'chat' | 'email' | 'letter'>('chat');
+  const [activeTab, setActiveTab] = useState<'chat' | 'underwriting' | 'email' | 'letter'>('chat');
+  // Underwriting assistant conversation state
+  const [uwMessages, setUwMessages] = useState<Message[]>([]);
+
+  // Underwriting quick-action chips
+  const { data: uwPromptsData } = trpc.copilot.getUnderwritingPrompts.useQuery(
+    { dealId },
+    { enabled: dealId > 0 }
+  );
 
   // Get suggested prompts
   const { data: promptsData } = trpc.copilot.getSuggestedPrompts.useQuery(
@@ -55,7 +82,18 @@ export function DealCopilot({
     { enabled: dealId > 0 }
   );
 
-  // Copilot mutation
+  // Underwriting copilot mutation
+  const uwMutation = trpc.copilot.sendUnderwritingMessage.useMutation({
+    onSuccess: (response) => {
+      if (response.success) {
+        setUwMessages(prev => [...prev, { role: 'assistant', content: response.response }]);
+        setLastResponse(response.response);
+      }
+    },
+    onError: (error) => { toast.error(`Underwriting assistant error: ${error.message}`); },
+  });
+
+  // Generic copilot mutation
   const copilotMutation = trpc.copilot.sendMessage.useMutation({
     onSuccess: (response) => {
       const assistantMessage: Message = {
@@ -72,21 +110,28 @@ export function DealCopilot({
 
   const handleSendMessage = useCallback(
     (content: string) => {
-      // Add user message to display
-      const userMessage: Message = {
-        role: 'user',
-        content,
-      };
+      const userMessage: Message = { role: 'user', content };
       setMessages((prev) => [...prev, userMessage]);
-
-      // Send to copilot
       copilotMutation.mutate({
         dealId,
         message: content,
-        previousMessages: messages,
+        previousMessages: messages.filter(m => m.role !== 'system') as any,
       });
     },
     [dealId, messages, copilotMutation]
+  );
+
+  const handleUwSendMessage = useCallback(
+    (content: string) => {
+      const userMessage: Message = { role: 'user', content };
+      setUwMessages(prev => [...prev, userMessage]);
+      uwMutation.mutate({
+        dealId,
+        message: content,
+        previousMessages: uwMessages.filter(m => m.role !== 'system') as any,
+      });
+    },
+    [dealId, uwMessages, uwMutation]
   );
 
   // Auto-submit pending message from search bar
@@ -127,14 +172,13 @@ export function DealCopilot({
       'Summarize the underwriting notes.',
       'What conditions need to be satisfied?',
     ];
-
-    // Add library prompts to suggestions
     const libraryPrompts = (libraryPromptsData?.prompts || [])
       .map((p: any) => p.promptText)
-      .slice(0, 2); // Limit to 2 library prompts to avoid clutter
-
+      .slice(0, 2);
     return [...backendPrompts, ...libraryPrompts];
   }, [promptsData, libraryPromptsData]);
+
+  const uwChips = useMemo(() => uwPromptsData?.chips ?? [], [uwPromptsData]);
 
   if (contextLoading) {
     return (
@@ -169,7 +213,7 @@ export function DealCopilot({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-blue-500" />
-            <CardTitle className="text-lg">Deal Copilot</CardTitle>
+            <CardTitle className="text-base font-semibold">AI Assistant</CardTitle>
             {libraryPromptsData?.prompts && libraryPromptsData.prompts.length > 0 && (
               <Badge variant="secondary" className="ml-2 text-xs">
                 <BookOpen className="w-3 h-3 mr-1" />
@@ -185,18 +229,18 @@ export function DealCopilot({
 
       <CardContent className="p-0">
         {showTabs ? (
-          <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'chat' | 'email' | 'letter')}>
+          <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)}>
             <TabsList className="w-full rounded-none border-b">
-              <TabsTrigger value="chat" className="flex-1">
-                Chat
+              <TabsTrigger value="chat" className="flex-1 text-xs">Chat</TabsTrigger>
+              <TabsTrigger value="underwriting" className="flex-1 text-xs flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-violet-500" />
+                Underwriting
               </TabsTrigger>
-              <TabsTrigger value="email" className="flex-1">
-                <Mail className="w-4 h-4 mr-2" />
-                Email
+              <TabsTrigger value="email" className="flex-1 text-xs">
+                <Mail className="w-3.5 h-3.5 mr-1" />Email
               </TabsTrigger>
-              <TabsTrigger value="letter" className="flex-1">
-                <FileText className="w-4 h-4 mr-2" />
-                Letter
+              <TabsTrigger value="letter" className="flex-1 text-xs">
+                <FileText className="w-3.5 h-3.5 mr-1" />Letter
               </TabsTrigger>
             </TabsList>
 
@@ -209,6 +253,39 @@ export function DealCopilot({
                 height={height}
                 suggestedPrompts={suggestedPrompts}
                 emptyStateMessage="Ask AI about this deal"
+              />
+            </TabsContent>
+
+            {/* ── AI Underwriting Assistant Tab ── */}
+            <TabsContent value="underwriting" className="p-0">
+              {uwChips.length > 0 && uwMessages.length === 0 && (
+                <div className="px-4 pt-3 pb-2 border-b bg-violet-50/50 dark:bg-violet-950/20">
+                  <p className="text-xs font-medium text-violet-700 dark:text-violet-300 mb-2">
+                    Quick actions for this deal
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {uwChips.map((chip: any) => (
+                      <button
+                        key={chip.label}
+                        onClick={() => handleUwSendMessage(chip.prompt)}
+                        disabled={uwMutation.isPending}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-white dark:bg-gray-800 border border-violet-200 dark:border-violet-700 text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-900/40 transition-colors disabled:opacity-50"
+                      >
+                        {CHIP_ICONS[chip.icon] ?? <Sparkles className="w-3.5 h-3.5" />}
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <AIChatBox
+                messages={uwMessages}
+                onSendMessage={handleUwSendMessage}
+                isLoading={uwMutation.isPending}
+                placeholder="Ask the underwriting assistant about LTV, risk, conditions, or draft a letter..."
+                height={height}
+                suggestedPrompts={[]}
+                emptyStateMessage={uwChips.length === 0 ? "Ask about LTV, risk factors, conditions, or draft an approval letter" : undefined}
               />
             </TabsContent>
 

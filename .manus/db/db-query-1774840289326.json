@@ -1,0 +1,59 @@
+{
+  "query": "\nSELECT 'loans' as entity, COUNT(*) as total, SUM(CASE WHEN status='active' THEN 1 ELSE 0 END) as active, SUM(CASE WHEN status='delinquent' THEN 1 ELSE 0 END) as delinquent, SUM(CASE WHEN status='paid_off' THEN 1 ELSE 0 END) as paid_off FROM loans WHERE tenantId = 150001\nUNION ALL\nSELECT 'deals', COUNT(*), SUM(CASE WHEN stage='funded' THEN 1 ELSE 0 END), SUM(CASE WHEN stage IN ('review','underwriting','approved') THEN 1 ELSE 0 END), SUM(CASE WHEN stage='declined' THEN 1 ELSE 0 END) FROM deals WHERE tenantId = 150001\nUNION ALL\nSELECT 'leads', COUNT(*), SUM(CASE WHEN status='qualified' THEN 1 ELSE 0 END), SUM(CASE WHEN status='new' THEN 1 ELSE 0 END), SUM(CASE WHEN status='contacted' THEN 1 ELSE 0 END) FROM leads WHERE tenantId = 150001\nUNION ALL\nSELECT 'payment_transactions', COUNT(*), SUM(CASE WHEN status='posted' THEN 1 ELSE 0 END), SUM(CASE WHEN transactionType='payoff' THEN 1 ELSE 0 END), 0 FROM payment_transactions WHERE tenantId = 150001\nUNION ALL\nSELECT 'delinquency_notices', COUNT(*), 0, 0, 0 FROM delinquency_notices WHERE tenantId = 150001\nUNION ALL\nSELECT 'investors', COUNT(*), SUM(CASE WHEN investorType='individual' THEN 1 ELSE 0 END), SUM(CASE WHEN investorType='corporate' THEN 1 ELSE 0 END), SUM(CASE WHEN investorType='pension' THEN 1 ELSE 0 END) FROM investors WHERE tenantId = 150001\nUNION ALL\nSELECT 'capital_call_responses', COUNT(*), SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END), SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END), 0 FROM capital_call_responses WHERE capitalCallId = 90001;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nSELECT 'loans' as entity, COUNT(*) as total, SUM(CASE WHEN status='active' THEN 1 ELSE 0 END) as active, SUM(CASE WHEN status='delinquent' THEN 1 ELSE 0 END) as delinquent, SUM(CASE WHEN status='paid_off' THEN 1 ELSE 0 END) as paid_off FROM loans WHERE tenantId = 150001\nUNION ALL\nSELECT 'deals', COUNT(*), SUM(CASE WHEN stage='funded' THEN 1 ELSE 0 END), SUM(CASE WHEN stage IN ('review','underwriting','approved') THEN 1 ELSE 0 END), SUM(CASE WHEN stage='declined' THEN 1 ELSE 0 END) FROM deals WHERE tenantId = 150001\nUNION ALL\nSELECT 'leads', COUNT(*), SUM(CASE WHEN status='qualified' THEN 1 ELSE 0 END), SUM(CASE WHEN status='new' THEN 1 ELSE 0 END), SUM(CASE WHEN status='contacted' THEN 1 ELSE 0 END) FROM leads WHERE tenantId = 150001\nUNION ALL\nSELECT 'payment_transactions', COUNT(*), SUM(CASE WHEN status='posted' THEN 1 ELSE 0 END), SUM(CASE WHEN transactionType='payoff' THEN 1 ELSE 0 END), 0 FROM payment_transactions WHERE tenantId = 150001\nUNION ALL\nSELECT 'delinquency_notices', COUNT(*), 0, 0, 0 FROM delinquency_notices WHERE tenantId = 150001\nUNION ALL\nSELECT 'investors', COUNT(*), SUM(CASE WHEN investorType='individual' THEN 1 ELSE 0 END), SUM(CASE WHEN investorType='corporate' THEN 1 ELSE 0 END), SUM(CASE WHEN investorType='pension' THEN 1 ELSE 0 END) FROM investors WHERE tenantId = 150001\nUNION ALL\nSELECT 'capital_call_responses', COUNT(*), SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END), SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END), 0 FROM capital_call_responses WHERE capitalCallId = 90001;\n",
+  "rows": [
+    {
+      "entity": "delinquency_notices",
+      "total": "6",
+      "active": "0",
+      "delinquent": "0",
+      "paid_off": "0"
+    },
+    {
+      "entity": "leads",
+      "total": "23",
+      "active": "4",
+      "delinquent": "11",
+      "paid_off": "6"
+    },
+    {
+      "entity": "deals",
+      "total": "18",
+      "active": "7",
+      "delinquent": "4",
+      "paid_off": "0"
+    },
+    {
+      "entity": "loans",
+      "total": "8",
+      "active": "5",
+      "delinquent": "2",
+      "paid_off": "1"
+    },
+    {
+      "entity": "capital_call_responses",
+      "total": "5",
+      "active": "2",
+      "delinquent": "3",
+      "paid_off": "0"
+    },
+    {
+      "entity": "payment_transactions",
+      "total": "45",
+      "active": "42",
+      "delinquent": "1",
+      "paid_off": "0"
+    },
+    {
+      "entity": "investors",
+      "total": "3",
+      "active": "1",
+      "delinquent": "1",
+      "paid_off": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "entity\ttotal\tactive\tdelinquent\tpaid_off\ndelinquency_notices\t6\t0\t0\t0\nleads\t23\t4\t11\t6\ndeals\t18\t7\t4\t0\nloans\t8\t5\t2\t1\ncapital_call_responses\t5\t2\t3\t0\npayment_transactions\t45\t42\t1\t0\ninvestors\t3\t1\t1\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1657
+}

@@ -1,0 +1,38 @@
+{
+  "query": "\nSELECT 'loans' as entity, COUNT(*) as total FROM loans WHERE tenantId = 270001\nUNION ALL SELECT 'deals', COUNT(*) FROM deals WHERE tenantId = 270001\nUNION ALL SELECT 'leads', COUNT(*) FROM leads WHERE tenantId = 270001\nUNION ALL SELECT 'payment_transactions', COUNT(*) FROM payment_transactions WHERE tenantId = 270001\nUNION ALL SELECT 'delinquency_notices', COUNT(*) FROM delinquency_notices WHERE tenantId = 270001\nUNION ALL SELECT 'investors', COUNT(*) FROM investors WHERE tenantId = 270001\nUNION ALL SELECT 'funds', COUNT(*) FROM funds WHERE tenantId = 270001;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nSELECT 'loans' as entity, COUNT(*) as total FROM loans WHERE tenantId = 270001\nUNION ALL SELECT 'deals', COUNT(*) FROM deals WHERE tenantId = 270001\nUNION ALL SELECT 'leads', COUNT(*) FROM leads WHERE tenantId = 270001\nUNION ALL SELECT 'payment_transactions', COUNT(*) FROM payment_transactions WHERE tenantId = 270001\nUNION ALL SELECT 'delinquency_notices', COUNT(*) FROM delinquency_notices WHERE tenantId = 270001\nUNION ALL SELECT 'investors', COUNT(*) FROM investors WHERE tenantId = 270001\nUNION ALL SELECT 'funds', COUNT(*) FROM funds WHERE tenantId = 270001;\n",
+  "rows": [
+    {
+      "entity": "deals",
+      "total": "7"
+    },
+    {
+      "entity": "payment_transactions",
+      "total": "27"
+    },
+    {
+      "entity": "loans",
+      "total": "7"
+    },
+    {
+      "entity": "delinquency_notices",
+      "total": "8"
+    },
+    {
+      "entity": "leads",
+      "total": "0"
+    },
+    {
+      "entity": "investors",
+      "total": "3"
+    },
+    {
+      "entity": "funds",
+      "total": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "entity\ttotal\ndeals\t7\npayment_transactions\t27\nloans\t7\ndelinquency_notices\t8\nleads\t0\ninvestors\t3\nfunds\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1586
+}

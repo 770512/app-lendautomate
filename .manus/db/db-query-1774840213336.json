@@ -1,0 +1,18 @@
+{
+  "query": "\nSELECT id, name, fundType, targetSize, committedCapital, status FROM funds WHERE tenantId = 150001;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nSELECT id, name, fundType, targetSize, committedCapital, status FROM funds WHERE tenantId = 150001;\n",
+  "rows": [
+    {
+      "id": "60001",
+      "name": "Test Mortgage Fund I",
+      "fundType": "mortgage_fund",
+      "targetSize": "5000000.00",
+      "committedCapital": "3500000.00",
+      "status": "active"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tfundType\ttargetSize\tcommittedCapital\tstatus\n60001\tTest Mortgage Fund I\tmortgage_fund\t5000000.00\t3500000.00\tactive\n",
+  "stderr": "",
+  "execution_time_ms": 1600
+}

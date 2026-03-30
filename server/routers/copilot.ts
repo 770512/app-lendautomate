@@ -9,7 +9,7 @@ import { ENV } from '../_core/env';
 import { sendCopilotMessage, generateSuggestedPrompts, type DealContext, type CopilotMessage } from '../services/copilotService';
 import { invokeLLM } from '../_core/llm';
 import { getDb } from '../db';
-import { deals, loans, copilotConversations, copilotExportLogs, users, copilotSearchQueryLog, copilotClickEvent, platformConfig, tenantSettings } from '../../drizzle/schema';
+import { deals, loans, dealConditions, copilotConversations, copilotExportLogs, users, copilotSearchQueryLog, copilotClickEvent, platformConfig, tenantSettings } from '../../drizzle/schema';
 import { and, desc, eq, gte, lte, like, or, sql, inArray, count } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { requireModule } from '../_core/moduleGuard';
@@ -1859,4 +1859,218 @@ Help draft professional borrower communications when requested.`;
     } catch { /* use default if config lookup fails */ }
     return { days, alertThresholdPercent };
   }),
+
+  /**
+   * AI Underwriting Assistant — context-aware copilot for Deal detail pages.
+   * Assembles rich underwriting context (LTV, ARV, conditions, comparable deals)
+   * and invokes the LLM with a specialist underwriting prompt.
+   */
+  sendUnderwritingMessage: protectedProcedure
+    .input(
+      z.object({
+        dealId: z.number().int(),
+        message: z.string().min(1),
+        previousMessages: z.array(
+          z.object({
+            role: z.enum(['system', 'user', 'assistant']),
+            content: z.string(),
+          })
+        ).optional().default([]),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      await requireModule(ctx, 'copilotAccess');
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+      // 1. Load the deal
+      const [deal] = await db.select().from(deals)
+        .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId!)))
+        .limit(1);
+      if (!deal) throw new TRPCError({ code: 'NOT_FOUND', message: 'Deal not found' });
+
+      // 2. Load conditions
+      const conditions = await db.select({
+        title: dealConditions.title,
+        status: dealConditions.status,
+        conditionType: dealConditions.conditionType,
+        category: dealConditions.category,
+        priority: dealConditions.priority,
+      }).from(dealConditions)
+        .where(and(eq(dealConditions.dealId, input.dealId), eq(dealConditions.tenantId, ctx.user.tenantId!)))
+        .limit(30);
+
+      // 3. Load comparable funded deals (same tenant, same product type)
+      const comparables = await db.select({
+        loanNumber: deals.loanNumber,
+        loanAmount: deals.loanAmount,
+        interestRate: deals.interestRate,
+        termMonths: deals.termMonths,
+        ltv: deals.ltv,
+        arvLtv: deals.arvLtv,
+        propertyType: deals.propertyType,
+        loanPurpose: deals.loanPurpose,
+        creditScore: deals.creditScore,
+        stage: deals.stage,
+        fundedDate: deals.fundedDate,
+      }).from(deals)
+        .where(and(
+          eq(deals.tenantId, ctx.user.tenantId!),
+          eq(deals.productType, deal.productType ?? 'bridge'),
+          inArray(deals.stage, ['funded', 'approved', 'clear_to_close'])
+        ))
+        .orderBy(desc(deals.fundedDate))
+        .limit(5);
+
+      // 4. Compute derived metrics
+      const loanAmt = parseFloat(deal.loanAmount?.toString() ?? '0');
+      const propVal = parseFloat(deal.propertyValue?.toString() ?? '0');
+      const arv = parseFloat(deal.arv?.toString() ?? '0');
+      const computedLtv = deal.ltv
+        ? parseFloat(deal.ltv.toString())
+        : propVal > 0 ? Math.round((loanAmt / propVal) * 10000) / 100 : null;
+      const computedArvLtv = deal.arvLtv
+        ? parseFloat(deal.arvLtv.toString())
+        : arv > 0 ? Math.round((loanAmt / arv) * 10000) / 100 : null;
+
+      // 5. Build the system prompt
+      const borrowerName = `${deal.borrowerFirstName} ${deal.borrowerLastName}`.trim();
+      const outstandingConditions = conditions.filter(c => c.status === 'outstanding');
+      const satisfiedConditions = conditions.filter(c => c.status === 'satisfied');
+
+      const systemPrompt = `You are an expert AI Underwriting Assistant for a private lending platform.
+You specialise in bridge loans, fix-and-flip, construction, and commercial real estate lending.
+Your role is to help underwriters, loan officers, and credit analysts make faster, better-informed decisions.
+
+You have access to the following live deal data:
+
+## DEAL OVERVIEW
+- Loan Number: ${deal.loanNumber ?? `DEAL-${deal.id}`}
+- Borrower: ${borrowerName}${deal.borrowerCompany ? ` (${deal.borrowerCompany})` : ''}
+- Product Type: ${deal.productType ?? 'N/A'}
+- Loan Purpose: ${deal.loanPurpose ?? 'N/A'}
+- Deal Stage: ${deal.stage}
+- AI Risk Score: ${deal.aiRiskScore != null ? `${deal.aiRiskScore}/100 (${deal.aiRiskRating ?? 'unrated'})` : 'Not scored'}
+- AI Approval Probability: ${deal.aiApprovalProbability != null ? `${deal.aiApprovalProbability}%` : 'Not scored'}
+
+## LOAN TERMS
+- Loan Amount: $${loanAmt.toLocaleString()}
+- Interest Rate: ${deal.interestRate ? parseFloat(deal.interestRate.toString()).toFixed(2) + '%' : 'N/A'}
+- Term: ${deal.termMonths ? deal.termMonths + ' months' : 'N/A'}
+- Payment Type: ${deal.paymentType ?? 'N/A'}
+- Origination Fee: ${deal.originationFeePercent ? parseFloat(deal.originationFeePercent.toString()).toFixed(2) + '%' : deal.originationFee ? '$' + parseFloat(deal.originationFee.toString()).toLocaleString() : 'N/A'}
+- Prepayment Penalty: ${deal.prepaymentPenalty ? `Yes (${deal.prepaymentMonths ?? '?'} months)` : 'No'}
+
+## PROPERTY & COLLATERAL
+- Property Address: ${deal.propertyAddress ?? 'N/A'}${deal.propertyCity ? `, ${deal.propertyCity}` : ''}${deal.propertyState ? `, ${deal.propertyState}` : ''}
+- Property Type: ${deal.propertyType ?? 'N/A'}
+- As-Is Value (Appraisal): ${propVal > 0 ? '$' + propVal.toLocaleString() : 'N/A'}
+- After Repair Value (ARV): ${arv > 0 ? '$' + arv.toLocaleString() : 'N/A'}
+- LTV: ${computedLtv != null ? computedLtv.toFixed(1) + '%' : 'N/A'}
+- ARV-LTV: ${computedArvLtv != null ? computedArvLtv.toFixed(1) + '%' : 'N/A'}
+${deal.constructionBudget ? `- Construction Budget: $${parseFloat(deal.constructionBudget.toString()).toLocaleString()}
+` : ''}${deal.rehabBudget ? `- Rehab Budget: $${parseFloat(deal.rehabBudget.toString()).toLocaleString()}
+` : ''}
+## BORROWER PROFILE
+- Credit Score: ${deal.creditScore ?? 'N/A'}
+- DSCR: ${deal.dscr ? parseFloat(deal.dscr.toString()).toFixed(2) : 'N/A'}
+${deal.coBorrowerName ? `- Co-Borrower: ${deal.coBorrowerName}
+` : ''}
+## CONDITIONS (${conditions.length} total)
+${outstandingConditions.length > 0
+  ? `Outstanding (${outstandingConditions.length}):
+${outstandingConditions.map(c => `  - [${(c.priority ?? 'medium').toUpperCase()}] ${c.title} (${c.conditionType?.toUpperCase() ?? 'PTD'})`).join('\n')}`
+  : 'No outstanding conditions.'}
+${satisfiedConditions.length > 0
+  ? `\nSatisfied (${satisfiedConditions.length}):\n${satisfiedConditions.map(c => `  - ${c.title}`).join('\n')}`
+  : ''}
+
+## UNDERWRITING NOTES
+${deal.uwNotes ?? 'No underwriting notes recorded.'}
+
+## COMPARABLE FUNDED DEALS (same product type, same tenant)
+${comparables.length > 0
+  ? comparables.map(c =>
+      `  - ${c.loanNumber ?? 'N/A'}: $${parseFloat(c.loanAmount?.toString() ?? '0').toLocaleString()}, ${c.propertyType ?? 'N/A'}, LTV ${c.ltv ? parseFloat(c.ltv.toString()).toFixed(1) + '%' : 'N/A'}, Rate ${c.interestRate ? parseFloat(c.interestRate.toString()).toFixed(2) + '%' : 'N/A'}, Credit ${c.creditScore ?? 'N/A'}, Stage: ${c.stage}`
+    ).join('\n')
+  : 'No comparable funded deals available.'}
+
+Guidelines:
+- Be concise, specific, and actionable. Reference actual numbers from the context above.
+- When drafting letters, use professional language appropriate for private lending.
+- Flag red flags (LTV > 75%, credit < 650, no ARV on fix-and-flip, missing conditions) proactively.
+- When comparing to comps, note differences in rate, LTV, and credit score.
+- Do NOT fabricate data not present in the context above.`;
+
+      const messages = [
+        { role: 'system' as const, content: systemPrompt },
+        ...input.previousMessages.filter(m => m.role !== 'system'),
+        { role: 'user' as const, content: input.message },
+      ];
+
+      const llmResponse = await invokeLLM({ messages });
+      const rawContent = llmResponse.choices[0]?.message?.content;
+      const response = typeof rawContent === 'string' ? rawContent : 'Unable to generate response.';
+
+      return {
+        success: true,
+        response,
+        dealId: deal.id,
+        loanNumber: deal.loanNumber ?? `DEAL-${deal.id}`,
+        borrowerName,
+        stage: deal.stage,
+      };
+    }),
+
+  /**
+   * Get stage-aware quick-action prompt chips for the Underwriting Assistant.
+   */
+  getUnderwritingPrompts: protectedProcedure
+    .input(z.object({ dealId: z.number().int() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const [deal] = await db.select({
+        stage: deals.stage,
+        productType: deals.productType,
+        loanPurpose: deals.loanPurpose,
+        ltv: deals.ltv,
+        creditScore: deals.creditScore,
+        aiRiskScore: deals.aiRiskScore,
+        uwNotes: deals.uwNotes,
+      }).from(deals)
+        .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId!)))
+        .limit(1);
+      if (!deal) throw new TRPCError({ code: 'NOT_FOUND' });
+
+      const chips: Array<{ label: string; prompt: string; icon: string }> = [];
+
+      // Universal chips
+      chips.push({ label: 'Analyze Risk', prompt: 'Analyze the key risk factors for this deal and rate each as low, medium, or high. Include LTV risk, borrower credit risk, property type risk, and any red flags.', icon: 'shield' });
+      chips.push({ label: 'Compare to Comps', prompt: 'Compare this deal to the comparable funded deals. Is the rate competitive? Is the LTV in line with similar deals? What stands out positively or negatively?', icon: 'bar-chart' });
+
+      if (['underwriting', 'review', 'processing'].includes(deal.stage)) {
+        chips.push({ label: 'Suggest Conditions', prompt: 'Based on the deal profile (LTV, credit score, property type, loan purpose), what PTD and PTC conditions should we require? List them by category.', icon: 'list-checks' });
+        chips.push({ label: 'Approval Recommendation', prompt: 'Based on all available data, should we approve, conditionally approve, or decline this deal? Provide a structured recommendation with supporting rationale.', icon: 'check-circle' });
+      }
+      if (deal.stage === 'conditional_approval') {
+        chips.push({ label: 'Draft Conditional Approval', prompt: 'Draft a professional conditional approval letter for the borrower. Include the approved loan terms and list all outstanding conditions that must be satisfied before closing.', icon: 'file-text' });
+        chips.push({ label: 'Outstanding Conditions', prompt: 'Summarize all outstanding conditions in plain language. Which are highest priority and what documentation is needed for each?', icon: 'clipboard-list' });
+      }
+      if (['approved', 'clear_to_close'].includes(deal.stage)) {
+        chips.push({ label: 'Draft Approval Letter', prompt: 'Draft a formal loan approval letter for the borrower with all approved terms, closing instructions, and next steps.', icon: 'file-check' });
+        chips.push({ label: 'Closing Checklist', prompt: 'What items need to be completed before we can close this loan? List them in priority order.', icon: 'check-square' });
+      }
+      if (deal.stage === 'application') {
+        chips.push({ label: 'Initial Screening', prompt: 'Perform an initial screening of this deal. Does it meet standard underwriting criteria? What additional information do we need before moving to processing?', icon: 'search' });
+      }
+      if (deal.loanPurpose === 'fix_and_flip' || deal.productType === 'fix_and_flip') {
+        chips.push({ label: 'ARV Analysis', prompt: 'Analyze the ARV and ARV-LTV for this fix-and-flip deal. Is the rehab budget reasonable relative to the ARV? What is the maximum loan amount we should consider?', icon: 'trending-up' });
+      }
+      if (deal.loanPurpose === 'construction' || deal.productType === 'construction') {
+        chips.push({ label: 'Draw Schedule Review', prompt: 'Review the construction budget and suggest a draw schedule structure. What milestones should trigger each draw release?', icon: 'layers' });
+      }
+
+      return { chips, stage: deal.stage };
+    }),
 });

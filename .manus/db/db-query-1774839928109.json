@@ -1,0 +1,118 @@
+{
+  "query": "\nSELECT id, loanNumber, stage, loanAmount, borrowerFirstName, borrowerLastName, productType\nFROM deals WHERE tenantId = 150001 ORDER BY id ASC LIMIT 15;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nSELECT id, loanNumber, stage, loanAmount, borrowerFirstName, borrowerLastName, productType\nFROM deals WHERE tenantId = 150001 ORDER BY id ASC LIMIT 15;\n",
+  "rows": [
+    {
+      "id": "210001",
+      "loanNumber": "APP-1774448760806",
+      "stage": "application",
+      "loanAmount": "0.00",
+      "borrowerFirstName": "Unknown",
+      "borrowerLastName": "",
+      "productType": "bridge"
+    },
+    {
+      "id": "210002",
+      "loanNumber": "LN-2026-150001-532033",
+      "stage": "funded",
+      "loanAmount": "350000.00",
+      "borrowerFirstName": "John",
+      "borrowerLastName": "Smith",
+      "productType": "bridge"
+    },
+    {
+      "id": "210003",
+      "loanNumber": "APP-1774455017036",
+      "stage": "application",
+      "loanAmount": "0.00",
+      "borrowerFirstName": "Alice",
+      "borrowerLastName": "Johnson",
+      "productType": "bridge"
+    },
+    {
+      "id": "240024",
+      "loanNumber": "LN-2026-150001-D001",
+      "stage": "processing",
+      "loanAmount": "1960000.00",
+      "borrowerFirstName": "Marcus",
+      "borrowerLastName": "Thompson",
+      "productType": "bridge"
+    },
+    {
+      "id": "240025",
+      "loanNumber": "LN-2026-150001-D002",
+      "stage": "underwriting",
+      "loanAmount": "3850000.00",
+      "borrowerFirstName": "Sarah",
+      "borrowerLastName": "Chen",
+      "productType": "bridge"
+    },
+    {
+      "id": "240026",
+      "loanNumber": "LN-2026-150001-D003",
+      "stage": "approved",
+      "loanAmount": "5740000.00",
+      "borrowerFirstName": "David",
+      "borrowerLastName": "Patel",
+      "productType": "construction"
+    },
+    {
+      "id": "240027",
+      "loanNumber": "LN-2026-150001-D004",
+      "stage": "closing",
+      "loanAmount": "2240000.00",
+      "borrowerFirstName": "Jennifer",
+      "borrowerLastName": "Rodriguez",
+      "productType": "bridge"
+    },
+    {
+      "id": "240028",
+      "loanNumber": "LN-2026-150001-D005",
+      "stage": "funded",
+      "loanAmount": "2870000.00",
+      "borrowerFirstName": "Robert",
+      "borrowerLastName": "Williams",
+      "productType": "bridge"
+    },
+    {
+      "id": "240029",
+      "loanNumber": "LN-2026-150001-D006",
+      "stage": "application",
+      "loanAmount": "4760000.00",
+      "borrowerFirstName": "Emily",
+      "borrowerLastName": "Nakamura",
+      "productType": "construction"
+    },
+    {
+      "id": "240030",
+      "loanNumber": "LN-2026-150001-D007",
+      "stage": "review",
+      "loanAmount": "2520000.00",
+      "borrowerFirstName": "Michael",
+      "borrowerLastName": "Foster",
+      "productType": "bridge"
+    },
+    {
+      "id": "240031",
+      "loanNumber": "LN-2026-150001-D008",
+      "stage": "funded",
+      "loanAmount": "5250000.00",
+      "borrowerFirstName": "Lisa",
+      "borrowerLastName": "Anderson",
+      "productType": "bridge"
+    },
+    {
+      "id": "240032",
+      "loanNumber": "LN-DEF-150001-240032",
+      "stage": "funded",
+      "loanAmount": "1200000.00",
+      "borrowerFirstName": "Marcus",
+      "borrowerLastName": "Thompson",
+      "productType": "bridge"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tloanNumber\tstage\tloanAmount\tborrowerFirstName\tborrowerLastName\tproductType\n210001\tAPP-1774448760806\tapplication\t0.00\tUnknown\t\tbridge\n210002\tLN-2026-150001-532033\tfunded\t350000.00\tJohn\tSmith\tbridge\n210003\tAPP-1774455017036\tapplication\t0.00\tAlice\tJohnson\tbridge\n240024\tLN-2026-150001-D001\tprocessing\t1960000.00\tMarcus\tThompson\tbridge\n240025\tLN-2026-150001-D002\tunderwriting\t3850000.00\tSarah\tChen\tbridge\n240026\tLN-2026-150001-D003\tapproved\t5740000.00\tDavid\tPatel\tconstruction\n240027\tLN-2026-150001-D004\tclosing\t2240000.00\tJennifer\tRodriguez\tbridge\n240028\tLN-2026-150001-D005\tfunded\t2870000.00\tRobert\tWilliams\tbridge\n240029\tLN-2026-150001-D006\tapplication\t4760000.00\tEmily\tNakamura\tconstruction\n240030\tLN-2026-150001-D007\treview\t2520000.00\tMichael\tFoster\tbridge\n240031\tLN-2026-150001-D008\tfunded\t5250000.00\tLisa\tAnderson\tbridge\n240032\tLN-DEF-150001-240032\tfunded\t1200000.00\tMarcus\tThompson\tbridge\n",
+  "stderr": "",
+  "execution_time_ms": 1606
+}

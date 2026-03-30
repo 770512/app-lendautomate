@@ -1,0 +1,34 @@
+{
+  "query": "\nSELECT t.id AS tenant_id, t.name AS tenant_name, t.status, u.email, u.name AS user_name, u.tenantId\nFROM tenants t\nJOIN users u ON u.tenantId = t.id\nORDER BY t.id ASC\nLIMIT 15;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nSELECT t.id AS tenant_id, t.name AS tenant_name, t.status, u.email, u.name AS user_name, u.tenantId\nFROM tenants t\nJOIN users u ON u.tenantId = t.id\nORDER BY t.id ASC\nLIMIT 15;\n",
+  "rows": [
+    {
+      "tenant_id": "150001",
+      "tenant_name": "vivghai's Organization",
+      "status": "active",
+      "email": "vivghai@gmail.com",
+      "user_name": "vivghai",
+      "tenantId": "150001"
+    },
+    {
+      "tenant_id": "180001",
+      "tenant_name": "Yieldi LLC",
+      "status": "active",
+      "email": "nitin.nimbalkar7@gmail.com",
+      "user_name": "Nitin Nimbalkar",
+      "tenantId": "180001"
+    },
+    {
+      "tenant_id": "210025",
+      "tenant_name": "Batch66 Test Tenant",
+      "status": "trial",
+      "email": "batch66-1774715416317@test.com",
+      "user_name": "Batch66 User",
+      "tenantId": "210025"
+    }
+  ],
+  "messages": [],
+  "stdout": "tenant_id\ttenant_name\tstatus\temail\tuser_name\ttenantId\n150001\tvivghai's Organization\tactive\tvivghai@gmail.com\tvivghai\t150001\n180001\tYieldi LLC\tactive\tnitin.nimbalkar7@gmail.com\tNitin Nimbalkar\t180001\n210025\tBatch66 Test Tenant\ttrial\tbatch66-1774715416317@test.com\tBatch66 User\t210025\n",
+  "stderr": "",
+  "execution_time_ms": 1641
+}

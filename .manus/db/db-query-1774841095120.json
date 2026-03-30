@@ -1,0 +1,118 @@
+{
+  "query": "\nSELECT id, name, status, createdAt FROM tenants ORDER BY id;\nSELECT id, name, email, tenantId, role FROM users WHERE email = 'demo.admin@lendautomate.com' OR name = 'Demo Tenant Admin';\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nSELECT id, name, status, createdAt FROM tenants ORDER BY id;\nSELECT id, name, email, tenantId, role FROM users WHERE email = 'demo.admin@lendautomate.com' OR name = 'Demo Tenant Admin';\n",
+  "rows": [
+    {
+      "id": "1",
+      "name": "Vivek Ghai Capital",
+      "status": "active",
+      "createdAt": "2026-02-19 17:14:07"
+    },
+    {
+      "id": "2",
+      "name": "Meridian Private Lending",
+      "status": "active",
+      "createdAt": "2026-02-23 07:28:46"
+    },
+    {
+      "id": "3",
+      "name": "Apex Bridge Finance",
+      "status": "trial",
+      "createdAt": "2026-02-23 07:28:46"
+    },
+    {
+      "id": "4",
+      "name": "Summit Capital Group",
+      "status": "active",
+      "createdAt": "2026-02-23 07:28:46"
+    },
+    {
+      "id": "5",
+      "name": "Alpha Mortgage Solutions",
+      "status": "suspended",
+      "createdAt": "2026-02-23 07:28:46"
+    },
+    {
+      "id": "30001",
+      "name": "vivghai's Organization",
+      "status": "active",
+      "createdAt": "2026-02-20 11:16:37"
+    },
+    {
+      "id": "60001",
+      "name": "Nitisha Nimbalkar's Organization",
+      "status": "active",
+      "createdAt": "2026-02-23 04:43:28"
+    },
+    {
+      "id": "120001",
+      "name": "Yieldi LLC",
+      "status": "active",
+      "createdAt": "2026-03-07 08:07:24"
+    },
+    {
+      "id": "120002",
+      "name": "Yieldi LLC",
+      "status": "active",
+      "createdAt": "2026-03-07 08:19:39"
+    },
+    {
+      "id": "150001",
+      "name": "vivghai's Organization",
+      "status": "active",
+      "createdAt": "2026-03-12 05:43:29"
+    },
+    {
+      "id": "180001",
+      "name": "Yieldi LLC",
+      "status": "active",
+      "createdAt": "2026-03-25 12:35:39"
+    },
+    {
+      "id": "210001",
+      "name": "Batch64 Test Tenant",
+      "status": "active",
+      "createdAt": "2026-03-28 06:36:14"
+    },
+    {
+      "id": "210002",
+      "name": "Batch64 Test Tenant",
+      "status": "active",
+      "createdAt": "2026-03-28 06:36:18"
+    },
+    {
+      "id": "210003",
+      "name": "Batch64 Test Tenant",
+      "status": "active",
+      "createdAt": "2026-03-28 06:36:21"
+    },
+    {
+      "id": "210025",
+      "name": "Batch66 Test Tenant",
+      "status": "trial",
+      "createdAt": "2026-03-28 16:30:16"
+    },
+    {
+      "id": "210027",
+      "name": "Batch65 Tenant list",
+      "status": "active",
+      "createdAt": "2026-03-28 16:30:18"
+    },
+    {
+      "id": "240081",
+      "name": "Batch64 Test Tenant",
+      "status": "active",
+      "createdAt": "2026-03-29 11:16:17"
+    },
+    {
+      "id": "270001",
+      "name": "LendAutomate Demo",
+      "status": "active",
+      "createdAt": "2026-03-30 00:47:10"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tstatus\tcreatedAt\n1\tVivek Ghai Capital\tactive\t2026-02-19 17:14:07\n2\tMeridian Private Lending\tactive\t2026-02-23 07:28:46\n3\tApex Bridge Finance\ttrial\t2026-02-23 07:28:46\n4\tSummit Capital Group\tactive\t2026-02-23 07:28:46\n5\tAlpha Mortgage Solutions\tsuspended\t2026-02-23 07:28:46\n30001\tvivghai's Organization\tactive\t2026-02-20 11:16:37\n60001\tNitisha Nimbalkar's Organization\tactive\t2026-02-23 04:43:28\n120001\tYieldi LLC\tactive\t2026-03-07 08:07:24\n120002\tYieldi LLC\tactive\t2026-03-07 08:19:39\n150001\tvivghai's Organization\tactive\t2026-03-12 05:43:29\n180001\tYieldi LLC\tactive\t2026-03-25 12:35:39\n210001\tBatch64 Test Tenant\tactive\t2026-03-28 06:36:14\n210002\tBatch64 Test Tenant\tactive\t2026-03-28 06:36:18\n210003\tBatch64 Test Tenant\tactive\t2026-03-28 06:36:21\n210025\tBatch66 Test Tenant\ttrial\t2026-03-28 16:30:16\n210027\tBatch65 Tenant list\tactive\t2026-03-28 16:30:18\n240081\tBatch64 Test Tenant\tactive\t2026-03-29 11:16:17\n270001\tLendAutomate Demo\tactive\t2026-03-30 00:47:10\n",
+  "stderr": "",
+  "execution_time_ms": 1778
+}

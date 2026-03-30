@@ -1,0 +1,28 @@
+{
+  "query": "\nSELECT id, name, investorType, email FROM investors WHERE tenantId = 150001;\nSELECT id, fundId, investorId, committedAmount, ownershipPct, status FROM investor_subscriptions WHERE fundId = 60001;\nSELECT id, fundId, totalAmount, status, dueDate FROM capital_calls WHERE fundId = 60001;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nSELECT id, name, investorType, email FROM investors WHERE tenantId = 150001;\nSELECT id, fundId, investorId, committedAmount, ownershipPct, status FROM investor_subscriptions WHERE fundId = 60001;\nSELECT id, fundId, totalAmount, status, dueDate FROM capital_calls WHERE fundId = 60001;\n",
+  "rows": [
+    {
+      "id": "120001",
+      "name": "Robert Chen",
+      "investorType": "individual",
+      "email": "robert.chen@example.com"
+    },
+    {
+      "id": "150001",
+      "name": "Blackstone RE Fund",
+      "investorType": "corporate",
+      "email": "blackstone.re@example.com"
+    }
+  ],
+  "messages": [
+    "id\tfundId\tinvestorId\tcommittedAmount\townershipPct\tstatus",
+    "90001\t60001\t120001\t2000000.00\t57.140000\tactive",
+    "90002\t60001\t150001\t1500000.00\t42.860000\tactive",
+    "id\tfundId\ttotalAmount\tstatus\tdueDate",
+    "90001\t60001\t400000.00\tissued\t2026-04-12 17:12:46"
+  ],
+  "stdout": "id\tname\tinvestorType\temail\n120001\tRobert Chen\tindividual\trobert.chen@example.com\n150001\tBlackstone RE Fund\tcorporate\tblackstone.re@example.com\nid\tfundId\tinvestorId\tcommittedAmount\townershipPct\tstatus\n90001\t60001\t120001\t2000000.00\t57.140000\tactive\n90002\t60001\t150001\t1500000.00\t42.860000\tactive\nid\tfundId\ttotalAmount\tstatus\tdueDate\n90001\t60001\t400000.00\tissued\t2026-04-12 17:12:46\n",
+  "stderr": "",
+  "execution_time_ms": 2066
+}

@@ -1,0 +1,13 @@
+{
+  "query": "\nSELECT id, name, fundType, targetSize, committedCapital, status FROM funds WHERE tenantId = 150001;\nSELECT id, name, investorType, email FROM investors WHERE tenantId = 150001;\nSELECT id, fundId, investorId, subscriptionAmount, ownershipPct FROM investor_subscriptions WHERE tenantId = 150001;\nSELECT id, fundId, totalAmount, status, dueDate FROM capital_calls WHERE tenantId = 150001;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nSELECT id, name, fundType, targetSize, committedCapital, status FROM funds WHERE tenantId = 150001;\nSELECT id, name, investorType, email FROM investors WHERE tenantId = 150001;\nSELECT id, fundId, investorId, subscriptionAmount, ownershipPct FROM investor_subscriptions WHERE tenantId = 150001;\nSELECT id, fundId, totalAmount, status, dueDate FROM capital_calls WHERE tenantId = 150001;\n",
+  "returncode": 1,
+  "logs": [
+    "id\tname\tfundType\ttargetSize\tcommittedCapital\tstatus",
+    "60001\tTest Mortgage Fund I\tmortgage_fund\t5000000.00\t3500000.00\tactive",
+    "id\tname\tinvestorType\temail",
+    "120001\tRobert Chen\tindividual\trobert.chen@example.com",
+    "150001\tBlackstone RE Fund\tcorporate\tblackstone.re@example.com",
+    "ERROR 1054 (42S22) at line 4: Unknown column 'tenantid' in 'where clause'"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "query": "\nSELECT id, dealName, stage, dealAmount, borrowerName FROM deals WHERE tenantId = 150001 ORDER BY id ASC LIMIT 5;\nSELECT id, firstName, lastName, email, status FROM leads WHERE tenantId = 150001 ORDER BY id ASC LIMIT 5;\nSELECT id, name, fundType, targetSize, status FROM funds WHERE tenantId = 150001;\nSELECT id, name, investorType FROM investors WHERE tenantId = 150001;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nSELECT id, dealName, stage, dealAmount, borrowerName FROM deals WHERE tenantId = 150001 ORDER BY id ASC LIMIT 5;\nSELECT id, firstName, lastName, email, status FROM leads WHERE tenantId = 150001 ORDER BY id ASC LIMIT 5;\nSELECT id, name, fundType, targetSize, status FROM funds WHERE tenantId = 150001;\nSELECT id, name, investorType FROM investors WHERE tenantId = 150001;\n",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 2: Unknown column 'dealname' in 'field list'"
+  ]
+}
