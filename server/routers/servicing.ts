@@ -17,7 +17,8 @@ import { triggerDripEnrollments } from "../dripTrigger";
 import { sendPushToLenderUsers } from "../lenderPush";
 import { getDb, stampTenantActivity } from "../db";
 import { getTenantSettings } from "../db";
-import { payoffRequests, loans, users, tenants, tenantSettings, borrowerNotifications, delinquencyNotices } from "../../drizzle/schema";
+import { payoffRequests, loans, users, tenants, tenantSettings, borrowerNotifications, delinquencyNotices, paymentTransactions, deals } from "../../drizzle/schema";
+import { inArray, gte } from "drizzle-orm";
 import { eq, and, desc, sql, SQL } from "drizzle-orm";
 import {
   bulkInsertSchedule,
@@ -1381,5 +1382,61 @@ export const servicingRouter = router({
       const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId));
       const [settings] = await db.select().from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId));
       return { request: req, loan, tenant, settings };
+    }),
+
+  // ─── On-demand Risk Re-score ─────────────────────────────────────────────
+  rescoreLoan: protectedProcedure
+    .input(z.object({ loanId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = getDb();
+
+      const [loan] = await db
+        .select({
+          id: loans.id,
+          status: loans.status,
+          daysDelinquent: loans.daysDelinquent,
+          fundedDate: loans.fundedDate,
+          dealId: loans.dealId,
+        })
+        .from(loans)
+        .where(and(eq(loans.id, input.loanId), eq(loans.tenantId, tenantId)));
+      if (!loan) throw new TRPCError({ code: 'NOT_FOUND', message: 'Loan not found' });
+
+      const [deal] = loan.dealId
+        ? await db.select({ ltv: deals.ltv, arvLtv: deals.arvLtv }).from(deals).where(eq(deals.id, loan.dealId))
+        : [{ ltv: null, arvLtv: null }];
+
+      const sixMonthsAgo = new Date();
+      sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+      const recentPayments = await db
+        .select({ type: paymentTransactions.type, createdAt: paymentTransactions.createdAt })
+        .from(paymentTransactions)
+        .where(and(eq(paymentTransactions.loanId, loan.id), gte(paymentTransactions.createdAt, sixMonthsAgo)));
+
+      let score = 1;
+      if (['default', 'foreclosure', 'charged_off'].includes(loan.status ?? '')) score += 3;
+      else if (loan.status === 'delinquent') score += 2;
+      const dpd = loan.daysDelinquent ?? 0;
+      if (dpd >= 90) score += 3;
+      else if (dpd >= 60) score += 2;
+      else if (dpd >= 30) score += 1;
+      else if (dpd >= 15) score += 0.5;
+      const badPayments = recentPayments.filter(p => p.type === 'nsf' || p.type === 'reversal').length;
+      if (badPayments >= 3) score += 2;
+      else if (badPayments >= 1) score += 1;
+      const ltvRaw = parseFloat(String(deal?.ltv ?? deal?.arvLtv ?? 0));
+      if (ltvRaw >= 85) score += 1.5;
+      else if (ltvRaw >= 75) score += 1;
+      else if (ltvRaw >= 65) score += 0.5;
+      if (loan.fundedDate) {
+        const ageMonths = (Date.now() - new Date(loan.fundedDate).getTime()) / (1000 * 60 * 60 * 24 * 30);
+        if (ageMonths < 3) score += 0.5;
+      }
+      const finalScore = Math.min(10, Math.round(score * 10) / 10);
+      const now = new Date();
+      await db.update(loans).set({ riskScore: finalScore, riskScoredAt: now }).where(eq(loans.id, loan.id));
+      return { riskScore: finalScore, riskScoredAt: now };
     }),
 });

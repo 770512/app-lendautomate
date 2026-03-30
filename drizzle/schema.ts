@@ -6546,3 +6546,20 @@ export const delinquencyNotices = mysqlTable("delinquency_notices", {
 ]);
 export type DelinquencyNotice = typeof delinquencyNotices.$inferSelect;
 export type InsertDelinquencyNotice = typeof delinquencyNotices.$inferInsert;
+
+// ─── Deal Memos ──────────────────────────────────────────────────────────────
+export const dealMemos = mysqlTable("deal_memos", {
+  id: int("id").primaryKey().autoincrement(),
+  dealId: int("deal_id").notNull(),
+  tenantId: int("tenant_id").notNull(),
+  generatedBy: int("generated_by").notNull(),
+  memoUrl: text("memo_url").notNull(),
+  dealStage: varchar("deal_stage", { length: 50 }),
+  loanAmount: decimal("loan_amount", { precision: 15, scale: 2 }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [
+  index("idx_deal_memos_deal").on(t.dealId, t.tenantId),
+  index("idx_deal_memos_tenant").on(t.tenantId),
+]);
+export type DealMemo = typeof dealMemos.$inferSelect;
+export type InsertDealMemo = typeof dealMemos.$inferInsert;

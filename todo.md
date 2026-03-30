@@ -4989,3 +4989,6 @@
 - [ ] Delinquency Risk Scoring - nightly scoring cron + loanRiskScore DB column
 - [ ] Delinquency Risk Scoring - Risk column on Loans list
 - [ ] Underwriting conversation audit log persistence
+- [ ] On-demand Risk Re-score button on Loan detail page
+- [ ] Deal Memo History (deal_memos table + history list on Deal Overview)
+- [ ] Collections AI Draft Notice button (LLM-generated demand letters)

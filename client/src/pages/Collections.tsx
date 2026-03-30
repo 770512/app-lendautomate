@@ -149,6 +149,12 @@ function CaseDetailDialog({ caseId, onClose }: { caseId: number; onClose: () => 
   const [ptpDate, setPtpDate] = useState("");
   const [ptpNotes, setPtpNotes] = useState("");
   const [showPtpForm, setShowPtpForm] = useState(false);
+  const [draftNoticeType, setDraftNoticeType] = useState<'first_notice'|'second_notice'|'final_demand'|'workout_proposal'>('first_notice');
+  const [draftText, setDraftText] = useState<string | null>(null);
+  const draftNoticeMutation = trpc.copilot.draftCollectionsNotice.useMutation({
+    onSuccess: (d) => { setDraftText(d.draftText); toast.success(`${d.noticeLabel} drafted`); },
+    onError: (e) => toast.error(e.message),
+  });
 
   const { data, isLoading } = trpc.collections.cases.get.useQuery({ id: caseId });
   const utils = trpc.useUtils();
@@ -215,6 +221,9 @@ function CaseDetailDialog({ caseId, onClose }: { caseId: number; onClose: () => 
             <TabsTrigger value="actions">Actions</TabsTrigger>
             <TabsTrigger value="agent" className="gap-1">
               <Bot className="w-3.5 h-3.5" /> Agent
+            </TabsTrigger>
+            <TabsTrigger value="ai_notice" className="gap-1">
+              <Sparkles className="w-3.5 h-3.5" /> AI Draft
             </TabsTrigger>
           </TabsList>
 
@@ -351,6 +360,47 @@ function CaseDetailDialog({ caseId, onClose }: { caseId: number; onClose: () => 
           <TabsContent value="agent" className="pt-3 space-y-4">
             <SkipCaseControl caseId={caseId} skipUntil={(data as any).agentSkipUntil ?? null} />
             <AgentCaseTimeline caseId={caseId} />
+          </TabsContent>
+
+          {/* AI Draft Notice */}
+          <TabsContent value="ai_notice" className="pt-3 space-y-4">
+            <div className="flex items-center gap-3">
+              <Select value={draftNoticeType} onValueChange={(v) => { setDraftNoticeType(v as typeof draftNoticeType); setDraftText(null); }}>
+                <SelectTrigger className="w-52">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="first_notice">First Notice of Delinquency</SelectItem>
+                  <SelectItem value="second_notice">Second Notice of Delinquency</SelectItem>
+                  <SelectItem value="final_demand">Final Demand Letter</SelectItem>
+                  <SelectItem value="workout_proposal">Workout / Forbearance Proposal</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button
+                size="sm"
+                className="gap-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white border-0"
+                disabled={draftNoticeMutation.isPending}
+                onClick={() => draftNoticeMutation.mutate({ loanId: data.loanId, noticeType: draftNoticeType })}
+              >
+                {draftNoticeMutation.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> Drafting…</> : <><Sparkles className="w-4 h-4" /> Draft with AI</>}
+              </Button>
+              {draftText && (
+                <Button size="sm" variant="outline" className="gap-1" onClick={() => { navigator.clipboard.writeText(draftText!); toast.success('Copied to clipboard'); }}>
+                  <Download className="w-3.5 h-3.5" /> Copy
+                </Button>
+              )}
+            </div>
+            {draftText ? (
+              <Textarea
+                className="min-h-[320px] font-mono text-xs leading-relaxed"
+                value={draftText}
+                onChange={(e) => setDraftText(e.target.value)}
+              />
+            ) : (
+              <div className="rounded-lg border border-dashed border-muted-foreground/30 py-12 text-center text-sm text-muted-foreground">
+                Select a notice type and click <strong>Draft with AI</strong> to generate a pre-filled letter.
+              </div>
+            )}
           </TabsContent>
         </Tabs>
       </DialogContent>

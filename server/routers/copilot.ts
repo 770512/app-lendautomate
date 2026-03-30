@@ -9,7 +9,7 @@ import { ENV } from '../_core/env';
 import { sendCopilotMessage, generateSuggestedPrompts, type DealContext, type CopilotMessage } from '../services/copilotService';
 import { invokeLLM } from '../_core/llm';
 import { getDb } from '../db';
-import { deals, loans, dealConditions, copilotConversations, copilotExportLogs, users, copilotSearchQueryLog, copilotClickEvent, platformConfig, tenantSettings } from '../../drizzle/schema';
+import { deals, loans, dealConditions, copilotConversations, copilotExportLogs, users, copilotSearchQueryLog, copilotClickEvent, platformConfig, tenantSettings, dealMemos } from '../../drizzle/schema';
 import { and, desc, eq, gte, lte, like, or, sql, inArray, count } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { requireModule } from '../_core/moduleGuard';
@@ -2348,6 +2348,116 @@ DEAL DATA:
       const suffix = Date.now().toString(36);
       const fileKey = `deal-memos/${ctx.user.tenantId}/${loanNumber.replace(/[^a-zA-Z0-9-]/g, '-')}-memo-${suffix}.pdf`;
       const { url } = await storagePut(fileKey, pdfBuffer, 'application/pdf');
+      // 8. Persist memo record to deal_memos table
+      try {
+        const db2 = await getDb();
+        if (db2) {
+          await db2.insert(dealMemos).values({
+            dealId: input.dealId,
+            tenantId: ctx.user.tenantId!,
+            generatedBy: ctx.user.id,
+            memoUrl: url,
+            dealStage: deal.stage,
+            loanAmount: deal.loanAmount?.toString() ?? null,
+          });
+        }
+      } catch (e) {
+        console.error('[generateDealMemo] Failed to save memo record:', e);
+      }
       return { success: true, url, loanNumber, borrowerName };
+    }),
+
+  getDealMemos: protectedProcedure
+    .input(z.object({ dealId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const memos = await db
+        .select()
+        .from(dealMemos)
+        .where(and(eq(dealMemos.dealId, input.dealId), eq(dealMemos.tenantId, ctx.user.tenantId!)))
+        .orderBy(desc(dealMemos.createdAt))
+        .limit(20);
+      return memos;
+    }),
+
+  /**
+   * Draft a collections demand notice for a delinquent loan using AI
+   * Roadmap Item #4: Collections Email Drafting
+   */
+  draftCollectionsNotice: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int(),
+      noticeType: z.enum(['first_notice', 'second_notice', 'final_demand', 'workout_proposal']),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+      // Fetch loan
+      const loanRows = await db.select().from(loans).where(
+        and(eq(loans.id, input.loanId), eq(loans.tenantId, ctx.user.tenantId!))
+      ).limit(1);
+      if (!loanRows.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'Loan not found' });
+      const loan = loanRows[0];
+
+      const borrowerName = `${loan.borrowerFirstName ?? ''} ${loan.borrowerLastName ?? ''}`.trim() || 'Borrower';
+      const principal = parseFloat(loan.currentPrincipal ?? loan.originalPrincipal ?? '0');
+      const dpd = loan.daysDelinquent ?? 0;
+      const nextPayAmt = parseFloat(loan.nextPaymentAmount ?? '0');
+      const accruedInterest = parseFloat(loan.accruedInterest ?? '0');
+      const totalOwed = nextPayAmt + accruedInterest;
+
+      const noticeLabels: Record<string, string> = {
+        first_notice: 'First Notice of Delinquency',
+        second_notice: 'Second Notice of Delinquency',
+        final_demand: 'Final Demand Letter',
+        workout_proposal: 'Workout / Forbearance Proposal',
+      };
+      const noticeLabel = noticeLabels[input.noticeType];
+      const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+
+      const systemPrompt = `You are an expert private lending collections attorney drafting formal borrower notices.
+Always write in a professional, firm, yet respectful tone. Include all key financial details.
+Return ONLY the letter body — no JSON, no markdown, no preamble.`;
+
+      const userPrompt = `Draft a "${noticeLabel}" for the following delinquent loan.
+
+Date: ${today}
+Borrower: ${borrowerName}
+Loan Number: ${loan.loanNumber ?? `LOAN-${loan.id}`}
+Property Address: ${loan.propertyAddress ?? 'N/A'}
+Original Principal: $${parseFloat(loan.originalPrincipal ?? '0').toLocaleString()}
+Current Outstanding Balance: $${principal.toLocaleString()}
+Days Past Due: ${dpd}
+Total Amount Now Due: $${totalOwed.toLocaleString()}
+Next Payment Amount: $${nextPayAmt.toLocaleString()}
+Accrued Interest: $${accruedInterest.toLocaleString()}
+Loan Status: ${loan.status}
+
+The letter should:
+- Open with the notice type and date
+- State the delinquency facts clearly
+- Specify the exact amount due and deadline to cure (10 business days for first/second notice, 5 for final demand)
+- For workout_proposal: propose a 6-month forbearance with catch-up schedule
+- Include a professional closing with contact information placeholder [CONTACT_INFO]
+- End with a signature block for [LENDER_NAME], Private Lending`;
+
+      const llmResp = await invokeLLM({
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      });
+
+      const draftText = llmResp.choices[0]?.message?.content ?? 'Unable to generate draft.';
+      return {
+        success: true,
+        draftText,
+        noticeType: input.noticeType,
+        noticeLabel,
+        borrowerName,
+        loanNumber: loan.loanNumber ?? `LOAN-${loan.id}`,
+      };
     }),
 });

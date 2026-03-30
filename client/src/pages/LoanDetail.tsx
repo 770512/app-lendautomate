@@ -24,6 +24,7 @@ import {
   ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle, Activity,
   Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus, Link2,
   ClipboardList, Receipt, CheckCircle2, Clock, Mail, Upload, ThumbsUp, ThumbsDown, Eye, ExternalLink, ShieldCheck, ShieldAlert, CreditCard, MessageSquare,
+  Brain, RefreshCw,
 } from "lucide-react"
 // Sprint 67: ShieldAlert chip — onClick={() => setSuspiciousOnly(!suspiciousOnly)} — suspiciousOnly ? bg-red-100 : bg-muted — aria-label="Show suspicious logins only" title="Toggle suspicious logins filter"
 // Sprint 70: suspiciousCount = allRows.filter(r => r.ipAddress).length — chip label: Suspicious ({suspiciousCount}) — count derived from allRows ipAddress field
@@ -508,6 +509,14 @@ export default function LoanDetail() {
   // useSearch + useEffect: read openCopilot param and call setShowCopilot(true)
   const searchStr = useSearch();
   const [showCopilot, setShowCopilot] = useState(false);
+  const [liveRiskScore, setLiveRiskScore] = useState<number | null>(null);
+  const rescoreMutation = trpc.servicing.rescoreLoan.useMutation({
+    onSuccess: (data) => {
+      setLiveRiskScore(data.riskScore);
+      toast.success(`Risk score updated: ${data.riskScore}/10`);
+    },
+    onError: (err) => toast.error('Re-score failed: ' + err.message),
+  });
   // copilotRef: attached to the FloatingCopilot wrapper for smooth scroll on auto-open
   const copilotRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -787,11 +796,32 @@ export default function LoanDetail() {
             <ArrowLeft className="h-4 w-4 mr-1" /> Loans
           </Button>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-2xl font-bold font-mono">{loan.loanNumber}</h1>
               <Badge className={STATUS_COLORS[loan.status ?? "active"]}>
                 {(loan.status ?? "active").replace("_", " ")}
               </Badge>
+              {/* Risk Score Badge */}
+              {(() => {
+                const score = liveRiskScore ?? (loan as any).riskScore;
+                if (!score) return null;
+                const color = score >= 7 ? 'bg-red-100 text-red-800' : score >= 4 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800';
+                return (
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${color}`}>
+                    <Brain className="h-3 w-3" />
+                    Risk {score}/10
+                  </span>
+                );
+              })()}
+              <button
+                onClick={() => rescoreMutation.mutate({ loanId: loan.id })}
+                disabled={rescoreMutation.isPending}
+                title="Re-score this loan's risk level now"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs text-muted-foreground border border-border hover:bg-accent transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3 w-3 ${rescoreMutation.isPending ? 'animate-spin' : ''}`} />
+                {rescoreMutation.isPending ? 'Scoring…' : 'Re-score'}
+              </button>
             </div>
             <p className="text-sm text-muted-foreground mt-0.5">
               {loan.borrowerFirstName} {loan.borrowerLastName} · {loan.productType?.replace("_", " ")}

@@ -128,6 +128,10 @@ export default function DealDetail() {
   // openCopilot deep-link: auto-open Copilot panel when ?openCopilot=1 is in the URL (e.g. from CopilotSearch Load All)
   const [showCopilot, setShowCopilot] = useState(false);
   const [memoUrl, setMemoUrl] = useState<string | null>(null);
+  const { data: memoHistory, refetch: refetchMemos } = trpc.copilot.getDealMemos.useQuery(
+    { dealId: deal?.id ?? 0 },
+    { enabled: !!deal?.id }
+  );
   const generateMemoMutation = trpc.copilot.generateDealMemo.useMutation({
     onSuccess: (data) => {
       setMemoUrl(data.url);
@@ -638,26 +642,46 @@ export default function DealDetail() {
         {/* Overview Tab */}
         <TabsContent value="overview">
           {/* AI Investment Memo action bar */}
-          <div className="flex items-center justify-end gap-3 mb-4">
-            {memoUrl && (
-              <a href={memoUrl} target="_blank" rel="noopener noreferrer">
-                <Button variant="outline" size="sm" className="gap-2">
-                  <Download className="w-4 h-4" /> Download Memo PDF
-                </Button>
-              </a>
+          <div className="flex items-center justify-between gap-3 mb-4">
+            {/* Memo History */}
+            {memoHistory && memoHistory.length > 0 && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs text-muted-foreground font-medium">Memo History:</span>
+                {memoHistory.slice(0, 5).map((m, i) => (
+                  <a
+                    key={m.id}
+                    href={m.memoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-border text-xs text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+                  >
+                    <Download className="h-3 w-3" />
+                    v{memoHistory.length - i} &middot; {new Date(m.createdAt).toLocaleDateString()}
+                  </a>
+                ))}
+              </div>
             )}
-            <Button
-              size="sm"
-              className="gap-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white border-0"
-              disabled={generateMemoMutation.isPending}
-              onClick={() => deal && generateMemoMutation.mutate({ dealId: deal.id })}
-            >
-              {generateMemoMutation.isPending ? (
-                <><Loader2 className="w-4 h-4 animate-spin" /> Generating Memo…</>
-              ) : (
-                <><Brain className="w-4 h-4" /> Generate Investment Memo</>
+            <div className="flex items-center gap-2 ml-auto">
+              {memoUrl && (
+                <a href={memoUrl} target="_blank" rel="noopener noreferrer">
+                  <Button variant="outline" size="sm" className="gap-2">
+                    <Download className="w-4 h-4" /> Download Memo PDF
+                  </Button>
+                </a>
               )}
-            </Button>
+              <Button
+                size="sm"
+                className="gap-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white border-0"
+                disabled={generateMemoMutation.isPending}
+                onClick={() => deal && generateMemoMutation.mutate({ dealId: deal.id })}
+              >
+                {generateMemoMutation.isPending ? (
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Generating Memo…</>
+                ) : (
+                  <><Brain className="w-4 h-4" /> Generate Investment Memo</>
+                )}
+              </Button>
+            </div>
           </div>
           <div className="grid grid-cols-3 gap-6">
             {/* Borrower Info */}
