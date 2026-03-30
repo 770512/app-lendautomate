@@ -4983,3 +4983,11 @@
 - [x] Add Days Since Last Notice column to Delinquent Loans list page (colour-coded: green ≤7d, amber ≤14d, red >14d)
 - [x] Add Bulk Resolve action to Delinquent Loans list page (checkbox select + Bulk Resolve button)
 - [x] Add bulkResolveDelinquency tRPC procedure to servicing router
+
+## Live Tenant Demo Seeding + Feature Polish (Mar 30 2026)
+- [ ] Identify live tenant ID for demo.admin@lendautomate.com
+- [ ] Seed full demo data into live production tenant (deals, loans, payments, fund, investors, capital call, delinquent loans)
+- [ ] Add Workout Plan field to Resolve Delinquency dialog in LoanDetail
+- [ ] Add Last Notice column to Loans list page (showing days since last delinquency notice)
+- [ ] Seed third investor (pension fund, $500K commitment) for vivghai tenant
+- [ ] Update reseedDemoData to include third investor

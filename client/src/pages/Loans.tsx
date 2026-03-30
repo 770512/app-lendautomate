@@ -371,6 +371,7 @@ export default function Loans() {
                     </span>
                   </TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead className="text-center">Last Notice</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -496,6 +497,15 @@ export default function Loans() {
                       <Badge className={STATUS_COLORS[loan.status ?? "active"] ?? ""}>
                         {(loan.status ?? "active").replace("_", " ")}
                       </Badge>
+                    </TableCell>
+                    <TableCell className="text-center">
+                      {(() => {
+                        const lastNotice = (loan as any).lastNoticeSentAt;
+                        if (!lastNotice) return <span className="text-xs text-muted-foreground">—</span>;
+                        const d = Math.floor((Date.now() - new Date(lastNotice).getTime()) / 86_400_000);
+                        const cls = d <= 7 ? 'text-emerald-700' : d <= 14 ? 'text-amber-700' : 'text-red-700';
+                        return <span className={`text-xs font-medium ${cls}`}>{d}d ago</span>;
+                      })()}
                     </TableCell>
                     <TableCell className="text-right">
                       <Link href={`/loans/${loan.id}`}>

@@ -1366,6 +1366,7 @@ export const servicingRouter = router({
     .input(z.object({
       loanId: z.number().int().positive(),
       resolutionNotes: z.string().optional(),
+      workoutPlan: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
@@ -1384,9 +1385,10 @@ export const servicingRouter = router({
         .where(and(eq(loans.id, input.loanId), eq(loans.tenantId, tenantId)));
       // Log a resolution entry in the delinquency_notices audit table
       const resolvedBy = ctx.user.name ?? ctx.user.email ?? "Unknown";
+      const workoutSuffix = input.workoutPlan ? `\nWorkout Plan: ${input.workoutPlan}` : '';
       const notes = input.resolutionNotes
-        ? `RESOLVED — ${input.resolutionNotes}`
-        : `RESOLVED — Delinquency cleared and loan returned to active status by ${resolvedBy}.`;
+        ? `RESOLVED — ${input.resolutionNotes}${workoutSuffix}`
+        : `RESOLVED — Delinquency cleared and loan returned to active status by ${resolvedBy}.${workoutSuffix}`;
       await db.insert(delinquencyNotices).values({
         tenantId,
         loanId: input.loanId,
@@ -1400,7 +1402,7 @@ export const servicingRouter = router({
       });
       await notifyOwner({
         title: `Delinquency Resolved — Loan ${loan.loanNumber}`,
-        content: `Loan ${loan.loanNumber} (${loan.borrowerName}) has been resolved and returned to active status by ${resolvedBy}.${input.resolutionNotes ? ` Notes: ${input.resolutionNotes}` : ''}`,
+        content: `Loan ${loan.loanNumber} (${loan.borrowerName}) has been resolved and returned to active status by ${resolvedBy}.${input.resolutionNotes ? ` Notes: ${input.resolutionNotes}` : ''}${input.workoutPlan ? ` Workout Plan: ${input.workoutPlan}` : ''}`,
       });
       return { resolved: true };
     }),

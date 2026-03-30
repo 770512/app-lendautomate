@@ -67,7 +67,35 @@ export async function listLoans(tenantId: number, opts: {
     conditions.push(sql`${loans.status} NOT IN ('paid_off', 'charged_off')`);
   }
 
-  const rows = await db.select().from(loans)
+  const rows = await db.select({
+    id: loans.id,
+    tenantId: loans.tenantId,
+    dealId: loans.dealId,
+    loanNumber: loans.loanNumber,
+    status: loans.status,
+    productType: loans.productType,
+    borrowerFirstName: loans.borrowerFirstName,
+    borrowerLastName: loans.borrowerLastName,
+    borrowerEmail: loans.borrowerEmail,
+    borrowerPhone: loans.borrowerPhone,
+    currentPrincipal: loans.currentPrincipal,
+    originalPrincipal: loans.originalPrincipal,
+    interestRate: loans.interestRate,
+    maturityDate: loans.maturityDate,
+    fundedDate: loans.fundedDate,
+    nextPaymentDate: loans.nextPaymentDate,
+    daysDelinquent: loans.daysDelinquent,
+    accruedInterest: loans.accruedInterest,
+    propertyState: loans.propertyState,
+    propertyAddress: loans.propertyAddress,
+    propertyCity: loans.propertyCity,
+    propertyZip: loans.propertyZip,
+    ltv: loans.ltv,
+    assignedSV: loans.assignedSV,
+    createdAt: loans.createdAt,
+    updatedAt: loans.updatedAt,
+    lastNoticeSentAt: sql<string | null>`(SELECT MAX(dn.sentAt) FROM delinquency_notices dn WHERE dn.loanId = ${loans.id} AND dn.tenantId = ${loans.tenantId})`,
+  }).from(loans)
     .where(and(...conditions))
     .orderBy(desc(loans.createdAt))
     .limit(opts.limit ?? 50)

@@ -716,13 +716,15 @@ export default function LoanDetail() {
 
   const [resolveDelinquencyOpen, setResolveDelinquencyOpen] = useState(false);
   const [resolveNotes, setResolveNotes] = useState("");
+  const [resolveWorkoutPlan, setResolveWorkoutPlan] = useState("");
   const resolveDelinquencyMutation = trpc.servicing.resolveDelinquency.useMutation({
     onSuccess: () => {
       toast.success("Delinquency resolved — loan returned to active status.");
       utils.servicing.getLoan.invalidate({ id: loanId });
       utils.servicing.getDelinquencyNotices.invalidate({ loanId });
-      setResolveDelinquencyOpen(false);
-      setResolveNotes("");
+                      setResolveDelinquencyOpen(false);
+                      setResolveNotes("");
+                      setResolveWorkoutPlan("");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -971,22 +973,35 @@ export default function LoanDetail() {
                     This will transition loan <strong>{loan.loanNumber}</strong> from <span className="text-red-600 font-medium">{loan.status}</span> back to <span className="text-green-600 font-medium">active</span> and log a resolution entry in the Delinquency Log.
                   </DialogDescription>
                 </DialogHeader>
-                <div className="space-y-3 pt-1">
-                  <label className="text-sm font-medium">Resolution Notes <span className="text-muted-foreground">(optional)</span></label>
-                  <textarea
-                    className="w-full border rounded-md px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring"
-                    rows={3}
-                    placeholder="e.g. Borrower made full payment on outstanding balance via wire transfer."
-                    value={resolveNotes}
-                    onChange={(e) => setResolveNotes(e.target.value)}
-                  />
+                <div className="space-y-4 pt-1">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">Resolution Notes <span className="text-muted-foreground">(optional)</span></label>
+                    <textarea
+                      className="w-full border rounded-md px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring"
+                      rows={3}
+                      placeholder="e.g. Borrower made full payment on outstanding balance via wire transfer."
+                      value={resolveNotes}
+                      onChange={(e) => setResolveNotes(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">Workout Plan <span className="text-muted-foreground">(optional)</span></label>
+                    <p className="text-xs text-muted-foreground">Capture any repayment terms, forbearance agreement, or recovery strategy for the audit trail.</p>
+                    <textarea
+                      className="w-full border rounded-md px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring"
+                      rows={3}
+                      placeholder="e.g. 6-month forbearance agreed. Borrower to resume payments on May 1, 2026 with $5,000/mo catch-up payments."
+                      value={resolveWorkoutPlan}
+                      onChange={(e) => setResolveWorkoutPlan(e.target.value)}
+                    />
+                  </div>
                 </div>
                 <DialogFooter className="pt-2">
                   <Button variant="outline" onClick={() => setResolveDelinquencyOpen(false)}>Cancel</Button>
                   <Button
                     className="bg-green-600 hover:bg-green-700 text-white"
                     disabled={resolveDelinquencyMutation.isPending}
-                    onClick={() => resolveDelinquencyMutation.mutate({ loanId: loan.id, resolutionNotes: resolveNotes || undefined })}
+                    onClick={() => resolveDelinquencyMutation.mutate({ loanId: loan.id, resolutionNotes: resolveNotes || undefined, workoutPlan: resolveWorkoutPlan || undefined })}
                   >
                     <CheckCircle2 className="h-4 w-4 mr-1" />
                     {resolveDelinquencyMutation.isPending ? "Resolving..." : "Confirm Resolution"}

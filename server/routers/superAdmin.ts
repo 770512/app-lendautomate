@@ -1993,6 +1993,7 @@ export const superAdminRouter = router({
     const db = await requireDb();
     const DEMO_TENANT_IDS = [1, 2, 3, 4, 5, 180001];
     const VIVEK_TENANT_ID = 150001;
+    const DEMO2_TENANT_ID = 270001;
 
     // ── Helpers ────────────────────────────────────────────────────────────────
     function daysAgo(n: number) { const d = new Date(); d.setDate(d.getDate() - n); return d; }
@@ -2471,6 +2472,415 @@ export const superAdminRouter = router({
       .update(users)
       .set({ onboardingDismissedAt: new Date() })
       .where(and(eq(users.tenantId, VIVEK_TENANT_ID), isNull(users.onboardingDismissedAt)));
+
+    // ── 12. Re-seed tenant 270001 (LendAutomate Demo tenant) ──────────────────
+    // Clear existing demo records for tenant 270001
+    const demo2Loans = await db.select({ id: loans.id }).from(loans).where(eq(loans.tenantId, DEMO2_TENANT_ID));
+    const demo2LoanIds = demo2Loans.map((l) => l.id);
+    if (demo2LoanIds.length > 0) {
+      await db.delete(loanSchedule).where(inArray(loanSchedule.loanId, demo2LoanIds));
+      await db.delete(delinquencyNotices).where(inArray(delinquencyNotices.loanId, demo2LoanIds));
+      await db.delete(paymentTransactions).where(inArray(paymentTransactions.loanId, demo2LoanIds));
+    }
+    await db.delete(loans).where(eq(loans.tenantId, DEMO2_TENANT_ID));
+    await db.delete(deals).where(eq(deals.tenantId, DEMO2_TENANT_ID));
+    await db.delete(leads).where(eq(leads.tenantId, DEMO2_TENANT_ID));
+
+    // Clear fund data for tenant 270001
+    const demo2Funds = await db.select({ id: funds.id }).from(funds).where(eq(funds.tenantId, DEMO2_TENANT_ID));
+    const demo2FundIds = demo2Funds.map((f) => f.id);
+    if (demo2FundIds.length > 0) {
+      const demo2CCs = await db.select({ id: capitalCalls.id }).from(capitalCalls).where(inArray(capitalCalls.fundId, demo2FundIds));
+      const demo2CCIds = demo2CCs.map((c) => c.id);
+      if (demo2CCIds.length > 0) {
+        await db.delete(capitalCallResponses).where(inArray(capitalCallResponses.capitalCallId, demo2CCIds));
+      }
+      await db.delete(capitalCalls).where(inArray(capitalCalls.fundId, demo2FundIds));
+      await db.delete(investorSubscriptions).where(inArray(investorSubscriptions.fundId, demo2FundIds));
+      await db.delete(funds).where(eq(funds.tenantId, DEMO2_TENANT_ID));
+    }
+    await db.delete(investors).where(eq(investors.tenantId, DEMO2_TENANT_ID));
+
+    // Re-seed deals for tenant 270001
+    const demo2DealData = [
+      { loanNumber: "APP-270001-001", stage: "funded",         borrowerFirstName: "Michael",  borrowerLastName: "Torres",    borrowerEmail: "m.torres@example.com",    borrowerPhone: "310-555-0101", propertyAddress: "1420 Sunset Blvd",      propertyCity: "Los Angeles",   propertyState: "CA", propertyZip: "90028", propertyType: "sfr",        productType: "bridge_loan",  loanPurpose: "purchase",      loanAmount: 850000,   propertyValue: 1200000, interestRate: 9.5,  termMonths: 12, ltv: 70.8, originationFee: 17000, originationFeePercent: 2.0, paymentType: "interest_only", fundedDate: daysAgo(90) },
+      { loanNumber: "APP-270001-002", stage: "funded",         borrowerFirstName: "Patricia", borrowerLastName: "Kim",       borrowerEmail: "p.kim@example.com",      borrowerPhone: "415-555-0202", propertyAddress: "500 California St",     propertyCity: "San Francisco", propertyState: "CA", propertyZip: "94104", propertyType: "multifamily", productType: "bridge_loan",  loanPurpose: "refinance",     loanAmount: 2100000, propertyValue: 3000000, interestRate: 8.75, termMonths: 24, ltv: 70.0, originationFee: 42000, originationFeePercent: 2.0, paymentType: "interest_only", fundedDate: daysAgo(120) },
+      { loanNumber: "APP-270001-003", stage: "funded",         borrowerFirstName: "Carlos",   borrowerLastName: "Rivera",    borrowerEmail: "c.rivera@example.com",   borrowerPhone: "305-555-0303", propertyAddress: "200 Brickell Ave",      propertyCity: "Miami",         propertyState: "FL", propertyZip: "33131", propertyType: "commercial",  productType: "bridge_loan",  loanPurpose: "purchase",      loanAmount: 3500000, propertyValue: 5000000, interestRate: 9.25, termMonths: 18, ltv: 70.0, originationFee: 70000, originationFeePercent: 2.0, paymentType: "interest_only", fundedDate: daysAgo(60) },
+      { loanNumber: "APP-270001-004", stage: "funded",         borrowerFirstName: "Amanda",   borrowerLastName: "Foster",    borrowerEmail: "a.foster@example.com",   borrowerPhone: "512-555-0404", propertyAddress: "600 Congress Ave",      propertyCity: "Austin",        propertyState: "TX", propertyZip: "78701", propertyType: "sfr",        productType: "fix_and_flip", loanPurpose: "purchase",      loanAmount: 420000,  propertyValue: 580000,  interestRate: 10.5, termMonths: 9,  ltv: 72.4, originationFee: 8400,  originationFeePercent: 2.0, paymentType: "interest_only", fundedDate: daysAgo(45) },
+      { loanNumber: "APP-270001-005", stage: "funded",         borrowerFirstName: "Daniel",   borrowerLastName: "Okonkwo",   borrowerEmail: "d.okonkwo@example.com",  borrowerPhone: "312-555-0505", propertyAddress: "875 N Michigan Ave",    propertyCity: "Chicago",       propertyState: "IL", propertyZip: "60611", propertyType: "multifamily", productType: "bridge_loan",  loanPurpose: "refinance",     loanAmount: 1750000, propertyValue: 2500000, interestRate: 9.0,  termMonths: 18, ltv: 70.0, originationFee: 35000, originationFeePercent: 2.0, paymentType: "interest_only", fundedDate: daysAgo(75) },
+      { loanNumber: "APP-270001-006", stage: "underwriting",   borrowerFirstName: "Rachel",   borrowerLastName: "Goldstein", borrowerEmail: "r.goldstein@example.com", borrowerPhone: "617-555-0606", propertyAddress: "200 State St",          propertyCity: "Boston",        propertyState: "MA", propertyZip: "02109", propertyType: "sfr",        productType: "construction", loanPurpose: "construction",  loanAmount: 980000,  propertyValue: 1400000, interestRate: 10.25, termMonths: 18, ltv: 70.0, originationFee: 19600, originationFeePercent: 2.0, paymentType: "interest_only", fundedDate: null },
+      { loanNumber: "APP-270001-007", stage: "approved",       borrowerFirstName: "Thomas",   borrowerLastName: "Nakamura",  borrowerEmail: "t.nakamura@example.com", borrowerPhone: "206-555-0707", propertyAddress: "1400 5th Ave",          propertyCity: "Seattle",       propertyState: "WA", propertyZip: "98101", propertyType: "commercial",  productType: "bridge_loan",  loanPurpose: "purchase",      loanAmount: 4200000, propertyValue: 6000000, interestRate: 8.5,  termMonths: 24, ltv: 70.0, originationFee: 84000, originationFeePercent: 2.0, paymentType: "interest_only", fundedDate: null },
+    ];
+    const demo2DealIdMap: Record<string, number> = {};
+    for (const d of demo2DealData) {
+      const [res] = await db.insert(deals).values({
+        tenantId: DEMO2_TENANT_ID,
+        loanNumber: d.loanNumber,
+        stage: d.stage as any,
+        borrowerFirstName: d.borrowerFirstName,
+        borrowerLastName: d.borrowerLastName,
+        borrowerEmail: d.borrowerEmail,
+        borrowerPhone: d.borrowerPhone,
+        propertyAddress: d.propertyAddress,
+        propertyCity: d.propertyCity,
+        propertyState: d.propertyState,
+        propertyZip: d.propertyZip,
+        propertyType: d.propertyType as any,
+        productType: d.productType as any,
+        loanPurpose: d.loanPurpose as any,
+        loanAmount: String(d.loanAmount),
+        propertyValue: String(d.propertyValue),
+        interestRate: String(d.interestRate),
+        termMonths: d.termMonths,
+        ltv: String(d.ltv),
+        originationFee: String(d.originationFee),
+        originationFeePercent: String(d.originationFeePercent),
+        paymentType: d.paymentType as any,
+        prepaymentPenalty: 0,
+        fundedDate: d.fundedDate ?? null,
+      }).$dynamic();
+      demo2DealIdMap[d.loanNumber] = (res as any).insertId;
+    }
+
+    // Re-seed leads for tenant 270001
+    const demo2LeadData = [
+      { firstName: "Sophia",   lastName: "Patel",    email: "sophia.patel@example.com",    phone: "310-555-1001", source: "referral", status: "qualified",      propertyAddress: "2100 Wilshire Blvd",    propertyType: "sfr",        propertyValue: 1500000, requestedAmount: 1050000, productType: "bridge",       notes: "Experienced investor, 8 prior deals." },
+      { firstName: "Marcus",   lastName: "Johnson",  email: "marcus.johnson@example.com",  phone: "415-555-1002", source: "website",  status: "new",           propertyAddress: "350 Market St",         propertyType: "commercial", propertyValue: 4200000, requestedAmount: 2940000, productType: "bridge",       notes: "Mixed-use retail/office, downtown SF." },
+      { firstName: "Elena",    lastName: "Vasquez",  email: "elena.vasquez@example.com",   phone: "305-555-1003", source: "broker",   status: "contacted",     propertyAddress: "1800 Biscayne Blvd",    propertyType: "multifamily", propertyValue: 2800000, requestedAmount: 1960000, productType: "construction", notes: "32-unit ground-up, permits in review." },
+      { firstName: "James",    lastName: "Whitfield",email: "j.whitfield@example.com",     phone: "512-555-1004", source: "direct",   status: "proposal_sent", propertyAddress: "4500 South Congress",   propertyType: "sfr",        propertyValue: 680000,  requestedAmount: 476000,  productType: "fix_and_flip", notes: "Gut rehab, 6-month timeline." },
+      { firstName: "Natalie",  lastName: "Chen",     email: "natalie.chen@example.com",    phone: "312-555-1005", source: "referral", status: "negotiating",   propertyAddress: "1200 W Lake Shore Dr",  propertyType: "multifamily", propertyValue: 3100000, requestedAmount: 2170000, productType: "bridge",       notes: "Value-add 24-unit, stabilized at 95%." },
+    ];
+    for (const l of demo2LeadData) {
+      await db.insert(leads).values({
+        tenantId: DEMO2_TENANT_ID,
+        firstName: l.firstName,
+        lastName: l.lastName,
+        email: l.email,
+        phone: l.phone,
+        source: l.source as any,
+        status: l.status as any,
+        propertyAddress: l.propertyAddress,
+        propertyType: l.propertyType as any,
+        propertyValue: String(l.propertyValue),
+        requestedAmount: String(l.requestedAmount),
+        productType: l.productType as any,
+        notes: l.notes,
+      });
+    }
+
+    // Re-seed active loans for tenant 270001
+    const demo2LoanData = [
+      { dealKey: "APP-270001-001", loanNumber: "LN-270001-001", borrowerFirstName: "Michael",  borrowerLastName: "Torres",    borrowerEmail: "m.torres@example.com",    borrowerPhone: "310-555-0101", productType: "bridge_loan",  paymentType: "interest_only", originalPrincipal: "850000",   currentPrincipal: "850000",   interestRate: "9.5",  termMonths: 12, fundedDaysAgo: 90,  maturityDaysFromNow: 275, nextPaymentDaysFromNow: 5,  nextPaymentAmount: "6729.17",  totalInterestPaid: "20187.50", totalPrincipalPaid: "0",      totalFeesPaid: "17000", status: "active" },
+      { dealKey: "APP-270001-002", loanNumber: "LN-270001-002", borrowerFirstName: "Patricia", borrowerLastName: "Kim",       borrowerEmail: "p.kim@example.com",      borrowerPhone: "415-555-0202", productType: "bridge_loan",  paymentType: "interest_only", originalPrincipal: "2100000",  currentPrincipal: "2100000",  interestRate: "8.75", termMonths: 24, fundedDaysAgo: 120, maturityDaysFromNow: 608, nextPaymentDaysFromNow: 10, nextPaymentAmount: "15312.50", totalInterestPaid: "61250.00", totalPrincipalPaid: "0",      totalFeesPaid: "42000", status: "active" },
+      { dealKey: "APP-270001-003", loanNumber: "LN-270001-003", borrowerFirstName: "Carlos",   borrowerLastName: "Rivera",    borrowerEmail: "c.rivera@example.com",   borrowerPhone: "305-555-0303", productType: "bridge_loan",  paymentType: "interest_only", originalPrincipal: "3500000",  currentPrincipal: "3500000",  interestRate: "9.25", termMonths: 18, fundedDaysAgo: 60,  maturityDaysFromNow: 480, nextPaymentDaysFromNow: 3,  nextPaymentAmount: "26979.17", totalInterestPaid: "53958.33", totalPrincipalPaid: "0",      totalFeesPaid: "70000", status: "active" },
+      { dealKey: "APP-270001-004", loanNumber: "LN-270001-004", borrowerFirstName: "Amanda",   borrowerLastName: "Foster",    borrowerEmail: "a.foster@example.com",   borrowerPhone: "512-555-0404", productType: "fix_and_flip", paymentType: "interest_only", originalPrincipal: "420000",   currentPrincipal: "420000",   interestRate: "10.5", termMonths: 9,  fundedDaysAgo: 45,  maturityDaysFromNow: 228, nextPaymentDaysFromNow: 15, nextPaymentAmount: "3675.00",  totalInterestPaid: "5512.50",  totalPrincipalPaid: "0",      totalFeesPaid: "8400",  status: "active" },
+      { dealKey: "APP-270001-005", loanNumber: "LN-270001-005", borrowerFirstName: "Daniel",   borrowerLastName: "Okonkwo",   borrowerEmail: "d.okonkwo@example.com",  borrowerPhone: "312-555-0505", productType: "bridge_loan",  paymentType: "interest_only", originalPrincipal: "1750000",  currentPrincipal: "1750000",  interestRate: "9.0",  termMonths: 18, fundedDaysAgo: 75,  maturityDaysFromNow: 470, nextPaymentDaysFromNow: 8,  nextPaymentAmount: "13125.00", totalInterestPaid: "32812.50", totalPrincipalPaid: "0",      totalFeesPaid: "35000", status: "active" },
+    ];
+    for (const l of demo2LoanData) {
+      await db.insert(loans).values({
+        tenantId: DEMO2_TENANT_ID,
+        dealId: demo2DealIdMap[l.dealKey] ?? null,
+        loanNumber: l.loanNumber,
+        borrowerFirstName: l.borrowerFirstName,
+        borrowerLastName: l.borrowerLastName,
+        borrowerEmail: l.borrowerEmail,
+        borrowerPhone: l.borrowerPhone,
+        productType: l.productType as any,
+        paymentType: l.paymentType as any,
+        originalPrincipal: l.originalPrincipal,
+        currentPrincipal: l.currentPrincipal,
+        interestRate: l.interestRate,
+        termMonths: l.termMonths,
+        paymentFrequency: "monthly" as any,
+        currency: "USD",
+        fundedDate: daysAgo(l.fundedDaysAgo),
+        firstPaymentDate: daysAgo(l.fundedDaysAgo - 30),
+        maturityDate: daysFromNow(l.maturityDaysFromNow),
+        nextPaymentDate: daysFromNow(l.nextPaymentDaysFromNow),
+        nextPaymentAmount: l.nextPaymentAmount,
+        status: l.status as any,
+        daysDelinquent: 0,
+        totalInterestPaid: l.totalInterestPaid,
+        totalPrincipalPaid: l.totalPrincipalPaid,
+        totalFeesPaid: l.totalFeesPaid,
+      });
+    }
+
+    // Re-seed delinquent loans for tenant 270001
+    const _d2now = new Date();
+    // Delinquent loan 1: Victor Espinoza — 45 days past due
+    const _d2v_funded = new Date(_d2now.getTime() - 7 * 30 * 24 * 60 * 60 * 1000);
+    const _d2v_missed = new Date(_d2now.getTime() - 45 * 24 * 60 * 60 * 1000);
+    const _d2v_late   = new Date(_d2now.getTime() - 15 * 24 * 60 * 60 * 1000);
+    const [_d2v_deal] = await db.insert(deals).values({
+      tenantId: DEMO2_TENANT_ID,
+      loanNumber: "APP-270001-DLQ1",
+      stage: "funded" as any,
+      borrowerFirstName: "Victor",
+      borrowerLastName: "Espinoza",
+      borrowerEmail: "v.espinoza@example.com",
+      borrowerPhone: "702-555-0601",
+      propertyAddress: "3200 Las Vegas Blvd",
+      propertyCity: "Las Vegas",
+      propertyState: "NV",
+      propertyZip: "89109",
+      propertyType: "commercial" as any,
+      productType: "bridge" as any,
+      loanPurpose: "acquisition" as any,
+      loanAmount: "1400000",
+      propertyValue: "2000000",
+      interestRate: "11.0",
+      termMonths: 12,
+      ltv: "70.0",
+      paymentType: "interest_only" as any,
+      fundedDate: _d2v_funded,
+    }).$dynamic();
+    const _d2v_dealId = (_d2v_deal as any).insertId;
+    const [_d2v_loan] = await db.insert(loans).values({
+      tenantId: DEMO2_TENANT_ID,
+      dealId: _d2v_dealId,
+      loanNumber: "LN-270001-DLQ1",
+      borrowerFirstName: "Victor",
+      borrowerLastName: "Espinoza",
+      borrowerEmail: "v.espinoza@example.com",
+      borrowerPhone: "702-555-0601",
+      productType: "bridge" as any,
+      paymentType: "interest_only" as any,
+      originalPrincipal: "1400000",
+      currentPrincipal: "1400000",
+      interestRate: "11.0",
+      termMonths: 12,
+      paymentFrequency: "monthly" as any,
+      currency: "USD",
+      fundedDate: _d2v_funded,
+      firstPaymentDate: new Date(_d2v_funded.getTime() + 30 * 24 * 60 * 60 * 1000),
+      maturityDate: daysFromNow(180),
+      nextPaymentDate: _d2v_missed,
+      nextPaymentAmount: "12833.33",
+      status: "delinquent" as any,
+      daysDelinquent: 45,
+      accruedInterest: "19250",
+      totalInterestPaid: "38500",
+      totalPrincipalPaid: "0",
+      totalFeesPaid: "0",
+    }).$dynamic();
+    const _d2v_loanId = (_d2v_loan as any).insertId;
+    await db.insert(loanSchedule).values([
+      { loanId: _d2v_loanId, tenantId: DEMO2_TENANT_ID, periodNumber: 5, dueDate: _d2v_missed, openingBalance: "1400000", principalDue: "0", interestDue: "12833.33", totalDue: "12833.33", closingBalance: "1400000", status: "missed" as any, paidAmount: "0" },
+      { loanId: _d2v_loanId, tenantId: DEMO2_TENANT_ID, periodNumber: 6, dueDate: _d2v_late,   openingBalance: "1400000", principalDue: "0", interestDue: "12833.33", totalDue: "12833.33", closingBalance: "1400000", status: "late" as any,   paidAmount: "0" },
+    ]);
+    await db.insert(delinquencyNotices).values([
+      { tenantId: DEMO2_TENANT_ID, loanId: _d2v_loanId, loanNumber: "LN-270001-DLQ1", borrowerName: "Victor Espinoza",  borrowerEmail: "v.espinoza@example.com",  outstanding: "12833.33", daysPastDue: 45, sentBy: "Sarah Mitchell", notes: "Initial delinquency notice. Borrower unresponsive to calls.", sentAt: new Date(_d2now.getTime() - 40 * 24 * 60 * 60 * 1000) },
+      { tenantId: DEMO2_TENANT_ID, loanId: _d2v_loanId, loanNumber: "LN-270001-DLQ1", borrowerName: "Victor Espinoza",  borrowerEmail: "v.espinoza@example.com",  outstanding: "25666.66", daysPastDue: 45, sentBy: "Sarah Mitchell", notes: "Second notice. Escalating to collections. Workout plan under discussion.", sentAt: new Date(_d2now.getTime() - 10 * 24 * 60 * 60 * 1000) },
+    ]);
+
+    // Delinquent loan 2: Brenda Holloway — 28 days past due
+    const _d2b_funded = new Date(_d2now.getTime() - 6 * 30 * 24 * 60 * 60 * 1000);
+    const _d2b_missed = new Date(_d2now.getTime() - 28 * 24 * 60 * 60 * 1000);
+    const [_d2b_deal] = await db.insert(deals).values({
+      tenantId: DEMO2_TENANT_ID,
+      loanNumber: "APP-270001-DLQ2",
+      stage: "funded" as any,
+      borrowerFirstName: "Brenda",
+      borrowerLastName: "Holloway",
+      borrowerEmail: "b.holloway@example.com",
+      borrowerPhone: "404-555-0602",
+      propertyAddress: "1500 Peachtree St NE",
+      propertyCity: "Atlanta",
+      propertyState: "GA",
+      propertyZip: "30309",
+      propertyType: "sfr" as any,
+      productType: "fix_and_flip" as any,
+      loanPurpose: "purchase" as any,
+      loanAmount: "560000",
+      propertyValue: "800000",
+      interestRate: "10.75",
+      termMonths: 9,
+      ltv: "70.0",
+      paymentType: "interest_only" as any,
+      fundedDate: _d2b_funded,
+    }).$dynamic();
+    const _d2b_dealId = (_d2b_deal as any).insertId;
+    const [_d2b_loan] = await db.insert(loans).values({
+      tenantId: DEMO2_TENANT_ID,
+      dealId: _d2b_dealId,
+      loanNumber: "LN-270001-DLQ2",
+      borrowerFirstName: "Brenda",
+      borrowerLastName: "Holloway",
+      borrowerEmail: "b.holloway@example.com",
+      borrowerPhone: "404-555-0602",
+      productType: "fix_and_flip" as any,
+      paymentType: "interest_only" as any,
+      originalPrincipal: "560000",
+      currentPrincipal: "560000",
+      interestRate: "10.75",
+      termMonths: 9,
+      paymentFrequency: "monthly" as any,
+      currency: "USD",
+      fundedDate: _d2b_funded,
+      firstPaymentDate: new Date(_d2b_funded.getTime() + 30 * 24 * 60 * 60 * 1000),
+      maturityDate: daysFromNow(90),
+      nextPaymentDate: _d2b_missed,
+      nextPaymentAmount: "5016.67",
+      status: "delinquent" as any,
+      daysDelinquent: 28,
+      accruedInterest: "6688.89",
+      totalInterestPaid: "10033.33",
+      totalPrincipalPaid: "0",
+      totalFeesPaid: "11200",
+    }).$dynamic();
+    const _d2b_loanId = (_d2b_loan as any).insertId;
+    await db.insert(loanSchedule).values([
+      { loanId: _d2b_loanId, tenantId: DEMO2_TENANT_ID, periodNumber: 4, dueDate: _d2b_missed, openingBalance: "560000", principalDue: "0", interestDue: "5016.67", totalDue: "5016.67", closingBalance: "560000", status: "missed" as any, paidAmount: "0" },
+    ]);
+    await db.insert(delinquencyNotices).values([
+      { tenantId: DEMO2_TENANT_ID, loanId: _d2b_loanId, loanNumber: "LN-270001-DLQ2", borrowerName: "Brenda Holloway", borrowerEmail: "b.holloway@example.com", outstanding: "5016.67", daysPastDue: 28, sentBy: "Sarah Mitchell", notes: "Initial delinquency notice. Borrower acknowledged via email, expects to pay within 7 days.", sentAt: new Date(_d2now.getTime() - 25 * 24 * 60 * 60 * 1000) },
+      { tenantId: DEMO2_TENANT_ID, loanId: _d2b_loanId, loanNumber: "LN-270001-DLQ2", borrowerName: "Brenda Holloway", borrowerEmail: "b.holloway@example.com", outstanding: "5016.67", daysPastDue: 28, sentBy: "Sarah Mitchell", notes: "Follow-up notice. No payment received. Contractor delays cited by borrower.", sentAt: new Date(_d2now.getTime() - 5 * 24 * 60 * 60 * 1000) },
+    ]);
+
+    // Re-seed payment transactions for tenant 270001 active loans
+    const demo2ActiveLoans = await db
+      .select({ id: loans.id, interestRate: loans.interestRate, currentPrincipal: loans.currentPrincipal })
+      .from(loans)
+      .where(and(eq(loans.tenantId, DEMO2_TENANT_ID), eq(loans.status, "active" as any)));
+    for (const loan of demo2ActiveLoans) {
+      const principal = parseFloat(String(loan.currentPrincipal));
+      const rate = parseFloat(String(loan.interestRate));
+      const monthlyInterest = Math.round((principal * rate / 100 / 12) * 100) / 100;
+      const months = [
+        { label: "Jan", daysAgoVal: 87 },
+        { label: "Feb", daysAgoVal: 57 },
+        { label: "Mar", daysAgoVal: 27 },
+      ];
+      for (const m of months) {
+        const paidAt = daysAgo(m.daysAgoVal);
+        await db.insert(paymentTransactions).values({
+          tenantId: DEMO2_TENANT_ID,
+          loanId: loan.id,
+          amount: String(monthlyInterest),
+          transactionType: "interest" as any,
+          status: "completed" as any,
+          paymentMethod: "wire" as any,
+          notes: `Monthly interest — ${m.label} 2026`,
+          paymentDate: paidAt,
+          effectiveDate: paidAt,
+        });
+      }
+    }
+
+    // Re-seed fund + investors for tenant 270001
+    const [_d2fund] = await db.insert(funds).values({
+      tenantId: DEMO2_TENANT_ID,
+      name: "LendAutomate Bridge Fund I",
+      fundType: "debt" as any,
+      status: "active" as any,
+      targetSize: "10000000",
+      committedCapital: "5000000",
+      calledCapital: "3200000",
+      totalNav: "5175000",
+      vintage: 2024,
+      managementFeeRate: "1.50",
+      carriedInterest: "20.00",
+      preferredReturn: "8.00",
+      description: "Private bridge lending fund focused on short-term CRE and residential bridge loans in major US metros.",
+    }).$dynamic();
+    const _d2fundId = (_d2fund as any).insertId;
+
+    // Investor 1: Robert Chen ($2M)
+    const [_d2inv1] = await db.insert(investors).values({
+      tenantId: DEMO2_TENANT_ID,
+      name: "Robert Chen",
+      email: "robert.chen@example.com",
+      phone: "415-555-9001",
+      investorType: "individual" as any,
+      status: "active" as any,
+      accreditedStatus: "accredited" as any,
+      address: "1 Market St, San Francisco CA 94105",
+      notes: "HNW individual investor. Prefers quarterly distributions.",
+    }).$dynamic();
+    const _d2inv1Id = (_d2inv1 as any).insertId;
+    await db.insert(investorSubscriptions).values({
+      investorId: _d2inv1Id,
+      fundId: _d2fundId,
+      committedAmount: "2000000",
+      fundedAmount: "1280000",
+      status: "active" as any,
+      subscriptionDate: daysAgo(180),
+      ownershipPct: "40.00",
+    });
+
+    // Investor 2: Blackstone RE Fund ($2M)
+    const [_d2inv2] = await db.insert(investors).values({
+      tenantId: DEMO2_TENANT_ID,
+      name: "Blackstone RE Fund",
+      email: "blackstone.re.fund@example.com",
+      phone: "212-583-5000",
+      investorType: "corporate" as any,
+      status: "active" as any,
+      accreditedStatus: "accredited" as any,
+      address: "345 Park Ave, New York NY 10154",
+      notes: "Institutional LP — Blackstone Real Estate Income Fund.",
+    }).$dynamic();
+    const _d2inv2Id = (_d2inv2 as any).insertId;
+    await db.insert(investorSubscriptions).values({
+      investorId: _d2inv2Id,
+      fundId: _d2fundId,
+      committedAmount: "2000000",
+      fundedAmount: "1280000",
+      status: "active" as any,
+      subscriptionDate: daysAgo(150),
+      ownershipPct: "40.00",
+    });
+
+    // Investor 3: CalPERS Capital Partners ($1M)
+    const [_d2inv3] = await db.insert(investors).values({
+      tenantId: DEMO2_TENANT_ID,
+      name: "CalPERS Capital Partners",
+      email: "calperscp@example.com",
+      phone: "916-795-3000",
+      investorType: "institutional" as any,
+      status: "active" as any,
+      accreditedStatus: "qualified_purchaser" as any,
+      address: "400 Q St, Sacramento CA 95811",
+      notes: "Pension fund LP. Requires quarterly NAV reports and annual K-1.",
+    }).$dynamic();
+    const _d2inv3Id = (_d2inv3 as any).insertId;
+    await db.insert(investorSubscriptions).values({
+      investorId: _d2inv3Id,
+      fundId: _d2fundId,
+      committedAmount: "1000000",
+      fundedAmount: "640000",
+      status: "active" as any,
+      subscriptionDate: daysAgo(90),
+      ownershipPct: "20.00",
+    });
+
+    // Re-seed capital call for tenant 270001
+    const [_d2cc] = await db.insert(capitalCalls).values({
+      tenantId: DEMO2_TENANT_ID,
+      fundId: _d2fundId,
+      callNumber: 1,
+      totalAmount: "500000",
+      amountCalled: "500000",
+      amountPaid: "200000",
+      dueDate: daysFromNow(14),
+      callDate: new Date(),
+      status: "issued" as any,
+      description: "Q2 2026 Capital Call — Bridge Loan Pipeline Funding",
+      notes: "Capital call to fund three new bridge loan originations. Investors to wire by due date.",
+    }).$dynamic();
+    const _d2ccId = (_d2cc as any).insertId;
+    await db.insert(capitalCallResponses).values([
+      { capitalCallId: _d2ccId, investorId: _d2inv1Id, amountDue: "200000", amountPaid: "200000", paidDate: daysAgo(3), status: "paid" as any, paymentReference: "WIRE-RCH-2026-0401", notes: "Wire received — First National Bank ref #FNB-2026-0401" },
+      { capitalCallId: _d2ccId, investorId: _d2inv2Id, amountDue: "200000", amountPaid: "0",      status: "pending" as any, notes: "Q2 2026 capital call obligation — wire to fund account by due date." },
+      { capitalCallId: _d2ccId, investorId: _d2inv3Id, amountDue: "100000", amountPaid: "0",      status: "pending" as any, notes: "Q2 2026 capital call obligation — wire to fund account by due date." },
+    ]);
+
+    // Dismiss onboarding for tenant 270001 users
+    await db
+      .update(users)
+      .set({ onboardingDismissedAt: new Date() })
+      .where(and(eq(users.tenantId, DEMO2_TENANT_ID), isNull(users.onboardingDismissedAt)));
 
     return {
       success: true,
