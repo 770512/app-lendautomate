@@ -4970,3 +4970,10 @@
 - [x] Add delinquency notice log tab to LoanDetail page with backend procedure
 - [x] Seed 2 historical delinquency notices for Marcus Thompson (17d and 47d past due)
 - [x] Create delinquency_notices table in schema + migration applied
+
+## Demo Collections Workflow (Mar 30 2026)
+- [x] Add resolveDelinquency tRPC procedure (delinquent → active, logs resolution entry in delinquency_notices)
+- [x] Add Resolve Delinquency button to LoanDetail page (default/delinquent status only)
+- [x] Add Download Log as CSV button to Delinquency Log tab
+- [x] Seed second delinquent loan: Jennifer Walsh (LN-DLQ-150001-240029, $875K commercial bridge, 62 days past due)
+- [x] Update reseedDemoData to include second delinquent loan

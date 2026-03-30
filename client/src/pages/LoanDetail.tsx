@@ -714,6 +714,19 @@ export default function LoanDetail() {
     onError: (e) => toast.error(e.message),
   });
 
+  const [resolveDelinquencyOpen, setResolveDelinquencyOpen] = useState(false);
+  const [resolveNotes, setResolveNotes] = useState("");
+  const resolveDelinquencyMutation = trpc.servicing.resolveDelinquency.useMutation({
+    onSuccess: () => {
+      toast.success("Delinquency resolved — loan returned to active status.");
+      utils.servicing.getLoan.invalidate({ id: loanId });
+      utils.servicing.getDelinquencyNotices.invalidate({ loanId });
+      setResolveDelinquencyOpen(false);
+      setResolveNotes("");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const { data: delinquencyNoticesData } = trpc.servicing.getDelinquencyNotices.useQuery(
     { loanId },
     { enabled: loanId > 0 && ["default", "delinquent"].includes(loan?.status ?? "") }
@@ -936,6 +949,51 @@ export default function LoanDetail() {
               <Mail className="h-4 w-4 mr-1" />
               {sendDelinquencyReminderMutation.isPending ? "Sending..." : "Send Delinquency Notice"}
             </Button>
+          )}
+
+          {/* Resolve Delinquency — transitions loan back to active */}
+          {(loan.status === "default" || loan.status === "delinquent") && (
+            <Dialog open={resolveDelinquencyOpen} onOpenChange={setResolveDelinquencyOpen}>
+              <DialogTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-green-400 text-green-700 hover:bg-green-50"
+                >
+                  <CheckCircle2 className="h-4 w-4 mr-1" />
+                  Resolve Delinquency
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Resolve Delinquency</DialogTitle>
+                  <DialogDescription>
+                    This will transition loan <strong>{loan.loanNumber}</strong> from <span className="text-red-600 font-medium">{loan.status}</span> back to <span className="text-green-600 font-medium">active</span> and log a resolution entry in the Delinquency Log.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-3 pt-1">
+                  <label className="text-sm font-medium">Resolution Notes <span className="text-muted-foreground">(optional)</span></label>
+                  <textarea
+                    className="w-full border rounded-md px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring"
+                    rows={3}
+                    placeholder="e.g. Borrower made full payment on outstanding balance via wire transfer."
+                    value={resolveNotes}
+                    onChange={(e) => setResolveNotes(e.target.value)}
+                  />
+                </div>
+                <DialogFooter className="pt-2">
+                  <Button variant="outline" onClick={() => setResolveDelinquencyOpen(false)}>Cancel</Button>
+                  <Button
+                    className="bg-green-600 hover:bg-green-700 text-white"
+                    disabled={resolveDelinquencyMutation.isPending}
+                    onClick={() => resolveDelinquencyMutation.mutate({ loanId: loan.id, resolutionNotes: resolveNotes || undefined })}
+                  >
+                    <CheckCircle2 className="h-4 w-4 mr-1" />
+                    {resolveDelinquencyMutation.isPending ? "Resolving..." : "Confirm Resolution"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
           )}
 
           {/* Late Fee */}
@@ -2123,6 +2181,37 @@ export default function LoanDetail() {
                 <h3 className="text-base font-semibold">Delinquency Notice Log</h3>
                 <p className="text-sm text-muted-foreground mt-0.5">Audit trail of all delinquency notices sent for this loan</p>
               </div>
+              {delinquencyNoticesList.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const headers = ["#", "Date Sent", "Time", "Sent By", "Recipient Email", "Outstanding ($)", "Days Past Due", "Notes"];
+                    const rows = [...delinquencyNoticesList].reverse().map((n, idx) => [
+                      idx + 1,
+                      new Date(n.sentAt).toLocaleDateString(),
+                      new Date(n.sentAt).toLocaleTimeString(),
+                      n.sentBy,
+                      n.borrowerEmail ?? "",
+                      Number(n.outstanding).toFixed(2),
+                      n.daysPastDue,
+                      (n.notes ?? "").replace(/,/g, ";"),
+                    ]);
+                    const csv = [headers, ...rows].map(r => r.join(",")).join("\n");
+                    const blob = new Blob([csv], { type: "text/csv" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `delinquency-log-${loan.loanNumber ?? loanId}-${new Date().toISOString().slice(0,10)}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    toast.success("Delinquency log exported as CSV.");
+                  }}
+                >
+                  <svg className="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                  Download Log as CSV
+                </Button>
+              )}
             </div>
             {delinquencyNoticesList.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-center">

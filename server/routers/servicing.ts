@@ -1361,6 +1361,50 @@ export const servicingRouter = router({
       return { emailHtml, subject, toEmail, loanNumber, borrowerName, payoffAmt, goodThrough, perDiem, lenderName, letterUrl };
     }),
 
+  // ── Resolve Delinquency (delinquent → active, logs resolution entry) ─────────
+  resolveDelinquency: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      resolutionNotes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      // Verify loan belongs to tenant and is delinquent/default
+      const loan = await getLoanById(input.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
+      if (!['delinquent', 'default'].includes(loan.status ?? '')) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Loan is not in delinquent or default status" });
+      }
+      // Transition loan status back to active
+      await db.update(loans)
+        .set({ status: 'active' })
+        .where(and(eq(loans.id, input.loanId), eq(loans.tenantId, tenantId)));
+      // Log a resolution entry in the delinquency_notices audit table
+      const resolvedBy = ctx.user.name ?? ctx.user.email ?? "Unknown";
+      const notes = input.resolutionNotes
+        ? `RESOLVED — ${input.resolutionNotes}`
+        : `RESOLVED — Delinquency cleared and loan returned to active status by ${resolvedBy}.`;
+      await db.insert(delinquencyNotices).values({
+        tenantId,
+        loanId: input.loanId,
+        loanNumber: loan.loanNumber ?? '',
+        borrowerName: loan.borrowerName ?? '',
+        borrowerEmail: loan.borrowerEmail ?? null,
+        outstanding: '0.00',
+        daysPastDue: 0,
+        sentBy: resolvedBy,
+        notes,
+      });
+      await notifyOwner({
+        title: `Delinquency Resolved — Loan ${loan.loanNumber}`,
+        content: `Loan ${loan.loanNumber} (${loan.borrowerName}) has been resolved and returned to active status by ${resolvedBy}.${input.resolutionNotes ? ` Notes: ${input.resolutionNotes}` : ''}`,
+      });
+      return { resolved: true };
+    }),
+
   // ── Generate Payoff Letter Dataa ──────────────────────────────────────────
   getPayoffLetterData: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
