@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE loans\n  ADD COLUMN riskScore TINYINT UNSIGNED NULL COMMENT 'AI delinquency risk score 1-10 (10 = highest risk)',\n  ADD COLUMN riskScoredAt TIMESTAMP NULL COMMENT 'When the risk score was last computed';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE loans\n  ADD COLUMN riskScore TINYINT UNSIGNED NULL COMMENT 'AI delinquency risk score 1-10 (10 = highest risk)',\n  ADD COLUMN riskScoredAt TIMESTAMP NULL COMMENT 'When the risk score was last computed';",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2079
+}

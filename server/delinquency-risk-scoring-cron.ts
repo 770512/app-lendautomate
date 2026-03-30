@@ -1,0 +1,166 @@
+/**
+ * AI Delinquency Risk Scoring Cron — Roadmap Item #3
+ *
+ * Runs nightly at 03:00 AM. For every active/delinquent loan across all tenants,
+ * computes a risk score (1–10, 10 = highest risk) based on:
+ *   - Days past due (DPD) trend
+ *   - Payment consistency (missed / late payments in last 6 months)
+ *   - LTV (loan-to-value ratio)
+ *   - Loan age (months since funded)
+ *   - Loan status
+ *
+ * The score is stored in loans.riskScore and loans.riskScoredAt.
+ */
+import cron from "node-cron";
+import { getDb } from "./db";
+import { loans, paymentTransactions, deals } from "../drizzle/schema";
+import { eq, and, inArray, gte } from "drizzle-orm";
+
+// ─── Scoring logic ────────────────────────────────────────────────────────────
+
+interface LoanRow {
+  id: number;
+  status: string;
+  daysDelinquent: number;
+  originalPrincipal: string | null;
+  currentPrincipal: string | null;
+  interestRate: string | null;
+  fundedDate: Date | null;
+  dealLtv: string | null;
+  dealArvLtv: string | null;
+}
+
+interface PaymentRow {
+  loanId: number;
+  type: string;
+  createdAt: Date;
+}
+
+function computeRiskScore(
+  loan: LoanRow,
+  recentPayments: PaymentRow[]
+): number {
+  let score = 1;
+
+  // 1. Status component (0–3 pts)
+  if (loan.status === "default" || loan.status === "foreclosure" || loan.status === "charged_off") {
+    score += 3;
+  } else if (loan.status === "delinquent") {
+    score += 2;
+  } else if (loan.status === "active") {
+    score += 0;
+  }
+
+  // 2. Days past due component (0–3 pts)
+  const dpd = loan.daysDelinquent ?? 0;
+  if (dpd >= 90) score += 3;
+  else if (dpd >= 60) score += 2;
+  else if (dpd >= 30) score += 1;
+  else if (dpd >= 15) score += 0.5;
+
+  // 3. Payment consistency — count missed/NSF payments in last 6 months (0–2 pts)
+  const sixMonthsAgo = new Date();
+  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+  const loanPayments = recentPayments.filter(p => p.loanId === loan.id);
+  const badPayments = loanPayments.filter(
+    p => (p.type === "nsf" || p.type === "reversal") && p.createdAt >= sixMonthsAgo
+  ).length;
+  if (badPayments >= 3) score += 2;
+  else if (badPayments >= 1) score += 1;
+
+  // 4. LTV component (0–1.5 pts)
+  const ltvRaw = parseFloat(String(loan.dealLtv ?? loan.dealArvLtv ?? 0));
+  if (ltvRaw >= 85) score += 1.5;
+  else if (ltvRaw >= 75) score += 1;
+  else if (ltvRaw >= 65) score += 0.5;
+
+  // 5. Loan age — very new loans (<3 months) carry slightly higher uncertainty (0–0.5 pts)
+  if (loan.fundedDate) {
+    const ageMonths = (Date.now() - new Date(loan.fundedDate).getTime()) / (1000 * 60 * 60 * 24 * 30);
+    if (ageMonths < 3) score += 0.5;
+  }
+
+  return Math.min(10, Math.max(1, Math.round(score)));
+}
+
+// ─── Main runner ──────────────────────────────────────────────────────────────
+
+export async function runDelinquencyRiskScoringCron(): Promise<void> {
+  const db = await getDb();
+  if (!db) {
+    console.error("[DelinquencyRiskScoring] DB not available, skipping.");
+    return;
+  }
+
+  // Fetch all active/delinquent/default loans (join deals for LTV)
+  const targetLoans = await db
+    .select({
+      id: loans.id,
+      status: loans.status,
+      daysDelinquent: loans.daysDelinquent,
+      originalPrincipal: loans.originalPrincipal,
+      currentPrincipal: loans.currentPrincipal,
+      interestRate: loans.interestRate,
+      fundedDate: loans.fundedDate,
+      dealLtv: deals.ltv,
+      dealArvLtv: deals.arvLtv,
+    })
+    .from(loans)
+    .leftJoin(deals, eq(loans.dealId, deals.id))
+    .where(inArray(loans.status, ["active", "delinquent", "default"]));
+
+  if (targetLoans.length === 0) {
+    console.log("[DelinquencyRiskScoring] No loans to score.");
+    return;
+  }
+
+  const loanIds = targetLoans.map(l => l.id);
+
+  // Fetch recent payment transactions for all target loans
+  const sixMonthsAgo = new Date();
+  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+
+  const recentPayments = await db
+    .select({
+      loanId: paymentTransactions.loanId,
+      type: paymentTransactions.type,
+      createdAt: paymentTransactions.createdAt,
+    })
+    .from(paymentTransactions)
+    .where(
+      and(
+        inArray(paymentTransactions.loanId, loanIds),
+        gte(paymentTransactions.createdAt, sixMonthsAgo)
+      )
+    );
+
+  // Score and update each loan
+  let updated = 0;
+  const now = new Date();
+
+  for (const loan of targetLoans) {
+    const score = computeRiskScore(loan as LoanRow, recentPayments as PaymentRow[]);
+    await db
+      .update(loans)
+      .set({ riskScore: score, riskScoredAt: now })
+      .where(eq(loans.id, loan.id));
+    updated++;
+  }
+
+  console.log(`[DelinquencyRiskScoring] Scored ${updated} loans.`);
+}
+
+// ─── Cron registration ────────────────────────────────────────────────────────
+
+export function startDelinquencyRiskScoringCron(): void {
+  // Run nightly at 03:00 AM
+  cron.schedule("0 3 * * *", async () => {
+    console.log("[DelinquencyRiskScoring] Nightly scoring run starting...");
+    try {
+      await runDelinquencyRiskScoringCron();
+    } catch (err) {
+      console.error("[DelinquencyRiskScoring] Error:", err);
+    }
+  });
+  console.log("[DelinquencyRiskScoring] Cron scheduled — runs nightly at 03:00 AM.");
+}

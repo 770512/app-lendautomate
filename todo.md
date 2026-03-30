@@ -4983,3 +4983,9 @@
 - [ ] "Has Workout Plan" filter chip on Collections page
 - [ ] Include lastNoticeSentAt in Loans CSV export
 - [ ] "Capital call pending" badge on Collections case rows
+
+- [ ] Deal Memo Generator - backend LLM procedure + PDF generation
+- [ ] Deal Memo Generator - Generate Memo button on Deal Overview tab
+- [ ] Delinquency Risk Scoring - nightly scoring cron + loanRiskScore DB column
+- [ ] Delinquency Risk Scoring - Risk column on Loans list
+- [ ] Underwriting conversation audit log persistence

@@ -891,6 +891,9 @@ export const loans = mysqlTable("loans", {
   // SMS opt-out (TCPA compliance)
   smsOptedOut: boolean("smsOptedOut").default(false).notNull(),
   smsOptedOutAt: timestamp("smsOptedOutAt"),
+  // AI Delinquency Risk Score (1 = lowest risk, 10 = highest risk)
+  riskScore: tinyint("riskScore"),
+  riskScoredAt: timestamp("riskScoredAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [

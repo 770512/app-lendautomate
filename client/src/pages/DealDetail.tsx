@@ -127,6 +127,14 @@ export default function DealDetail() {
   const [activateLoanOpen, setActivateLoanOpen] = useState(false);
   // openCopilot deep-link: auto-open Copilot panel when ?openCopilot=1 is in the URL (e.g. from CopilotSearch Load All)
   const [showCopilot, setShowCopilot] = useState(false);
+  const [memoUrl, setMemoUrl] = useState<string | null>(null);
+  const generateMemoMutation = trpc.copilot.generateDealMemo.useMutation({
+    onSuccess: (data) => {
+      setMemoUrl(data.url);
+      toast.success('Investment memo generated — click Download to save the PDF.');
+    },
+    onError: (err) => toast.error('Failed to generate memo: ' + err.message),
+  });
   const [activeTab, setActiveTab] = useState(initialTab);
   // copilotRef: used to scrollIntoView({ behavior: 'smooth' }) after auto-opening the Copilot tab
   const copilotRef = React.useRef<HTMLDivElement>(null);
@@ -629,6 +637,28 @@ export default function DealDetail() {
         </TabsList>
         {/* Overview Tab */}
         <TabsContent value="overview">
+          {/* AI Investment Memo action bar */}
+          <div className="flex items-center justify-end gap-3 mb-4">
+            {memoUrl && (
+              <a href={memoUrl} target="_blank" rel="noopener noreferrer">
+                <Button variant="outline" size="sm" className="gap-2">
+                  <Download className="w-4 h-4" /> Download Memo PDF
+                </Button>
+              </a>
+            )}
+            <Button
+              size="sm"
+              className="gap-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white border-0"
+              disabled={generateMemoMutation.isPending}
+              onClick={() => deal && generateMemoMutation.mutate({ dealId: deal.id })}
+            >
+              {generateMemoMutation.isPending ? (
+                <><Loader2 className="w-4 h-4 animate-spin" /> Generating Memo…</>
+              ) : (
+                <><Brain className="w-4 h-4" /> Generate Investment Memo</>
+              )}
+            </Button>
+          </div>
           <div className="grid grid-cols-3 gap-6">
             {/* Borrower Info */}
             <Card>

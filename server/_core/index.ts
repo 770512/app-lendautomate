@@ -53,6 +53,7 @@ import { startHmdaValidationSnapshotCron } from "../hmda-validation-snapshot-cro
 import { startHmdaDeadlineReminderCron } from "../hmda-deadline-reminder-cron";
 import { startHmdaUserDigestCron } from "../hmda-user-digest-cron";
 import { startSupportAutoCloseCron } from "../support-auto-close-cron";
+import { startDelinquencyRiskScoringCron } from "../delinquency-risk-scoring-cron";
 import { startNotifPrefDigestCron } from "../notif-pref-digest-cron";
 import { runScheduledReengagementCron } from "../scheduled-reengagement-cron";
 import express from "express";
@@ -258,6 +259,7 @@ startHmdaValidationDigestCron();
 startHmdaValidationSnapshotCron();
 startHmdaDeadlineReminderCron();
 startHmdaUserDigestCron();
+startDelinquencyRiskScoringCron();
 setInterval(() => runScheduledReengagementCron(), 15 * 60 * 1000);
 runScheduledReengagementCron();
 

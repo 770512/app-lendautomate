@@ -13,6 +13,8 @@ import { deals, loans, dealConditions, copilotConversations, copilotExportLogs, 
 import { and, desc, eq, gte, lte, like, or, sql, inArray, count } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { requireModule } from '../_core/moduleGuard';
+import PDFDocument from 'pdfkit';
+import { storagePut } from '../storage';
 
 export const copilotRouter = router({
   /**
@@ -1876,6 +1878,8 @@ Help draft professional borrower communications when requested.`;
             content: z.string(),
           })
         ).optional().default([]),
+        /** Pass the existing conversation ID to update it; omit to create a new one */
+        conversationId: z.number().int().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -2011,7 +2015,43 @@ Guidelines:
       const llmResponse = await invokeLLM({ messages });
       const rawContent = llmResponse.choices[0]?.message?.content;
       const response = typeof rawContent === 'string' ? rawContent : 'Unable to generate response.';
-
+      // ── Audit log persistence ──────────────────────────────────────────────
+      // Persist the full conversation to copilot_conversations with
+      // contextType='underwriting' for compliance audit trail.
+      let savedConversationId: number | undefined;
+      try {
+        const allMessages = [
+          ...input.previousMessages.filter(m => m.role !== 'system'),
+          { role: 'user' as const, content: input.message },
+          { role: 'assistant' as const, content: response },
+        ];
+        const turnCount = allMessages.filter(m => m.role === 'user').length;
+        const title = `Underwriting: ${deal.loanNumber ?? `DEAL-${deal.id}`} — ${borrowerName}`;
+        if (input.conversationId) {
+          await db.update(copilotConversations)
+            .set({ messages: allMessages, turnCount, updatedAt: new Date() })
+            .where(and(
+              eq(copilotConversations.id, input.conversationId),
+              eq(copilotConversations.tenantId, ctx.user.tenantId!),
+            ));
+          savedConversationId = input.conversationId;
+        } else {
+          const [inserted] = await db.insert(copilotConversations).values({
+            tenantId: ctx.user.tenantId!,
+            userId: ctx.user.id,
+            contextType: 'underwriting',
+            contextId: deal.id,
+            messages: allMessages,
+            turnCount,
+            title,
+            tags: ['underwriting'],
+          });
+          savedConversationId = (inserted as any)?.insertId;
+        }
+      } catch (auditErr) {
+        // Non-fatal: log but do not block the response
+        console.error('[Underwriting Copilot] Audit log persistence failed:', auditErr);
+      }
       return {
         success: true,
         response,
@@ -2019,11 +2059,11 @@ Guidelines:
         loanNumber: deal.loanNumber ?? `DEAL-${deal.id}`,
         borrowerName,
         stage: deal.stage,
+        conversationId: savedConversationId,
       };
     }),
-
   /**
-   * Get stage-aware quick-action prompt chips for the Underwriting Assistant.
+   * Get stage-aware quick-action prompt chips for the Underwriting Assistant.t.
    */
   getUnderwritingPrompts: protectedProcedure
     .input(z.object({ dealId: z.number().int() }))
@@ -2072,5 +2112,242 @@ Guidelines:
       }
 
       return { chips, stage: deal.stage };
+    }),
+
+  /**
+   * Generate a full investment memo PDF for a deal.
+   * Uses the LLM to produce structured memo content, then renders it with
+   * pdfkit and uploads the PDF to S3, returning a public URL.
+   */
+  generateDealMemo: protectedProcedure
+    .input(z.object({ dealId: z.number().int() }))
+    .mutation(async ({ ctx, input }) => {
+      await requireModule(ctx, 'copilotAccess');
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 1. Load deal
+      const [deal] = await db.select().from(deals)
+        .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId!)))
+        .limit(1);
+      if (!deal) throw new TRPCError({ code: 'NOT_FOUND', message: 'Deal not found' });
+      // 2. Load conditions
+      const conditions = await db.select({
+        title: dealConditions.title,
+        status: dealConditions.status,
+        conditionType: dealConditions.conditionType,
+        category: dealConditions.category,
+      }).from(dealConditions)
+        .where(and(eq(dealConditions.dealId, input.dealId), eq(dealConditions.tenantId, ctx.user.tenantId!)))
+        .limit(30);
+      // 3. Load comparables
+      const comparables = await db.select({
+        loanNumber: deals.loanNumber,
+        loanAmount: deals.loanAmount,
+        interestRate: deals.interestRate,
+        termMonths: deals.termMonths,
+        ltv: deals.ltv,
+        propertyType: deals.propertyType,
+        loanPurpose: deals.loanPurpose,
+        creditScore: deals.creditScore,
+        fundedDate: deals.fundedDate,
+      }).from(deals)
+        .where(and(
+          eq(deals.tenantId, ctx.user.tenantId!),
+          eq(deals.productType, deal.productType ?? 'bridge'),
+          inArray(deals.stage, ['funded', 'approved', 'clear_to_close'])
+        ))
+        .orderBy(desc(deals.fundedDate))
+        .limit(5);
+      // 4. Compute metrics
+      const loanAmt = parseFloat(deal.loanAmount?.toString() ?? '0');
+      const propVal = parseFloat(deal.propertyValue?.toString() ?? '0');
+      const arv = parseFloat(deal.arv?.toString() ?? '0');
+      const computedLtv = deal.ltv ? parseFloat(deal.ltv.toString())
+        : propVal > 0 ? Math.round((loanAmt / propVal) * 10000) / 100 : null;
+      const computedArvLtv = deal.arvLtv ? parseFloat(deal.arvLtv.toString())
+        : arv > 0 ? Math.round((loanAmt / arv) * 10000) / 100 : null;
+      const borrowerName = `${deal.borrowerFirstName ?? ''} ${deal.borrowerLastName ?? ''}`.trim() || 'Borrower';
+      const loanNumber = deal.loanNumber ?? `DEAL-${deal.id}`;
+      // 5. Ask LLM to generate structured memo content
+      const memoPrompt = `You are an expert private lending investment memo writer.
+Generate a comprehensive investment memo for the following deal. Return ONLY a JSON object with this exact structure:
+{
+  "executiveSummary": "2-3 sentence summary of the deal",
+  "borrowerProfile": "3-4 sentences about borrower strength, experience, and creditworthiness",
+  "propertyAnalysis": "3-4 sentences about the property, location, and collateral quality",
+  "riskFactors": ["risk 1", "risk 2", "risk 3"],
+  "mitigants": ["mitigant 1", "mitigant 2", "mitigant 3"],
+  "comparableTransactions": "2-3 sentences comparing to similar funded deals",
+  "recommendedTerms": "2-3 sentences on recommended loan terms and any conditions",
+  "recommendation": "APPROVE | CONDITIONAL APPROVE | DECLINE",
+  "recommendationRationale": "1-2 sentences justifying the recommendation"
+}
+
+DEAL DATA:
+- Loan: ${loanNumber} | Borrower: ${borrowerName}${deal.borrowerCompany ? ` (${deal.borrowerCompany})` : ''}
+- Product: ${deal.productType ?? 'N/A'} | Purpose: ${deal.loanPurpose ?? 'N/A'} | Stage: ${deal.stage}
+- Amount: $${loanAmt.toLocaleString()} | Rate: ${deal.interestRate ? parseFloat(deal.interestRate.toString()).toFixed(2) + '%' : 'N/A'} | Term: ${deal.termMonths ?? 'N/A'} months
+- Property: ${deal.propertyAddress ?? 'N/A'}${deal.propertyCity ? ', ' + deal.propertyCity : ''}${deal.propertyState ? ', ' + deal.propertyState : ''}
+- Property Type: ${deal.propertyType ?? 'N/A'} | As-Is Value: ${propVal > 0 ? '$' + propVal.toLocaleString() : 'N/A'} | ARV: ${arv > 0 ? '$' + arv.toLocaleString() : 'N/A'}
+- LTV: ${computedLtv != null ? computedLtv.toFixed(1) + '%' : 'N/A'} | ARV-LTV: ${computedArvLtv != null ? computedArvLtv.toFixed(1) + '%' : 'N/A'}
+- Credit Score: ${deal.creditScore ?? 'N/A'} | DSCR: ${deal.dscr ? parseFloat(deal.dscr.toString()).toFixed(2) : 'N/A'}
+- Conditions: ${conditions.length} total (${conditions.filter(c => c.status === 'outstanding').length} outstanding)
+- Comparables: ${comparables.length} similar funded deals in portfolio
+- UW Notes: ${deal.uwNotes ?? 'None'}`;
+      const llmResp = await invokeLLM({
+        messages: [
+          { role: 'system', content: 'You are a private lending investment memo writer. Always respond with valid JSON only.' },
+          { role: 'user', content: memoPrompt },
+        ],
+        response_format: { type: 'json_schema', json_schema: {
+          name: 'deal_memo',
+          strict: true,
+          schema: {
+            type: 'object',
+            properties: {
+              executiveSummary: { type: 'string' },
+              borrowerProfile: { type: 'string' },
+              propertyAnalysis: { type: 'string' },
+              riskFactors: { type: 'array', items: { type: 'string' } },
+              mitigants: { type: 'array', items: { type: 'string' } },
+              comparableTransactions: { type: 'string' },
+              recommendedTerms: { type: 'string' },
+              recommendation: { type: 'string' },
+              recommendationRationale: { type: 'string' },
+            },
+            required: ['executiveSummary','borrowerProfile','propertyAnalysis','riskFactors','mitigants','comparableTransactions','recommendedTerms','recommendation','recommendationRationale'],
+            additionalProperties: false,
+          },
+        }},
+      });
+      const rawContent = llmResp.choices[0]?.message?.content ?? '{}';
+      let memo: Record<string, any>;
+      try { memo = JSON.parse(rawContent); } catch { memo = { executiveSummary: rawContent }; }
+      // 6. Render PDF with pdfkit
+      const generatedDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+      const pdfBuffer = await new Promise<Buffer>((resolve, reject) => {
+        const doc = new PDFDocument({ margin: 55, size: 'LETTER' });
+        const chunks: Buffer[] = [];
+        doc.on('data', (c: Buffer) => chunks.push(c));
+        doc.on('end', () => resolve(Buffer.concat(chunks)));
+        doc.on('error', reject);
+        const W = doc.page.width - 110; // usable width
+        const navy = '#1e3a5f';
+        const gold = '#c9a84c';
+        const gray = '#6b7280';
+        const lightGray = '#f3f4f6';
+        // Header band
+        doc.rect(0, 0, doc.page.width, 72).fill(navy);
+        doc.fillColor('white').fontSize(20).font('Helvetica-Bold').text('INVESTMENT MEMO', 55, 14, { width: W });
+        doc.fontSize(10).font('Helvetica').text(`${loanNumber}  ·  ${borrowerName}  ·  ${generatedDate}`, 55, 42, { width: W });
+        let y = 90;
+        const sectionHeader = (title: string) => {
+          if (y > 680) { doc.addPage(); y = 55; }
+          doc.rect(55, y, W, 20).fill(navy);
+          doc.fillColor('white').fontSize(10).font('Helvetica-Bold').text(title.toUpperCase(), 60, y + 5, { width: W - 10 });
+          y += 28;
+        };
+        const bodyText = (text: string) => {
+          if (y > 680) { doc.addPage(); y = 55; }
+          doc.fillColor('#1a1a1a').fontSize(9).font('Helvetica').text(text, 55, y, { width: W, lineGap: 2 });
+          y += doc.heightOfString(text, { width: W, lineGap: 2 }) + 10;
+        };
+        const bulletList = (items: string[]) => {
+          for (const item of items) {
+            if (y > 680) { doc.addPage(); y = 55; }
+            doc.fillColor(gold).fontSize(9).font('Helvetica-Bold').text('▸', 55, y, { width: 12 });
+            doc.fillColor('#1a1a1a').font('Helvetica').text(item, 72, y, { width: W - 17, lineGap: 2 });
+            y += doc.heightOfString(item, { width: W - 17, lineGap: 2 }) + 6;
+          }
+        };
+        const kv = (label: string, value: string, x2 = 200) => {
+          if (y > 680) { doc.addPage(); y = 55; }
+          doc.fillColor(gray).fontSize(8).font('Helvetica-Bold').text(label, 55, y, { width: x2 - 55 });
+          doc.fillColor('#1a1a1a').fontSize(9).font('Helvetica').text(value, x2, y, { width: W - (x2 - 55) });
+          y += 15;
+        };
+        // Deal Summary table
+        sectionHeader('Deal Summary');
+        kv('Loan Number', loanNumber);
+        kv('Borrower', borrowerName + (deal.borrowerCompany ? ` — ${deal.borrowerCompany}` : ''));
+        kv('Product / Purpose', `${deal.productType ?? '—'} / ${deal.loanPurpose ?? '—'}`);
+        kv('Loan Amount', `$${loanAmt.toLocaleString()}`);
+        kv('Interest Rate', deal.interestRate ? `${parseFloat(deal.interestRate.toString()).toFixed(2)}%` : '—');
+        kv('Term', deal.termMonths ? `${deal.termMonths} months` : '—');
+        kv('Property', `${deal.propertyAddress ?? '—'}${deal.propertyCity ? ', ' + deal.propertyCity : ''}${deal.propertyState ? ', ' + deal.propertyState : ''}`);
+        kv('Property Type', deal.propertyType ?? '—');
+        kv('As-Is Value / ARV', `${propVal > 0 ? '$' + propVal.toLocaleString() : '—'} / ${arv > 0 ? '$' + arv.toLocaleString() : '—'}`);
+        kv('LTV / ARV-LTV', `${computedLtv != null ? computedLtv.toFixed(1) + '%' : '—'} / ${computedArvLtv != null ? computedArvLtv.toFixed(1) + '%' : '—'}`);
+        kv('Credit Score', deal.creditScore?.toString() ?? '—');
+        kv('Stage', deal.stage.replace(/_/g, ' ').toUpperCase());
+        y += 6;
+        // Executive Summary
+        sectionHeader('Executive Summary');
+        bodyText(memo.executiveSummary ?? '');
+        // Borrower Profile
+        sectionHeader('Borrower Profile');
+        bodyText(memo.borrowerProfile ?? '');
+        // Property & Collateral
+        sectionHeader('Property & Collateral Analysis');
+        bodyText(memo.propertyAnalysis ?? '');
+        // Risk Factors & Mitigants
+        sectionHeader('Risk Factors');
+        bulletList(Array.isArray(memo.riskFactors) ? memo.riskFactors : []);
+        sectionHeader('Risk Mitigants');
+        bulletList(Array.isArray(memo.mitigants) ? memo.mitigants : []);
+        // Comparable Transactions
+        if (comparables.length > 0) {
+          sectionHeader('Comparable Transactions');
+          bodyText(memo.comparableTransactions ?? '');
+          // Mini table of comps
+          const colW = Math.floor(W / 5);
+          const headers = ['Loan #', 'Amount', 'Rate', 'LTV', 'Type'];
+          doc.rect(55, y, W, 16).fill(lightGray);
+          headers.forEach((h, i) => {
+            doc.fillColor(navy).fontSize(7.5).font('Helvetica-Bold')
+              .text(h, 55 + i * colW, y + 4, { width: colW });
+          });
+          y += 18;
+          for (const c of comparables) {
+            if (y > 700) { doc.addPage(); y = 55; }
+            const row = [
+              c.loanNumber ?? '—',
+              c.loanAmount ? `$${parseFloat(c.loanAmount.toString()).toLocaleString()}` : '—',
+              c.interestRate ? `${parseFloat(c.interestRate.toString()).toFixed(2)}%` : '—',
+              c.ltv ? `${parseFloat(c.ltv.toString()).toFixed(1)}%` : '—',
+              c.propertyType ?? '—',
+            ];
+            row.forEach((v, i) => {
+              doc.fillColor('#1a1a1a').fontSize(8).font('Helvetica')
+                .text(v, 55 + i * colW, y, { width: colW });
+            });
+            y += 14;
+          }
+          y += 8;
+        }
+        // Recommended Terms
+        sectionHeader('Recommended Terms & Conditions');
+        bodyText(memo.recommendedTerms ?? '');
+        // Recommendation box
+        y += 4;
+        if (y > 640) { doc.addPage(); y = 55; }
+        const recColor = (memo.recommendation ?? '').includes('DECLINE') ? '#dc2626'
+          : (memo.recommendation ?? '').includes('CONDITIONAL') ? '#d97706' : '#16a34a';
+        doc.rect(55, y, W, 50).fill(recColor);
+        doc.fillColor('white').fontSize(14).font('Helvetica-Bold')
+          .text(memo.recommendation ?? 'PENDING REVIEW', 65, y + 8, { width: W - 20 });
+        doc.fontSize(8.5).font('Helvetica')
+          .text(memo.recommendationRationale ?? '', 65, y + 28, { width: W - 20 });
+        y += 62;
+        // Footer
+        doc.fillColor(gray).fontSize(7).font('Helvetica')
+          .text(`CONFIDENTIAL — Generated by LendAutomate AI  ·  ${generatedDate}  ·  For internal use only`, 55, doc.page.height - 35, { width: W, align: 'center' });
+        doc.end();
+      });
+      // 7. Upload to S3
+      const suffix = Date.now().toString(36);
+      const fileKey = `deal-memos/${ctx.user.tenantId}/${loanNumber.replace(/[^a-zA-Z0-9-]/g, '-')}-memo-${suffix}.pdf`;
+      const { url } = await storagePut(fileKey, pdfBuffer, 'application/pdf');
+      return { success: true, url, loanNumber, borrowerName };
     }),
 });

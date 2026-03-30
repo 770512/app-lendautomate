@@ -428,6 +428,7 @@ export default function Loans() {
                       )}
                     </span>
                   </TableHead>
+                  <TableHead title="AI-computed delinquency risk score (1=low, 10=high), updated nightly">Risk</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
@@ -557,6 +558,19 @@ export default function Loans() {
                         const daysSince = Math.floor((Date.now() - new Date(loanAny.lastNoticeSentAt).getTime()) / 86_400_000);
                         const color = daysSince > 14 ? 'text-red-600 font-semibold' : daysSince > 7 ? 'text-amber-600 font-medium' : 'text-emerald-600';
                         return <span className={`text-xs ${color}`}>{daysSince}d ago</span>;
+                      })()}
+                    </TableCell>
+                    <TableCell>
+                      {(() => {
+                        const rs = (loan as any).riskScore as number | null;
+                        if (!rs) return <span className="text-xs text-muted-foreground">—</span>;
+                        const color = rs >= 8 ? 'bg-red-100 text-red-700 border-red-200' : rs >= 6 ? 'bg-amber-100 text-amber-700 border-amber-200' : rs >= 4 ? 'bg-yellow-100 text-yellow-700 border-yellow-200' : 'bg-emerald-100 text-emerald-700 border-emerald-200';
+                        const label = rs >= 8 ? 'High' : rs >= 6 ? 'Med' : rs >= 4 ? 'Mod' : 'Low';
+                        return (
+                          <span className={`inline-flex items-center gap-1 text-xs font-semibold px-1.5 py-0.5 rounded border ${color}`} title={`AI Risk Score: ${rs}/10 — updated nightly`}>
+                            {rs}<span className="font-normal opacity-60">/{label}</span>
+                          </span>
+                        );
                       })()}
                     </TableCell>
                     <TableCell>
