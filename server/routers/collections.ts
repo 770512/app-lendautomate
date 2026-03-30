@@ -11,6 +11,7 @@ import {
   users,
   posCases,
   collectionsRebalanceLog,
+  delinquencyNotices,
 } from "../../drizzle/schema";
 import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import {
@@ -153,6 +154,16 @@ const casesRouter = router({
           originalPrincipal: loans.originalPrincipal,
           // Assignee info
           assigneeName: users.name,
+          // Latest workout plan from delinquency notices
+          latestWorkoutPlan: sql<string | null>`(
+            SELECT dn.workoutPlan
+            FROM delinquency_notices dn
+            WHERE dn.loanId = ${collectionCases.loanId}
+              AND dn.workoutPlan IS NOT NULL
+              AND dn.workoutPlan != ''
+            ORDER BY dn.sentAt DESC
+            LIMIT 1
+          )`,
         })
         .from(collectionCases)
         .leftJoin(loans, eq(collectionCases.loanId, loans.id))

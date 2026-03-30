@@ -4975,3 +4975,8 @@
 - [x] Workout Plan column in Delinquency Log tab on LoanDetail
 - [x] "No notice in 14+ days" quick-filter chip on Loans list
 - [x] Extend CapitalCallDeadlineReminder cron to tenant 270001
+
+## Follow-up Improvements (Mar 30 2026 - batch 2)
+- [ ] Workout Plan column on Collections page
+- [ ] Fix capital call reminder email URL to /fund-management/capital-calls
+- [ ] Sortable Last Notice column on Loans list

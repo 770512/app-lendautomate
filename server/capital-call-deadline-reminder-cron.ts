@@ -127,7 +127,7 @@ export async function runCapitalCallDeadlineReminderCron(): Promise<void> {
           for (const investor of investorRows) {
             if (investor.hasResponded || !investor.investorEmail) continue;
 
-            const portalUrl = `${portalBaseUrl}/investor/capital-calls?callId=${call.id}`;
+            const portalUrl = `${portalBaseUrl}/fund-management/capital-calls?callId=${call.id}`;
             const email = buildInvestorDeadlineEmail({
               investorName: investor.investorName,
               referenceCode: call.referenceCode,
@@ -225,7 +225,7 @@ export async function runCapitalCallDeadlineReminderCron(): Promise<void> {
               dueDate: call.dueDate,
               amountCalled: call.amountCalled,
               loanNumber: null,
-              portalUrl: `${portalBaseUrl}/investor/capital-calls?callId=${call.id}`,
+              portalUrl: `${portalBaseUrl}/fund-management/capital-calls?callId=${call.id}`,
               lenderName: tenant.name ?? "Your Lender",
             });
             void sendEmail({ to: inv.email, subject: email.subject, html: email.html });

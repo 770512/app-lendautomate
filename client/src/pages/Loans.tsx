@@ -84,6 +84,8 @@ export default function Loans() {
   const [maturitySort, setMaturitySort] = useState<"asc" | "desc" | null>(null);
   // "No notice in 14+ days" quick-filter chip
   const [noNotice14, setNoNotice14] = useState(false);
+  // Sort state for Last Notice column
+  const [noticeSort, setNoticeSort] = useState<"asc" | "desc" | null>(null);
 
   // Read ?filter=maturing from URL on mount
   useEffect(() => {
@@ -191,6 +193,16 @@ export default function Loans() {
         const daysA = a.maturityDate ? Math.ceil((new Date(a.maturityDate).getTime() - Date.now()) / 86_400_000) : Infinity;
         const daysB = b.maturityDate ? Math.ceil((new Date(b.maturityDate).getTime() - Date.now()) / 86_400_000) : Infinity;
         return maturitySort === "asc" ? daysA - daysB : daysB - daysA;
+      });
+    }
+    // Sort by last notice (desc = most overdue first, asc = most recently notified first)
+    if (noticeSort) {
+      list = [...list].sort((a, b) => {
+        const aTs = (a as any).lastNoticeSentAt;
+        const bTs = (b as any).lastNoticeSentAt;
+        const daysA = aTs ? Math.floor((Date.now() - new Date(aTs).getTime()) / 86_400_000) : Infinity;
+        const daysB = bTs ? Math.floor((Date.now() - new Date(bTs).getTime()) / 86_400_000) : Infinity;
+        return noticeSort === "desc" ? daysB - daysA : daysA - daysB;
       });
     }
     return list;
@@ -390,7 +402,24 @@ export default function Loans() {
                       )}
                     </span>
                   </TableHead>
-                  <TableHead>Last Notice</TableHead>
+                  <TableHead
+                    className="cursor-pointer select-none whitespace-nowrap"
+                    onClick={() => {
+                      setMaturitySort(null);
+                      setNoticeSort((prev) => prev === "desc" ? "asc" : "desc");
+                    }}
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      Last Notice
+                      {noticeSort === "asc" ? (
+                        <ChevronUp className="h-3.5 w-3.5 text-primary" />
+                      ) : noticeSort === "desc" ? (
+                        <ChevronDown className="h-3.5 w-3.5 text-primary" />
+                      ) : (
+                        <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground/50" />
+                      )}
+                    </span>
+                  </TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>

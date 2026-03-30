@@ -702,6 +702,7 @@ type CaseItem = {
   totalOwed?: string | number | null;
   totalCollected?: string | number | null;
   assigneeName?: string | null;
+  latestWorkoutPlan?: string | null;
 };
 
 type CollectionCaseRowProps = {
@@ -753,6 +754,18 @@ function CollectionCaseRowInner({ c, sharedLoanIds, selectedRows, toggleRow, onO
       <TableCell className="text-sm">{fmt(c.totalOwed)}</TableCell>
       <TableCell className="text-sm text-green-700">{fmt(c.totalCollected)}</TableCell>
       <TableCell className="text-sm text-muted-foreground">{c.assigneeName ?? "—"}</TableCell>
+      <TableCell className="max-w-[200px]">
+        {c.latestWorkoutPlan ? (
+          <span
+            className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-2 py-0.5 inline-block max-w-full truncate"
+            title={c.latestWorkoutPlan}
+          >
+            {c.latestWorkoutPlan.length > 60 ? c.latestWorkoutPlan.slice(0, 60) + "…" : c.latestWorkoutPlan}
+          </span>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        )}
+      </TableCell>
       <TableCell>
         <Button size="sm" variant="ghost" className="h-7">
           <ChevronRight className="w-4 h-4" />
@@ -1601,6 +1614,7 @@ export default function Collections() {
                     <TableHead>Owed</TableHead>
                     <TableHead>Collected</TableHead>
                     <TableHead>Assigned To</TableHead>
+                    <TableHead>Workout Plan</TableHead>
                     <TableHead></TableHead>
                   </TableRow>
                 </TableHeader>
