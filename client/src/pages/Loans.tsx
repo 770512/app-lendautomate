@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/table";
 import {
   DollarSign, TrendingUp, AlertTriangle, CheckCircle,
-  Search, Eye, FileText, Download, MessageSquare, ChevronDown, ChevronUp, ChevronsUpDown, ShieldAlert,
+  Search, Eye, FileText, Download, Mail, MessageSquare, ChevronDown, ChevronUp, ChevronsUpDown, ShieldAlert,
 } from "lucide-react"
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useMemo } from "react";
@@ -82,6 +82,8 @@ export default function Loans() {
   const limit = 20;
   // Sort state for Days Until Maturity column
   const [maturitySort, setMaturitySort] = useState<"asc" | "desc" | null>(null);
+  // "No notice in 14+ days" quick-filter chip
+  const [noNotice14, setNoNotice14] = useState(false);
 
   // Read ?filter=maturing from URL on mount
   useEffect(() => {
@@ -174,6 +176,14 @@ export default function Loans() {
       : loans;
     if (suspiciousOnly) {
       list = list.filter((l) => suspiciousLoanIds.has(l.id));
+    }
+    if (noNotice14) {
+      const cutoff = Date.now() - 14 * 86_400_000;
+      list = list.filter((l) => {
+        const loanAny = l as any;
+        if (!loanAny.lastNoticeSentAt) return true; // never had a notice
+        return new Date(loanAny.lastNoticeSentAt).getTime() < cutoff;
+      });
     }
     // Sort by days until maturity if active
     if (maturitySort) {
@@ -285,6 +295,16 @@ export default function Loans() {
           {maturingSoon && <span className="ml-1 opacity-80">({maturityAlertDays}d)</span>}
         </button>
         <button
+          onClick={() => { setNoNotice14((v) => !v); setOffset(0); }}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+            noNotice14
+              ? "bg-rose-600 text-white border-rose-600"
+              : "bg-background text-muted-foreground border-border hover:border-rose-400/50"
+          }`}
+        >
+          <Mail className="h-3 w-3" /> No notice in 14+ days
+        </button>
+        <button
           data-testid="filter-suspicious"
           onClick={() => { setSuspiciousOnly(true); setMaturingSoon(false); setStatus("all"); setOffset(0); }}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
@@ -370,8 +390,8 @@ export default function Loans() {
                       )}
                     </span>
                   </TableHead>
+                  <TableHead>Last Notice</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="text-center">Last Notice</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -494,18 +514,18 @@ export default function Loans() {
                       })()}
                     </TableCell>
                     <TableCell>
+                      {(() => {
+                        const loanAny = loan as any;
+                        if (!loanAny.lastNoticeSentAt) return <span className="text-muted-foreground text-xs">—</span>;
+                        const daysSince = Math.floor((Date.now() - new Date(loanAny.lastNoticeSentAt).getTime()) / 86_400_000);
+                        const color = daysSince > 14 ? 'text-red-600 font-semibold' : daysSince > 7 ? 'text-amber-600 font-medium' : 'text-emerald-600';
+                        return <span className={`text-xs ${color}`}>{daysSince}d ago</span>;
+                      })()}
+                    </TableCell>
+                    <TableCell>
                       <Badge className={STATUS_COLORS[loan.status ?? "active"] ?? ""}>
                         {(loan.status ?? "active").replace("_", " ")}
                       </Badge>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      {(() => {
-                        const lastNotice = (loan as any).lastNoticeSentAt;
-                        if (!lastNotice) return <span className="text-xs text-muted-foreground">—</span>;
-                        const d = Math.floor((Date.now() - new Date(lastNotice).getTime()) / 86_400_000);
-                        const cls = d <= 7 ? 'text-emerald-700' : d <= 14 ? 'text-amber-700' : 'text-red-700';
-                        return <span className={`text-xs font-medium ${cls}`}>{d}d ago</span>;
-                      })()}
                     </TableCell>
                     <TableCell className="text-right">
                       <Link href={`/loans/${loan.id}`}>

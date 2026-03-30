@@ -6535,6 +6535,7 @@ export const delinquencyNotices = mysqlTable("delinquency_notices", {
   sentBy: varchar("sentBy", { length: 255 }).notNull(),
   sentAt: timestamp("sentAt").defaultNow().notNull(),
   notes: text("notes"),
+  workoutPlan: text("workoutPlan"),
 }, (t) => [
   index("idx_dn_loanId").on(t.loanId),
   index("idx_dn_tenantId").on(t.tenantId),

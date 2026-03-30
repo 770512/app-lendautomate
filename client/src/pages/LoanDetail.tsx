@@ -577,6 +577,8 @@ export default function LoanDetail() {
   const [payReqReviewOpen, setPayReqReviewOpen] = useState(false);
   const [selectedPayReq, setSelectedPayReq] = useState<any>(null);
   const [payReqNote, setPayReqNote] = useState("");
+  const [delinquencyNoticeOpen, setDelinquencyNoticeOpen] = useState(false);
+  const [delinquencyWorkoutPlan, setDelinquencyWorkoutPlan] = useState("");
   const { data: paymentRequestsData, refetch: refetchPaymentRequests } = trpc.borrower.getPaymentRequests.useQuery(
     { tenantId: loan?.tenantId ?? 0, loanId: loanId },
     { enabled: loanId > 0 }
@@ -710,21 +712,6 @@ export default function LoanDetail() {
     onSuccess: () => {
       toast.success("Delinquency notice sent — owner notified.");
       utils.servicing.getDelinquencyNotices.invalidate({ loanId });
-    },
-    onError: (e) => toast.error(e.message),
-  });
-
-  const [resolveDelinquencyOpen, setResolveDelinquencyOpen] = useState(false);
-  const [resolveNotes, setResolveNotes] = useState("");
-  const [resolveWorkoutPlan, setResolveWorkoutPlan] = useState("");
-  const resolveDelinquencyMutation = trpc.servicing.resolveDelinquency.useMutation({
-    onSuccess: () => {
-      toast.success("Delinquency resolved — loan returned to active status.");
-      utils.servicing.getLoan.invalidate({ id: loanId });
-      utils.servicing.getDelinquencyNotices.invalidate({ loanId });
-                      setResolveDelinquencyOpen(false);
-                      setResolveNotes("");
-                      setResolveWorkoutPlan("");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -934,81 +921,63 @@ export default function LoanDetail() {
 
           {/* Send Delinquency Notice — only shown when loan is in default or delinquent status */}
           {(loan.status === "default" || loan.status === "delinquent") && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-red-300 text-red-700 hover:bg-red-50"
-              disabled={sendDelinquencyReminderMutation.isPending}
-              onClick={() => sendDelinquencyReminderMutation.mutate({
-                loanId: loan.id,
-                loanNumber: loan.loanNumber ?? "",
-                borrowerName: `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim(),
-                borrowerEmail: loan.borrowerEmail ?? null,
-                outstanding: parseFloat(loan.accruedInterest ?? "0"),
-                daysPastDue: loan.daysDelinquent ?? 0,
-              })}
-            >
-              <Mail className="h-4 w-4 mr-1" />
-              {sendDelinquencyReminderMutation.isPending ? "Sending..." : "Send Delinquency Notice"}
-            </Button>
-          )}
-
-          {/* Resolve Delinquency — transitions loan back to active */}
-          {(loan.status === "default" || loan.status === "delinquent") && (
-            <Dialog open={resolveDelinquencyOpen} onOpenChange={setResolveDelinquencyOpen}>
-              <DialogTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="border-green-400 text-green-700 hover:bg-green-50"
-                >
-                  <CheckCircle2 className="h-4 w-4 mr-1" />
-                  Resolve Delinquency
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Resolve Delinquency</DialogTitle>
-                  <DialogDescription>
-                    This will transition loan <strong>{loan.loanNumber}</strong> from <span className="text-red-600 font-medium">{loan.status}</span> back to <span className="text-green-600 font-medium">active</span> and log a resolution entry in the Delinquency Log.
-                  </DialogDescription>
-                </DialogHeader>
-                <div className="space-y-4 pt-1">
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium">Resolution Notes <span className="text-muted-foreground">(optional)</span></label>
-                    <textarea
-                      className="w-full border rounded-md px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring"
-                      rows={3}
-                      placeholder="e.g. Borrower made full payment on outstanding balance via wire transfer."
-                      value={resolveNotes}
-                      onChange={(e) => setResolveNotes(e.target.value)}
-                    />
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-red-300 text-red-700 hover:bg-red-50"
+                onClick={() => { setDelinquencyWorkoutPlan(""); setDelinquencyNoticeOpen(true); }}
+              >
+                <Mail className="h-4 w-4 mr-1" />
+                Send Delinquency Notice
+              </Button>
+              <Dialog open={delinquencyNoticeOpen} onOpenChange={setDelinquencyNoticeOpen}>
+                <DialogContent className="max-w-md">
+                  <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                      <Mail className="h-5 w-5 text-red-600" />
+                      Send Delinquency Notice
+                    </DialogTitle>
+                  </DialogHeader>
+                  <div className="space-y-4 py-2">
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800 space-y-1">
+                      <div className="flex justify-between"><span className="font-medium">Outstanding:</span><span>${parseFloat(loan.accruedInterest ?? "0").toLocaleString("en-US", { minimumFractionDigits: 2 })}</span></div>
+                      <div className="flex justify-between"><span className="font-medium">Days Past Due:</span><span>{loan.daysDelinquent ?? 0}d</span></div>
+                    </div>
+                    <div>
+                      <Label className="text-sm font-medium">Workout Plan <span className="text-muted-foreground font-normal">(optional)</span></Label>
+                      <Textarea
+                        className="mt-1.5"
+                        rows={3}
+                        placeholder="e.g. 6-month forbearance agreed. Borrower to resume payments May 1 with $5K/mo catch-up..."
+                        value={delinquencyWorkoutPlan}
+                        onChange={(e) => setDelinquencyWorkoutPlan(e.target.value)}
+                      />
+                    </div>
                   </div>
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium">Workout Plan <span className="text-muted-foreground">(optional)</span></label>
-                    <p className="text-xs text-muted-foreground">Capture any repayment terms, forbearance agreement, or recovery strategy for the audit trail.</p>
-                    <textarea
-                      className="w-full border rounded-md px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring"
-                      rows={3}
-                      placeholder="e.g. 6-month forbearance agreed. Borrower to resume payments on May 1, 2026 with $5,000/mo catch-up payments."
-                      value={resolveWorkoutPlan}
-                      onChange={(e) => setResolveWorkoutPlan(e.target.value)}
-                    />
+                  <div className="flex justify-end gap-2 pt-2">
+                    <Button variant="outline" onClick={() => setDelinquencyNoticeOpen(false)}>Cancel</Button>
+                    <Button
+                      className="bg-red-600 hover:bg-red-700 text-white"
+                      disabled={sendDelinquencyReminderMutation.isPending}
+                      onClick={() => {
+                        sendDelinquencyReminderMutation.mutate({
+                          loanId: loan.id,
+                          loanNumber: loan.loanNumber ?? "",
+                          borrowerName: `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim(),
+                          borrowerEmail: loan.borrowerEmail ?? null,
+                          outstanding: parseFloat(loan.accruedInterest ?? "0"),
+                          daysPastDue: loan.daysDelinquent ?? 0,
+                          workoutPlan: delinquencyWorkoutPlan.trim() || undefined,
+                        }, { onSuccess: () => setDelinquencyNoticeOpen(false) });
+                      }}
+                    >
+                      {sendDelinquencyReminderMutation.isPending ? "Sending..." : "Send Notice"}
+                    </Button>
                   </div>
-                </div>
-                <DialogFooter className="pt-2">
-                  <Button variant="outline" onClick={() => setResolveDelinquencyOpen(false)}>Cancel</Button>
-                  <Button
-                    className="bg-green-600 hover:bg-green-700 text-white"
-                    disabled={resolveDelinquencyMutation.isPending}
-                    onClick={() => resolveDelinquencyMutation.mutate({ loanId: loan.id, resolutionNotes: resolveNotes || undefined, workoutPlan: resolveWorkoutPlan || undefined })}
-                  >
-                    <CheckCircle2 className="h-4 w-4 mr-1" />
-                    {resolveDelinquencyMutation.isPending ? "Resolving..." : "Confirm Resolution"}
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+                </DialogContent>
+              </Dialog>
+            </>
           )}
 
           {/* Late Fee */}
@@ -2196,37 +2165,6 @@ export default function LoanDetail() {
                 <h3 className="text-base font-semibold">Delinquency Notice Log</h3>
                 <p className="text-sm text-muted-foreground mt-0.5">Audit trail of all delinquency notices sent for this loan</p>
               </div>
-              {delinquencyNoticesList.length > 0 && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const headers = ["#", "Date Sent", "Time", "Sent By", "Recipient Email", "Outstanding ($)", "Days Past Due", "Notes"];
-                    const rows = [...delinquencyNoticesList].reverse().map((n, idx) => [
-                      idx + 1,
-                      new Date(n.sentAt).toLocaleDateString(),
-                      new Date(n.sentAt).toLocaleTimeString(),
-                      n.sentBy,
-                      n.borrowerEmail ?? "",
-                      Number(n.outstanding).toFixed(2),
-                      n.daysPastDue,
-                      (n.notes ?? "").replace(/,/g, ";"),
-                    ]);
-                    const csv = [headers, ...rows].map(r => r.join(",")).join("\n");
-                    const blob = new Blob([csv], { type: "text/csv" });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = `delinquency-log-${loan.loanNumber ?? loanId}-${new Date().toISOString().slice(0,10)}.csv`;
-                    a.click();
-                    URL.revokeObjectURL(url);
-                    toast.success("Delinquency log exported as CSV.");
-                  }}
-                >
-                  <svg className="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
-                  Download Log as CSV
-                </Button>
-              )}
             </div>
             {delinquencyNoticesList.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-center">
@@ -2248,6 +2186,7 @@ export default function LoanDetail() {
                       <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">Outstanding</th>
                       <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">Days Past Due</th>
                       <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Notes</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Workout Plan</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
@@ -2280,6 +2219,20 @@ export default function LoanDetail() {
                         </td>
                         <td className="px-4 py-3 text-muted-foreground max-w-xs truncate" title={notice.notes ?? undefined}>
                           {notice.notes ?? "—"}
+                        </td>
+                        <td className="px-4 py-3 max-w-xs">
+                          {(notice as any).workoutPlan ? (
+                            <span className="inline-flex items-start gap-1">
+                              <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
+                              <span className="text-emerald-800 text-xs leading-relaxed" title={(notice as any).workoutPlan}>
+                                {(notice as any).workoutPlan.length > 80
+                                  ? (notice as any).workoutPlan.slice(0, 80) + "…"
+                                  : (notice as any).workoutPlan}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
                         </td>
                       </tr>
                     ))}

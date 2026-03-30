@@ -1,0 +1,19 @@
+{
+  "query": "SELECT id, callNumber, totalAmount, amountCalled, dueDate, status, tenantId FROM capital_calls WHERE tenantId = 270001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, callNumber, totalAmount, amountCalled, dueDate, status, tenantId FROM capital_calls WHERE tenantId = 270001;",
+  "rows": [
+    {
+      "id": "270001",
+      "callNumber": "1",
+      "totalAmount": "500000.00",
+      "amountCalled": "500000.00",
+      "dueDate": "2026-04-13 00:52:30",
+      "status": "issued",
+      "tenantId": "270001"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tcallNumber\ttotalAmount\tamountCalled\tdueDate\tstatus\ttenantId\n270001\t1\t500000.00\t500000.00\t2026-04-13 00:52:30\tissued\t270001\n",
+  "stderr": "",
+  "execution_time_ms": 1651
+}

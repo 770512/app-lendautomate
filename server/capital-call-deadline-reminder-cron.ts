@@ -8,8 +8,12 @@
 
 import cron from "node-cron";
 import { getDb } from "./db";
-import { tenants, tenantSettings, trancheCapitalCalls, trancheCapitalCallResponses, trancheInvestors } from "../drizzle/schema";
-import { eq, and } from "drizzle-orm";
+import {
+  tenants, tenantSettings,
+  trancheCapitalCalls, trancheCapitalCallResponses, trancheInvestors,
+  capitalCalls, capitalCallResponses, investors,
+} from "../drizzle/schema";
+import { eq, and, inArray } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 import { notifyOwner } from "./_core/notification";
 import {
@@ -148,6 +152,91 @@ export async function runCapitalCallDeadlineReminderCron(): Promise<void> {
       }
     } catch (tenantErr) {
       console.error(`[CapitalCallDeadlineReminder] Error for tenant ${tenant.id}:`, tenantErr);
+    }
+  }
+
+  // ─── Fund Management capital_calls (second system) ──────────────────────────
+  for (const tenant of activeTenants) {
+    try {
+      const tsRows = await db
+        .select({ settings: tenantSettings.settings })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, tenant.id))
+        .limit(1);
+      const settings = (tsRows[0]?.settings as Record<string, unknown> | null) ?? null;
+      const leadTimeDays = getCapitalCallLeadTimeDays(settings);
+
+      const rawCalls = await db
+        .select({
+          id: capitalCalls.id,
+          callNumber: capitalCalls.callNumber,
+          dueDate: capitalCalls.dueDate,
+          status: capitalCalls.status,
+          amountCalled: capitalCalls.amountCalled,
+          fundId: capitalCalls.fundId,
+        })
+        .from(capitalCalls)
+        .where(and(eq(capitalCalls.tenantId, tenant.id)));
+
+      const callsInWindow = filterCallsNeedingReminder(
+        rawCalls.map(c => ({
+          id: c.id,
+          referenceCode: `CC-${c.callNumber}`,
+          dueDate: c.dueDate,
+          status: c.status,
+          amountCalled: Number(c.amountCalled ?? 0),
+          loanNumber: null,
+        })),
+        leadTimeDays
+      );
+
+      if (callsInWindow.length === 0) continue;
+
+      const portalBaseUrl = process.env.VITE_FRONTEND_FORGE_API_URL
+        ? process.env.VITE_FRONTEND_FORGE_API_URL.replace("/api", "")
+        : "https://app.lendautomate.com";
+
+      for (const call of callsInWindow) {
+        try {
+          // Get pending responses for this call (investors who haven't paid)
+          const responses = await db
+            .select({
+              investorId: capitalCallResponses.investorId,
+              status: capitalCallResponses.status,
+              amountDue: capitalCallResponses.amountDue,
+            })
+            .from(capitalCallResponses)
+            .where(eq(capitalCallResponses.capitalCallId, call.id));
+
+          const pendingResponses = responses.filter(r => r.status === "pending" || r.status === "overdue");
+          if (pendingResponses.length === 0) continue;
+
+          const investorIds = pendingResponses.map(r => r.investorId);
+          const investorRows = await db
+            .select({ id: investors.id, name: investors.name, email: investors.email })
+            .from(investors)
+            .where(and(eq(investors.tenantId, tenant.id), inArray(investors.id, investorIds)));
+
+          for (const inv of investorRows) {
+            if (!inv.email) continue;
+            const email = buildInvestorDeadlineEmail({
+              investorName: inv.name,
+              referenceCode: call.referenceCode,
+              dueDate: call.dueDate,
+              amountCalled: call.amountCalled,
+              loanNumber: null,
+              portalUrl: `${portalBaseUrl}/investor/capital-calls?callId=${call.id}`,
+              lenderName: tenant.name ?? "Your Lender",
+            });
+            void sendEmail({ to: inv.email, subject: email.subject, html: email.html });
+            totalEmailed++;
+          }
+        } catch (callErr) {
+          console.error(`[CapitalCallDeadlineReminder][FundMgmt] Error for call ${call.id}:`, callErr);
+        }
+      }
+    } catch (tenantErr) {
+      console.error(`[CapitalCallDeadlineReminder][FundMgmt] Error for tenant ${tenant.id}:`, tenantErr);
     }
   }
 

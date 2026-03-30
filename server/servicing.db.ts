@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, lte, sql } from "drizzle-orm";
 import { getDb } from "./db";
 import {
   InsertLoan,
@@ -68,33 +68,11 @@ export async function listLoans(tenantId: number, opts: {
   }
 
   const rows = await db.select({
-    id: loans.id,
-    tenantId: loans.tenantId,
-    dealId: loans.dealId,
-    loanNumber: loans.loanNumber,
-    status: loans.status,
-    productType: loans.productType,
-    borrowerFirstName: loans.borrowerFirstName,
-    borrowerLastName: loans.borrowerLastName,
-    borrowerEmail: loans.borrowerEmail,
-    borrowerPhone: loans.borrowerPhone,
-    currentPrincipal: loans.currentPrincipal,
-    originalPrincipal: loans.originalPrincipal,
-    interestRate: loans.interestRate,
-    maturityDate: loans.maturityDate,
-    fundedDate: loans.fundedDate,
-    nextPaymentDate: loans.nextPaymentDate,
-    daysDelinquent: loans.daysDelinquent,
-    accruedInterest: loans.accruedInterest,
-    propertyState: loans.propertyState,
-    propertyAddress: loans.propertyAddress,
-    propertyCity: loans.propertyCity,
-    propertyZip: loans.propertyZip,
-    ltv: loans.ltv,
-    assignedSV: loans.assignedSV,
-    createdAt: loans.createdAt,
-    updatedAt: loans.updatedAt,
-    lastNoticeSentAt: sql<string | null>`(SELECT MAX(dn.sentAt) FROM delinquency_notices dn WHERE dn.loanId = ${loans.id} AND dn.tenantId = ${loans.tenantId})`,
+    ...getTableColumns(loans),
+    lastNoticeSentAt: sql<Date | null>`(
+      SELECT MAX(dn.sentAt) FROM delinquency_notices dn
+      WHERE dn.loanId = ${loans.id} AND dn.tenantId = ${loans.tenantId}
+    )`,
   }).from(loans)
     .where(and(...conditions))
     .orderBy(desc(loans.createdAt))
@@ -138,7 +116,6 @@ export async function getDelinquentScheduleItems(tenantId: number) {
       loanStatus: loans.status,
       daysDelinquent: loans.daysDelinquent,
       currentPrincipal: loans.currentPrincipal,
-      lastNoticeSentAt: sql<string | null>`(SELECT MAX(dn.sentAt) FROM delinquency_notices dn WHERE dn.loanId = ${loanSchedule.loanId} AND dn.tenantId = ${loanSchedule.tenantId})`,
     })
     .from(loanSchedule)
     .innerJoin(loans, eq(loanSchedule.loanId, loans.id))

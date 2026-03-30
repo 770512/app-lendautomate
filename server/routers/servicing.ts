@@ -816,6 +816,7 @@ export const servicingRouter = router({
       borrowerEmail: z.string().nullable().optional(),
       outstanding: z.number(),
       daysPastDue: z.number(),
+      workoutPlan: z.string().max(2000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
@@ -836,6 +837,7 @@ export const servicingRouter = router({
         daysPastDue: input.daysPastDue,
         sentBy: ctx.user.name ?? ctx.user.email ?? "Unknown",
         notes: `Delinquency notice sent via Loan Servicing — ${input.daysPastDue} days past due, $${input.outstanding.toLocaleString("en-US", { minimumFractionDigits: 2 })} outstanding.`,
+        workoutPlan: input.workoutPlan ?? null,
       });
       await notifyOwner({
         title: `Delinquency Reminder Sent — Loan ${input.loanNumber}`,
@@ -1361,95 +1363,6 @@ export const servicingRouter = router({
       return { emailHtml, subject, toEmail, loanNumber, borrowerName, payoffAmt, goodThrough, perDiem, lenderName, letterUrl };
     }),
 
-  // ── Resolve Delinquency (delinquent → active, logs resolution entry) ─────────
-  resolveDelinquency: protectedProcedure
-    .input(z.object({
-      loanId: z.number().int().positive(),
-      resolutionNotes: z.string().optional(),
-      workoutPlan: z.string().optional(),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
-      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
-      const db = getDb();
-      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
-      // Verify loan belongs to tenant and is delinquent/default
-      const loan = await getLoanById(input.loanId, tenantId);
-      if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
-      if (!['delinquent', 'default'].includes(loan.status ?? '')) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Loan is not in delinquent or default status" });
-      }
-      // Transition loan status back to active
-      await db.update(loans)
-        .set({ status: 'active' })
-        .where(and(eq(loans.id, input.loanId), eq(loans.tenantId, tenantId)));
-      // Log a resolution entry in the delinquency_notices audit table
-      const resolvedBy = ctx.user.name ?? ctx.user.email ?? "Unknown";
-      const workoutSuffix = input.workoutPlan ? `\nWorkout Plan: ${input.workoutPlan}` : '';
-      const notes = input.resolutionNotes
-        ? `RESOLVED — ${input.resolutionNotes}${workoutSuffix}`
-        : `RESOLVED — Delinquency cleared and loan returned to active status by ${resolvedBy}.${workoutSuffix}`;
-      await db.insert(delinquencyNotices).values({
-        tenantId,
-        loanId: input.loanId,
-        loanNumber: loan.loanNumber ?? '',
-        borrowerName: loan.borrowerName ?? '',
-        borrowerEmail: loan.borrowerEmail ?? null,
-        outstanding: '0.00',
-        daysPastDue: 0,
-        sentBy: resolvedBy,
-        notes,
-      });
-      await notifyOwner({
-        title: `Delinquency Resolved — Loan ${loan.loanNumber}`,
-        content: `Loan ${loan.loanNumber} (${loan.borrowerName}) has been resolved and returned to active status by ${resolvedBy}.${input.resolutionNotes ? ` Notes: ${input.resolutionNotes}` : ''}${input.workoutPlan ? ` Workout Plan: ${input.workoutPlan}` : ''}`,
-      });
-      return { resolved: true };
-    }),
-
-  // ── Bulk Resolve Delinquency ─────────────────────────────────────────────
-  bulkResolveDelinquency: protectedProcedure
-    .input(z.object({
-      loanIds: z.array(z.number().int().positive()).min(1).max(50),
-      resolutionNotes: z.string().optional(),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
-      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
-      const db = getDb();
-      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
-      const resolvedBy = ctx.user.name ?? ctx.user.email ?? 'Unknown';
-      let resolved = 0;
-      for (const loanId of input.loanIds) {
-        const loan = await getLoanById(loanId, tenantId);
-        if (!loan || !['delinquent', 'default'].includes(loan.status ?? '')) continue;
-        await db.update(loans)
-          .set({ status: 'active' })
-          .where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
-        const notes = input.resolutionNotes
-          ? `RESOLVED (BULK) — ${input.resolutionNotes}`
-          : `RESOLVED (BULK) — Delinquency cleared and loan returned to active status by ${resolvedBy}.`;
-        await db.insert(delinquencyNotices).values({
-          tenantId,
-          loanId,
-          loanNumber: loan.loanNumber ?? '',
-          borrowerName: loan.borrowerName ?? '',
-          borrowerEmail: loan.borrowerEmail ?? null,
-          outstanding: '0.00',
-          daysPastDue: 0,
-          sentBy: resolvedBy,
-          notes,
-        });
-        resolved++;
-      }
-      if (resolved > 0) {
-        await notifyOwner({
-          title: `Bulk Delinquency Resolution — ${resolved} Loan(s)`,
-          content: `${resolved} delinquent loan(s) resolved and returned to active status by ${resolvedBy}.`,
-        });
-      }
-      return { resolved };
-    }),
   // ── Generate Payoff Letter Dataa ──────────────────────────────────────────
   getPayoffLetterData: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))

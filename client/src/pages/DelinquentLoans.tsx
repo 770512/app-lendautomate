@@ -11,14 +11,12 @@ import {
   AlertTriangle,
   ArrowLeft,
   Bell,
-  CheckCircle,
   CheckCircle2,
   Clock,
   DollarSign,
   Loader2,
   Search,
   Settings,
-  ShieldCheck,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
@@ -89,30 +87,10 @@ export default function DelinquentLoans() {
   const [sentIds, setSentIds] = useState<Set<number>>(new Set());
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [selectedLoanId, setSelectedLoanId] = useState<number | null>(null);
-  const [resolvingIds, setResolvingIds] = useState<Set<number>>(new Set());
 
-  const utils = trpc.useUtils();
   const { data: delinquentData, isLoading } = trpc.servicing.getDelinquentItems.useQuery();
   const items = delinquentData?.items ?? [];
   const overdueThresholdDays = delinquentData?.overdueThresholdDays ?? 1;
-
-  const resolveDelinquency = trpc.servicing.resolveDelinquency.useMutation({
-    onSuccess: (_, vars) => {
-      toast.success(`Loan resolved and returned to active status`);
-      setResolvingIds(prev => { const next = new Set(prev); next.delete(vars.loanId); return next; });
-      utils.servicing.getDelinquentItems.invalidate();
-    },
-    onError: (e) => toast.error(e.message),
-  });
-
-  const bulkResolve = trpc.servicing.bulkResolveDelinquency.useMutation({
-    onSuccess: (data) => {
-      toast.success(`${data.resolved} loan(s) resolved and returned to active status`);
-      setSelectedIds(new Set());
-      utils.servicing.getDelinquentItems.invalidate();
-    },
-    onError: (e) => toast.error(e.message),
-  });
 
   const sendReminder = trpc.servicing.sendDelinquencyReminder.useMutation({
     onSuccess: (_, vars) => {
@@ -176,18 +154,6 @@ export default function DelinquentLoans() {
       })),
     });
   };
-
-  const handleBulkResolve = () => {
-    const uniqueLoanIds = [...new Set(filtered.filter(i => selectedIds.has(i.loanId)).map(i => i.loanId))];
-    if (!uniqueLoanIds.length) { toast.error("Select at least one loan"); return; }
-    bulkResolve.mutate({ loanIds: uniqueLoanIds });
-  };
-
-  function daysSinceNotice(lastNoticeSentAt: string | null | undefined): number | null {
-    if (!lastNoticeSentAt) return null;
-    const sent = new Date(lastNoticeSentAt);
-    return Math.floor((Date.now() - sent.getTime()) / 86_400_000);
-  }
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">{/* Header */}
@@ -313,34 +279,19 @@ export default function DelinquentLoans() {
                 )}
               </CardTitle>
               {selectedIds.size > 0 && (
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs gap-1 border-amber-300 text-amber-700 hover:bg-amber-50"
-                    disabled={bulkReminder.isPending}
-                    onClick={handleBulkRemind}
-                  >
-                    {bulkReminder.isPending ? (
-                      <><Loader2 className="h-3 w-3 animate-spin" /> Sending…</>
-                    ) : (
-                      <><Bell className="h-3 w-3" /> Send Reminder ({selectedIds.size})</>
-                    )}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs gap-1 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
-                    disabled={bulkResolve.isPending}
-                    onClick={handleBulkResolve}
-                  >
-                    {bulkResolve.isPending ? (
-                      <><Loader2 className="h-3 w-3 animate-spin" /> Resolving…</>
-                    ) : (
-                      <><ShieldCheck className="h-3 w-3" /> Bulk Resolve ({selectedIds.size})</>
-                    )}
-                  </Button>
-                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs gap-1 border-amber-300 text-amber-700 hover:bg-amber-50"
+                  disabled={bulkReminder.isPending}
+                  onClick={handleBulkRemind}
+                >
+                  {bulkReminder.isPending ? (
+                    <><Loader2 className="h-3 w-3 animate-spin" /> Sending…</>
+                  ) : (
+                    <><Bell className="h-3 w-3" /> Send Reminder ({selectedIds.size})</>
+                  )}
+                </Button>
               )}
             </div>
             <div className="relative w-64">
@@ -395,7 +346,6 @@ export default function DelinquentLoans() {
                     <th className="text-right py-2.5 px-4 font-medium">Paid</th>
                     <th className="text-right py-2.5 px-4 font-medium">Outstanding</th>
                     <th className="text-center py-2.5 px-4 font-medium">Status</th>
-                    <th className="text-center py-2.5 px-4 font-medium">Last Notice</th>
                     <th className="text-right py-2.5 px-4 font-medium">Action</th>
                   </tr>
                 </thead>
@@ -471,14 +421,6 @@ export default function DelinquentLoans() {
                           >
                             {item.status}
                           </Badge>
-                        </td>
-                        <td className="py-2.5 px-4 text-center">
-                          {(() => {
-                            const d = daysSinceNotice((item as any).lastNoticeSentAt);
-                            if (d === null) return <span className="text-xs text-muted-foreground">—</span>;
-                            const cls = d <= 7 ? 'text-emerald-700' : d <= 14 ? 'text-amber-700' : 'text-red-700';
-                            return <span className={`text-xs font-medium ${cls}`}>{d}d ago</span>;
-                          })()}
                         </td>
                         <td className="py-2.5 px-4 text-right">
                           <Button

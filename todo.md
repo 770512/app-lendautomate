@@ -4971,23 +4971,7 @@
 - [x] Seed 2 historical delinquency notices for Marcus Thompson (17d and 47d past due)
 - [x] Create delinquency_notices table in schema + migration applied
 
-## Demo Collections Workflow (Mar 30 2026)
-- [x] Add resolveDelinquency tRPC procedure (delinquent → active, logs resolution entry in delinquency_notices)
-- [x] Add Resolve Delinquency button to LoanDetail page (default/delinquent status only)
-- [x] Add Download Log as CSV button to Delinquency Log tab
-- [x] Seed second delinquent loan: Jennifer Walsh (LN-DLQ-150001-240029, $875K commercial bridge, 62 days past due)
-- [x] Update reseedDemoData to include second delinquent loan
-
-## Demo Collections Round 2 (Mar 30 2026)
-- [x] Update reseedDemoData to seed Jennifer Walsh loan (150010), schedule items, and delinquency notice
-- [x] Add Days Since Last Notice column to Delinquent Loans list page (colour-coded: green ≤7d, amber ≤14d, red >14d)
-- [x] Add Bulk Resolve action to Delinquent Loans list page (checkbox select + Bulk Resolve button)
-- [x] Add bulkResolveDelinquency tRPC procedure to servicing router
-
-## Live Tenant Demo Seeding + Feature Polish (Mar 30 2026)
-- [ ] Identify live tenant ID for demo.admin@lendautomate.com
-- [ ] Seed full demo data into live production tenant (deals, loans, payments, fund, investors, capital call, delinquent loans)
-- [ ] Add Workout Plan field to Resolve Delinquency dialog in LoanDetail
-- [ ] Add Last Notice column to Loans list page (showing days since last delinquency notice)
-- [ ] Seed third investor (pension fund, $500K commitment) for vivghai tenant
-- [ ] Update reseedDemoData to include third investor
+## Follow-up Improvements (Mar 30 2026)
+- [x] Workout Plan column in Delinquency Log tab on LoanDetail
+- [x] "No notice in 14+ days" quick-filter chip on Loans list
+- [x] Extend CapitalCallDeadlineReminder cron to tenant 270001
