@@ -703,6 +703,7 @@ type CaseItem = {
   totalCollected?: string | number | null;
   assigneeName?: string | null;
   latestWorkoutPlan?: string | null;
+  openCapitalCallId?: number | null;
 };
 
 type CollectionCaseRowProps = {
@@ -731,6 +732,12 @@ function CollectionCaseRowInner({ c, sharedLoanIds, selectedRows, toggleRow, onO
             <Badge variant="outline" className="text-xs px-1 py-0 h-5 border-blue-300 text-blue-600 bg-blue-50 gap-1 inline-flex items-center">
               <TeamIcon className="w-3 h-3" />
               AI Notes
+            </Badge>
+          )}
+          {c.openCapitalCallId && (
+            <Badge variant="outline" className="text-xs px-1 py-0 h-5 border-amber-400 text-amber-700 bg-amber-50 gap-1 inline-flex items-center">
+              <DollarSign className="w-3 h-3" />
+              Capital Call
             </Badge>
           )}
         </div>
@@ -787,6 +794,7 @@ export default function Collections() {
   const [showBulkReassignDialog, setShowBulkReassignDialog] = useState(false);
   const [bulkReassignUserId, setBulkReassignUserId] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [hasWorkoutPlanFilter, setHasWorkoutPlanFilter] = useState(false);
   const [, startTransition] = useTransition();
 
   const { data: summary } = trpc.collections.cases.summary.useQuery();
@@ -1576,13 +1584,22 @@ export default function Collections() {
           )}
 
           {/* Status filter */}
-          <div className="flex gap-2 flex-wrap">
+          <div className="flex gap-2 flex-wrap items-center">
             {["all","open","in_progress","promise_to_pay","legal","charge_off","resolved","closed"].map((s) => (
               <Button key={s} size="sm" variant={statusFilter === s ? "default" : "outline"}
                 onClick={() => startTransition(() => setStatusFilter(s))} className="text-xs h-7">
                 {s === "all" ? "All" : s.replace(/_/g," ")}
               </Button>
             ))}
+            <Button
+              size="sm"
+              variant={hasWorkoutPlanFilter ? "default" : "outline"}
+              className={`text-xs h-7 gap-1 ${hasWorkoutPlanFilter ? "bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700" : "border-emerald-300 text-emerald-700 hover:bg-emerald-50"}`}
+              onClick={() => setHasWorkoutPlanFilter((v) => !v)}
+            >
+              <FileText className="h-3 w-3" />
+              Has Workout Plan
+            </Button>
           </div>
 
           {isLoading && <p className="text-sm text-muted-foreground py-8 text-center">Loading cases…</p>}
@@ -1594,7 +1611,7 @@ export default function Collections() {
             </div>
           )}
 
-          {cases.length > 0 && (
+          {(hasWorkoutPlanFilter ? cases.filter((c) => !!(c as any).latestWorkoutPlan) : cases).length > 0 && (
             <div className="border rounded-lg overflow-hidden">
               <Table>
                 <TableHeader>
@@ -1619,7 +1636,7 @@ export default function Collections() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {cases.map((c) => (
+                  {(hasWorkoutPlanFilter ? cases.filter((c) => !!(c as any).latestWorkoutPlan) : cases).map((c) => (
                     <CollectionCaseRow
                       key={c.id}
                       c={c}

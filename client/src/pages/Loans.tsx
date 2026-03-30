@@ -208,6 +208,23 @@ export default function Loans() {
     return list;
   })();
 
+  const csvFilename = `loans-${new Date().toISOString().slice(0, 10)}.csv`;
+  const csvRows = filtered.map((l) => {
+    const la = l as any;
+    return {
+      "Loan #": l.loanNumber ?? "",
+      "Borrower": `${l.borrowerFirstName} ${l.borrowerLastName}`,
+      "Product": l.productType ?? "",
+      "Principal ($)": l.currentPrincipal ?? "0",
+      "Rate (%)": l.interestRate ?? "0",
+      "Status": l.status ?? "",
+      "Next Payment": l.nextPaymentDate ? new Date(l.nextPaymentDate).toLocaleDateString() : "",
+      "Maturity Date": l.maturityDate ? new Date(l.maturityDate).toLocaleDateString() : "",
+      "Last Notice Sent": la.lastNoticeSentAt ? new Date(la.lastNoticeSentAt).toLocaleDateString() : "",
+      "Days Since Last Notice": la.lastNoticeSentAt ? Math.floor((Date.now() - new Date(la.lastNoticeSentAt).getTime()) / 86400000) : "",
+    };
+  });
+
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
@@ -220,16 +237,7 @@ export default function Loans() {
           variant="outline"
           size="sm"
           disabled={filtered.length === 0}
-          onClick={() => exportToCsv(`loans-${new Date().toISOString().slice(0, 10)}.csv`, filtered.map(l => ({
-            "Loan #": l.loanNumber ?? "",
-            "Borrower": `${l.borrowerFirstName} ${l.borrowerLastName}`,
-            "Product": l.productType ?? "",
-            "Principal ($)": l.currentPrincipal ?? "0",
-            "Rate (%)": l.interestRate ?? "0",
-            "Status": l.status ?? "",
-            "Next Payment": l.nextPaymentDate ? new Date(l.nextPaymentDate).toLocaleDateString() : "",
-            "Maturity Date": l.maturityDate ? new Date(l.maturityDate).toLocaleDateString() : "",
-          })))}
+          onClick={() => exportToCsv(csvFilename, csvRows)}
         >
           <Download className="h-4 w-4 mr-1.5" /> Export CSV
         </Button>

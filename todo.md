@@ -4980,3 +4980,6 @@
 - [ ] Workout Plan column on Collections page
 - [ ] Fix capital call reminder email URL to /fund-management/capital-calls
 - [ ] Sortable Last Notice column on Loans list
+- [ ] "Has Workout Plan" filter chip on Collections page
+- [ ] Include lastNoticeSentAt in Loans CSV export
+- [ ] "Capital call pending" badge on Collections case rows

@@ -12,6 +12,8 @@ import {
   posCases,
   collectionsRebalanceLog,
   delinquencyNotices,
+  capitalCalls,
+  fundLoans,
 } from "../../drizzle/schema";
 import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import {
@@ -154,6 +156,16 @@ const casesRouter = router({
           originalPrincipal: loans.originalPrincipal,
           // Assignee info
           assigneeName: users.name,
+          // Open capital call linked to this loan's fund
+          openCapitalCallId: sql<number | null>`(
+            SELECT cc.id
+            FROM capital_calls cc
+            INNER JOIN fund_loans fl ON fl.fundId = cc.fundId
+            WHERE fl.loanId = ${collectionCases.loanId}
+              AND cc.status IN ('issued', 'partially_funded')
+            ORDER BY cc.dueDate ASC
+            LIMIT 1
+          )`,
           // Latest workout plan from delinquency notices
           latestWorkoutPlan: sql<string | null>`(
             SELECT dn.workoutPlan
