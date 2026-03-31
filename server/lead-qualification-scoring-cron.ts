@@ -19,9 +19,10 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { leads, lenderNotifications, tenantSettings } from "../drizzle/schema";
+import { leads, lenderNotifications, tenantSettings, users } from "../drizzle/schema";
 import { eq, and, notInArray, isNull, inArray } from "drizzle-orm";
 import { getTenantSettings } from "./db";
+import { sendEmail } from "./_core/email";
 
 // ─── Scoring logic ────────────────────────────────────────────────────────────
 
@@ -176,6 +177,15 @@ export async function runLeadQualificationScoringCron(): Promise<void> {
           url: `/leads/${lead.id}`,
           priority: score <= 2 ? "high" : "normal",
         });
+        // Also send email to assigned officer
+        const [officer] = await db.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, lead.assignedTo)).limit(1);
+        if (officer?.email) {
+          await sendEmail({
+            to: officer.email,
+            subject: `⚠️ Low Lead Score Alert: ${borrowerName} (${score}/10)`,
+            html: `<p>Hi ${officer.name ?? 'there'},</p><p>Lead <strong>${borrowerName}</strong> received an AI qualification score of <strong>${score}/10</strong>, which is below your alert threshold of ${threshold}.</p><p><a href="${process.env.VITE_FRONTEND_FORGE_API_URL ?? ''}/leads/${lead.id}">Review this lead →</a></p><p style="color:#888;font-size:12px">This alert was sent by LendAutomate AI Scoring Engine.</p>`,
+          }).catch(() => { /* non-fatal */ });
+        }
         alerted++;
       }
     } catch (err) {
@@ -249,6 +259,15 @@ export async function runLeadQualificationScoringCronForTenant(tenantId: number)
           url: `/leads/${lead.id}`,
           priority: score <= 2 ? "high" : "normal",
         });
+        // Also send email to assigned officer
+        const [officer] = await db.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, lead.assignedTo)).limit(1);
+        if (officer?.email) {
+          await sendEmail({
+            to: officer.email,
+            subject: `⚠️ Low Lead Score Alert: ${borrowerName} (${score}/10)`,
+            html: `<p>Hi ${officer.name ?? 'there'},</p><p>Lead <strong>${borrowerName}</strong> received an AI qualification score of <strong>${score}/10</strong>, which is below your alert threshold of ${threshold}.</p><p><a href="${process.env.VITE_FRONTEND_FORGE_API_URL ?? ''}/leads/${lead.id}">Review this lead →</a></p><p style="color:#888;font-size:12px">This alert was sent by LendAutomate AI Scoring Engine.</p>`,
+          }).catch(() => { /* non-fatal */ });
+        }
         alerted++;
       }
     } catch (err) {

@@ -2556,6 +2556,16 @@ The letter should:
           url: `/leads/${lead.id}`,
           priority: finalScore <= 2 ? 'high' : 'normal',
         }).catch(() => { /* non-fatal */ });
+        // Also send email to assigned loan officer
+        const { sendEmail } = await import('../_core/email');
+        const [officer] = await db.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, lead.assignedTo)).limit(1);
+        if (officer?.email) {
+          await sendEmail({
+            to: officer.email,
+            subject: `⚠️ Low Lead Score Alert: ${borrowerName} (${finalScore}/10)`,
+            html: `<p>Hi ${officer.name ?? 'there'},</p><p>Lead <strong>${borrowerName}</strong> received an AI qualification score of <strong>${finalScore}/10</strong>, which is below your alert threshold of ${qualThreshold}.</p><p><a href="${process.env.VITE_FRONTEND_FORGE_API_URL ?? ''}/leads/${lead.id}">Review this lead →</a></p><p style="color:#888;font-size:12px">This alert was sent by LendAutomate AI Scoring Engine.</p>`,
+          }).catch(() => { /* non-fatal */ });
+        }
       }
       return { qualScore: finalScore, qualScoredAt: now };
     }),

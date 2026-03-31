@@ -13,8 +13,11 @@ import { useLocation } from "wouter";
 import {
   Plus, Search, LayoutGrid, List, Phone, Mail,
   DollarSign, Calendar, User, ChevronRight, Loader2,
-  TrendingUp, AlertCircle, Clock, CheckCircle2, XCircle, Filter, Sparkles, RefreshCw
+  TrendingUp, AlertCircle, Clock, CheckCircle2, XCircle, Filter, Sparkles, RefreshCw,
+  Upload, X, ChevronDown, ChevronUp, FileText
 } from "lucide-react"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { FloatingCopilot } from '@/components/FloatingCopilot';
@@ -137,6 +140,209 @@ function LeadCard({ lead, onClick, onCopilot }: { lead: any; onClick: () => void
   );
 }
 
+// ─── CSV Import Wizard ──────────────────────────────────────────────────────
+
+const CSV_FIELDS = [
+  { key: 'firstName', label: 'First Name', required: true },
+  { key: 'lastName', label: 'Last Name', required: true },
+  { key: 'email', label: 'Email', required: false },
+  { key: 'phone', label: 'Phone', required: false },
+  { key: 'companyName', label: 'Company Name', required: false },
+  { key: 'requestedAmount', label: 'Requested Amount', required: false },
+  { key: 'propertyAddress', label: 'Property Address', required: false },
+  { key: 'propertyValue', label: 'Property Value', required: false },
+  { key: 'creditScore', label: 'Credit Score', required: false },
+  { key: 'loanPurpose', label: 'Loan Purpose', required: false },
+  { key: 'productType', label: 'Product Type', required: false },
+  { key: 'notes', label: 'Notes', required: false },
+];
+
+function parseCSV(text: string): { headers: string[]; rows: Record<string, string>[] } {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) return { headers: [], rows: [] };
+  const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+  const rows = lines.slice(1).map(line => {
+    const vals = line.split(',').map(v => v.trim().replace(/^"|"$/g, ''));
+    return headers.reduce((acc, h, i) => { acc[h] = vals[i] ?? ''; return acc; }, {} as Record<string, string>);
+  });
+  return { headers, rows };
+}
+
+function CsvImportWizard({ open, onClose, onImported }: { open: boolean; onClose: () => void; onImported: () => void }) {
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [csvHeaders, setCsvHeaders] = useState<string[]>([]);
+  const [csvRows, setCsvRows] = useState<Record<string, string>[]>([]);
+  const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [fileName, setFileName] = useState('');
+  const [result, setResult] = useState<{ imported: number; failed: number; errors: string[] } | null>(null);
+
+  const importMutation = trpc.leads.bulkImport.useMutation({
+    onSuccess: (data) => {
+      setResult(data);
+      setStep(3);
+      if (data.imported > 0) onImported();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const { headers, rows } = parseCSV(ev.target?.result as string);
+      setCsvHeaders(headers);
+      setCsvRows(rows);
+      // Auto-map headers that match field keys or labels (case-insensitive)
+      const autoMap: Record<string, string> = {};
+      CSV_FIELDS.forEach(f => {
+        const match = headers.find(h =>
+          h.toLowerCase() === f.key.toLowerCase() ||
+          h.toLowerCase() === f.label.toLowerCase() ||
+          h.toLowerCase().replace(/\s+/g, '') === f.key.toLowerCase()
+        );
+        if (match) autoMap[f.key] = match;
+      });
+      setMapping(autoMap);
+      setStep(2);
+    };
+    reader.readAsText(file);
+  }
+
+  function handleImport() {
+    const rows = csvRows.map(row => {
+      const mapped: Record<string, any> = {};
+      CSV_FIELDS.forEach(f => {
+        if (mapping[f.key]) mapped[f.key] = row[mapping[f.key]] || undefined;
+      });
+      return mapped;
+    });
+    importMutation.mutate({ rows: rows as any });
+  }
+
+  function handleClose() {
+    setStep(1); setCsvHeaders([]); setCsvRows([]); setMapping({}); setFileName(''); setResult(null);
+    onClose();
+  }
+
+  const previewRows = csvRows.slice(0, 5);
+  const missingRequired = CSV_FIELDS.filter(f => f.required && !mapping[f.key]);
+
+  return (
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <FileText className="w-5 h-5 text-primary" />
+            Import Leads from CSV
+          </DialogTitle>
+        </DialogHeader>
+
+        {/* Step indicators */}
+        <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
+          {(['1. Upload', '2. Map Columns', '3. Result'] as const).map((label, i) => (
+            <span key={i} className={`px-2 py-1 rounded-full ${
+              step === i + 1 ? 'bg-primary text-primary-foreground font-medium' : 'bg-muted'
+            }`}>{label}</span>
+          ))}
+        </div>
+
+        {/* Step 1: Upload */}
+        {step === 1 && (
+          <div className="flex flex-col items-center justify-center border-2 border-dashed border-border rounded-lg p-10 gap-3 text-center">
+            <Upload className="w-10 h-10 text-muted-foreground" />
+            <p className="text-sm font-medium">Drop a CSV file or click to browse</p>
+            <p className="text-xs text-muted-foreground">First row must be column headers. Supported fields: First Name, Last Name, Email, Phone, etc.</p>
+            <label className="cursor-pointer">
+              <Button variant="outline" asChild><span><Upload className="w-4 h-4 mr-2" />Choose CSV File</span></Button>
+              <input type="file" accept=".csv,text/csv" className="hidden" onChange={handleFile} />
+            </label>
+          </div>
+        )}
+
+        {/* Step 2: Map columns */}
+        {step === 2 && (
+          <div className="space-y-3 max-h-[50vh] overflow-y-auto pr-1">
+            <p className="text-sm text-muted-foreground">
+              <strong>{csvRows.length}</strong> rows found in <strong>{fileName}</strong>. Map CSV columns to lead fields:
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {CSV_FIELDS.map(f => (
+                <div key={f.key} className="flex flex-col gap-1">
+                  <Label className="text-xs">{f.label}{f.required && <span className="text-red-500 ml-0.5">*</span>}</Label>
+                  <Select value={mapping[f.key] ?? '__none__'} onValueChange={v => setMapping(m => ({ ...m, [f.key]: v === '__none__' ? '' : v }))}>
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue placeholder="— skip —" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">— skip —</SelectItem>
+                      {csvHeaders.map(h => <SelectItem key={h} value={h}>{h}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ))}
+            </div>
+            {previewRows.length > 0 && (
+              <div className="mt-3">
+                <p className="text-xs font-medium mb-1 text-muted-foreground">Preview (first 5 rows):</p>
+                <div className="overflow-x-auto rounded border text-xs">
+                  <table className="min-w-full">
+                    <thead className="bg-muted">
+                      <tr>{CSV_FIELDS.filter(f => mapping[f.key]).map(f => <th key={f.key} className="px-2 py-1 text-left font-medium">{f.label}</th>)}</tr>
+                    </thead>
+                    <tbody>
+                      {previewRows.map((row, i) => (
+                        <tr key={i} className="border-t">
+                          {CSV_FIELDS.filter(f => mapping[f.key]).map(f => <td key={f.key} className="px-2 py-1 truncate max-w-[120px]">{row[mapping[f.key]] ?? '—'}</td>)}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Step 3: Result */}
+        {step === 3 && result && (
+          <div className="text-center py-6 space-y-3">
+            <CheckCircle2 className="w-12 h-12 text-green-500 mx-auto" />
+            <p className="text-lg font-semibold">Import Complete</p>
+            <div className="flex justify-center gap-6 text-sm">
+              <span className="text-green-600 font-medium">{result.imported} imported</span>
+              {result.failed > 0 && <span className="text-red-500 font-medium">{result.failed} failed</span>}
+            </div>
+            {result.errors.length > 0 && (
+              <div className="text-xs text-left bg-red-50 border border-red-200 rounded p-3 max-h-32 overflow-y-auto">
+                {result.errors.map((e, i) => <p key={i} className="text-red-600">{e}</p>)}
+              </div>
+            )}
+          </div>
+        )}
+
+        <DialogFooter>
+          {step === 2 && (
+            <>
+              <Button variant="outline" onClick={() => setStep(1)}>Back</Button>
+              <Button
+                onClick={handleImport}
+                disabled={missingRequired.length > 0 || importMutation.isPending}
+              >
+                {importMutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
+                Import {csvRows.length} Leads
+              </Button>
+            </>
+          )}
+          {step === 3 && <Button onClick={handleClose}>Done</Button>}
+          {step === 1 && <Button variant="outline" onClick={handleClose}>Cancel</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function Leads() {
@@ -148,6 +354,7 @@ export default function Leads() {
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [page, setPage] = useState(1);
   const [selectedLeadId, setSelectedLeadId] = useState<number | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const { data: pipeline } = trpc.leads.pipeline.useQuery();
 
@@ -201,6 +408,9 @@ export default function Leads() {
             <Button variant="outline" onClick={() => bulkRescore.mutate()} disabled={bulkRescore.isPending}>
               {bulkRescore.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
               Re-score All
+            </Button>
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="w-4 h-4 mr-2" /> Import CSV
             </Button>
             <Button onClick={() => navigate("/leads/new")}>
               <Plus className="w-4 h-4 mr-2" /> New Lead
@@ -458,6 +668,8 @@ export default function Leads() {
       {selectedLeadId && (
         <FloatingCopilot leadId={selectedLeadId} onClose={() => setSelectedLeadId(null)} />
       )}
+      {/* CSV Import Wizard */}
+      <CsvImportWizard open={importOpen} onClose={() => setImportOpen(false)} onImported={() => { setImportOpen(false); refetch(); }} />
     </div>
   );
 }

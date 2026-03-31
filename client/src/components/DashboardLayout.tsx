@@ -15,6 +15,7 @@ import {
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -23,7 +24,7 @@ import {
 } from "@/components/ui/sidebar";
 import { getLoginUrl } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
-import { LayoutDashboard, LogOut, PanelLeft, Users, BarChart3, FileText, RotateCcw, FlaskConical } from "lucide-react";
+import { LayoutDashboard, LogOut, PanelLeft, Users, BarChart3, FileText, RotateCcw, FlaskConical, Bell } from "lucide-react";
 import { toast } from "sonner";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -60,9 +61,24 @@ function ReShowChecklistMenuItem() {
   );
 }
 
+function NotificationsBadge() {
+  const { data } = trpc.notificationCenter.getUnreadCount.useQuery(undefined, {
+    refetchInterval: 30_000,
+    staleTime: 15_000,
+  });
+  const count = data?.count ?? 0;
+  if (count === 0) return null;
+  return (
+    <SidebarMenuBadge className="bg-red-500 text-white text-[10px] min-w-[18px] h-[18px] rounded-full flex items-center justify-center px-1">
+      {count > 99 ? '99+' : count}
+    </SidebarMenuBadge>
+  );
+}
+
 const menuItems = [
   { icon: LayoutDashboard, label: "Page 1", path: "/" },
   { icon: Users, label: "Page 2", path: "/some-path" },
+  { icon: Bell, label: "Notifications", path: "/notifications" },
 ];
 
 const adminMenuItems = [
@@ -261,6 +277,7 @@ function DashboardLayoutContent({
             <SidebarMenu className="px-2 py-1">
               {menuItems.map(item => {
                 const isActive = location === item.path;
+                const isNotifications = item.path === '/notifications';
                 return (
                   <SidebarMenuItem key={item.path}>
                     <SidebarMenuButton
@@ -274,6 +291,7 @@ function DashboardLayoutContent({
                       />
                       <span>{item.label}</span>
                     </SidebarMenuButton>
+                    {isNotifications && <NotificationsBadge />}
                   </SidebarMenuItem>
                 );
               })}

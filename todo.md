@@ -5007,3 +5007,9 @@
 - [ ] Bulk AI Draft Notices: bulkDraftCollectionsNotices tRPC procedure (all 14+ DPD)
 - [ ] Bulk AI Draft Notices: "Draft Notices for All 14+ DPD" button on DelinquentLoans page
 - [ ] Bulk AI Draft Notices: progress/result toast showing how many notices were drafted
+
+## AI/ML Roadmap - Batch 7
+
+- [x] CSV Lead Import wizard (3-step dialog: upload → map columns → preview → import) on Leads toolbar
+- [x] Threshold alert emails via Resend to assigned officer when qualScore < threshold or riskScore >= threshold
+- [x] Unread notification badge on Notifications sidebar item in DashboardLayout

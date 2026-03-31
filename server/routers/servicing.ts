@@ -1463,6 +1463,15 @@ export const servicingRouter = router({
             url: `/loans/${loan.id}`,
             priority: Math.round(finalScore) >= 9 ? 'high' : 'normal',
           }).catch(() => { /* non-fatal */ });
+          // Also send email to assigned servicing specialist
+          const [sv] = await db.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, loanFull.assignedSV)).limit(1);
+          if (sv?.email) {
+            await sendEmail({
+              to: sv.email,
+              subject: `🚨 Elevated Risk Alert: Loan ${loanFull.loanNumber} (${Math.round(finalScore)}/10)`,
+              html: `<p>Hi ${sv.name ?? 'there'},</p><p>Loan <strong>${loanFull.loanNumber}</strong> has an AI risk score of <strong>${Math.round(finalScore)}/10</strong>, which meets or exceeds your alert threshold of ${riskThreshold}.</p><p><a href="${process.env.VITE_FRONTEND_FORGE_API_URL ?? ''}/loans/${loan.id}">Review this loan →</a></p><p style="color:#888;font-size:12px">This alert was sent by LendAutomate AI Risk Scoring Engine.</p>`,
+            }).catch(() => { /* non-fatal */ });
+          }
         }
       }
       return { riskScore: finalScore, riskScoredAt: now };
