@@ -6,6 +6,7 @@ import {
   mysqlEnum,
   mysqlTable,
   text,
+  longtext,
   timestamp,
   varchar,
   decimal,
@@ -6601,6 +6602,8 @@ export const leadImportLogs = mysqlTable("lead_import_logs", {
   importedCount: int("importedCount").notNull().default(0),
   failedCount: int("failedCount").notNull().default(0),
   errors: text("errors"), // JSON array of { row, message } error objects
+  rawRows: longtext("rawRows"), // JSON array of all original CSV row objects
+  failedRows: longtext("failedRows"), // JSON array of row objects that failed to import
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (t) => [
   index("idx_lil_tenantId").on(t.tenantId),

@@ -1,0 +1,9 @@
+{
+  "query": "\nALTER TABLE lead_import_logs \n  ADD COLUMN rawRows LONGTEXT NULL COMMENT 'JSON array of all original CSV row objects',\n  ADD COLUMN failedRows LONGTEXT NULL COMMENT 'JSON array of row objects that failed to import';\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nALTER TABLE lead_import_logs \n  ADD COLUMN rawRows LONGTEXT NULL COMMENT 'JSON array of all original CSV row objects',\n  ADD COLUMN failedRows LONGTEXT NULL COMMENT 'JSON array of row objects that failed to import';\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 465
+}

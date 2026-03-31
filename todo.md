@@ -5025,3 +5025,14 @@
 - [ ] Import history log: bulkImport procedure updated to insert a row into lead_import_logs on completion
 - [ ] Import history log: getImportHistory tRPC procedure in leads router
 - [ ] Import history log: "Import History" tab on Leads page listing past imports with error download
+
+## Batch 9 - Import Enhancements
+
+- [x] Schema: add `rawRows` (JSON) and `failedRows` (JSON) columns to `lead_import_logs` for re-run support
+- [x] Backend: deduplication in `bulkImport` — skip rows where email+tenantId already exists, return `skipped` count
+- [x] Backend: store failed row data in `lead_import_logs.failedRows` so they can be re-imported
+- [x] Backend: `reRunFailedImport` procedure — takes import log id, re-runs only the failed rows
+- [x] Backend: `importProgress` polling endpoint — returns current progress for an in-flight import
+- [x] Frontend: show deduplication feedback in wizard Step 3 (skipped count + reason)
+- [x] Frontend: Re-run button on Import History rows with failedCount > 0
+- [x] Frontend: progress bar during import (polling or optimistic step counter)

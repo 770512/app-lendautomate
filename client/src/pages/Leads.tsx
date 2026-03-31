@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -8,13 +8,15 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 import {
   Plus, Search, LayoutGrid, List, Phone, Mail,
   DollarSign, Calendar, User, ChevronRight, Loader2,
   TrendingUp, AlertCircle, Clock, CheckCircle2, XCircle, Filter, Sparkles, RefreshCw,
-  Upload, X, ChevronDown, ChevronUp, FileText, Download, History, CheckCircle, AlertTriangle
+  Upload, X, ChevronDown, ChevronUp, FileText, Download, History, CheckCircle, AlertTriangle,
+  RotateCcw, Copy, SkipForward
 } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -174,15 +176,28 @@ function CsvImportWizard({ open, onClose, onImported }: { open: boolean; onClose
   const [csvRows, setCsvRows] = useState<Record<string, string>[]>([]);
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [fileName, setFileName] = useState('');
-  const [result, setResult] = useState<{ imported: number; failed: number; errors: string[] } | null>(null);
+  const [result, setResult] = useState<{ imported: number; failed: number; skipped: number; errors: string[] } | null>(null);
+  // Progress tracking
+  const [progress, setProgress] = useState(0);
+  const [progressLabel, setProgressLabel] = useState('');
+  const progressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const importMutation = trpc.leads.bulkImport.useMutation({
     onSuccess: (data) => {
-      setResult(data);
-      setStep(3);
-      if (data.imported > 0) onImported();
+      if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
+      setProgress(100);
+      setProgressLabel('Complete!');
+      setTimeout(() => {
+        setResult(data as any);
+        setStep(3);
+        if (data.imported > 0) onImported();
+      }, 400);
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => {
+      if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
+      setProgress(0);
+      toast.error(e.message);
+    },
   });
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -218,11 +233,26 @@ function CsvImportWizard({ open, onClose, onImported }: { open: boolean; onClose
       });
       return mapped;
     });
-    importMutation.mutate({ rows: rows as any });
+
+    // Start progress simulation
+    setProgress(5);
+    setProgressLabel(`Checking for duplicates…`);
+    const totalRows = rows.length;
+    let simulatedProgress = 5;
+    progressIntervalRef.current = setInterval(() => {
+      simulatedProgress = Math.min(simulatedProgress + (90 / Math.max(totalRows, 10)), 90);
+      const rowsProcessed = Math.floor((simulatedProgress / 90) * totalRows);
+      setProgress(Math.floor(simulatedProgress));
+      setProgressLabel(`Importing row ${Math.min(rowsProcessed, totalRows)} of ${totalRows}…`);
+    }, Math.max(200, (totalRows * 10) / 90));
+
+    importMutation.mutate({ rows: rows as any, filename: fileName });
   }
 
   function handleClose() {
-    setStep(1); setCsvHeaders([]); setCsvRows([]); setMapping({}); setFileName(''); setResult(null);
+    if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
+    setStep(1); setCsvHeaders([]); setCsvRows([]); setMapping({}); setFileName('');
+    setResult(null); setProgress(0); setProgressLabel('');
     onClose();
   }
 
@@ -305,15 +335,61 @@ function CsvImportWizard({ open, onClose, onImported }: { open: boolean; onClose
           </div>
         )}
 
+        {/* Progress bar (shown while importing) */}
+        {importMutation.isPending && (
+          <div className="space-y-2 py-2">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>{progressLabel}</span>
+              <span>{progress}%</span>
+            </div>
+            <Progress value={progress} className="h-2" />
+          </div>
+        )}
+
         {/* Step 3: Result */}
         {step === 3 && result && (
-          <div className="text-center py-6 space-y-3">
-            <CheckCircle2 className="w-12 h-12 text-green-500 mx-auto" />
-            <p className="text-lg font-semibold">Import Complete</p>
-            <div className="flex justify-center gap-6 text-sm">
-              <span className="text-green-600 font-medium">{result.imported} imported</span>
-              {result.failed > 0 && <span className="text-red-500 font-medium">{result.failed} failed</span>}
+          <div className="py-4 space-y-4">
+            <div className="text-center space-y-2">
+              <CheckCircle2 className="w-12 h-12 text-green-500 mx-auto" />
+              <p className="text-lg font-semibold">Import Complete</p>
             </div>
+
+            {/* Summary stats */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-lg border bg-emerald-50 border-emerald-200 p-3 text-center">
+                <p className="text-2xl font-bold text-emerald-700">{result.imported}</p>
+                <p className="text-xs text-emerald-600 flex items-center justify-center gap-1 mt-0.5">
+                  <CheckCircle className="w-3 h-3" /> Imported
+                </p>
+              </div>
+              {(result.skipped ?? 0) > 0 && (
+                <div className="rounded-lg border bg-amber-50 border-amber-200 p-3 text-center">
+                  <p className="text-2xl font-bold text-amber-700">{result.skipped}</p>
+                  <p className="text-xs text-amber-600 flex items-center justify-center gap-1 mt-0.5">
+                    <SkipForward className="w-3 h-3" /> Duplicates Skipped
+                  </p>
+                </div>
+              )}
+              {result.failed > 0 && (
+                <div className="rounded-lg border bg-red-50 border-red-200 p-3 text-center">
+                  <p className="text-2xl font-bold text-red-700">{result.failed}</p>
+                  <p className="text-xs text-red-600 flex items-center justify-center gap-1 mt-0.5">
+                    <AlertTriangle className="w-3 h-3" /> Failed
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Deduplication note */}
+            {(result.skipped ?? 0) > 0 && (
+              <div className="text-xs bg-amber-50 border border-amber-200 rounded p-3 flex items-start gap-2">
+                <SkipForward className="w-3.5 h-3.5 text-amber-600 mt-0.5 flex-shrink-0" />
+                <span className="text-amber-700">
+                  <strong>{result.skipped} duplicate{result.skipped !== 1 ? 's' : ''}</strong> skipped — leads with matching email addresses already exist in your pipeline. Use "Re-run" in Import History to retry after resolving duplicates.
+                </span>
+              </div>
+            )}
+
             {result.errors.length > 0 && (
               <div className="text-xs text-left bg-red-50 border border-red-200 rounded p-3 max-h-32 overflow-y-auto">
                 {result.errors.map((e, i) => <p key={i} className="text-red-600">{e}</p>)}
@@ -325,7 +401,7 @@ function CsvImportWizard({ open, onClose, onImported }: { open: boolean; onClose
         <DialogFooter>
           {step === 2 && (
             <>
-              <Button variant="outline" onClick={() => setStep(1)}>Back</Button>
+              <Button variant="outline" onClick={() => setStep(1)} disabled={importMutation.isPending}>Back</Button>
               <Button
                 onClick={handleImport}
                 disabled={missingRequired.length > 0 || importMutation.isPending}
@@ -337,6 +413,106 @@ function CsvImportWizard({ open, onClose, onImported }: { open: boolean; onClose
           )}
           {step === 3 && <Button onClick={handleClose}>Done</Button>}
           {step === 1 && <Button variant="outline" onClick={handleClose}>Cancel</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Re-run Dialog ────────────────────────────────────────────────────────────
+
+function ReRunDialog({ importLogId, filename, failedCount, open, onClose, onSuccess }: {
+  importLogId: number;
+  filename: string;
+  failedCount: number;
+  open: boolean;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const [result, setResult] = useState<{ imported: number; failed: number; skipped: number; errors: string[] } | null>(null);
+
+  const reRunMutation = trpc.leads.reRunFailedImport.useMutation({
+    onSuccess: (data) => {
+      setResult(data as any);
+      onSuccess();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  function handleClose() {
+    setResult(null);
+    onClose();
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <RotateCcw className="w-5 h-5 text-primary" />
+            Re-run Failed Rows
+          </DialogTitle>
+        </DialogHeader>
+
+        {!result ? (
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              Re-import the <strong>{failedCount} failed row{failedCount !== 1 ? 's' : ''}</strong> from <span className="font-mono text-xs bg-muted px-1 py-0.5 rounded">{filename}</span>.
+            </p>
+            <div className="rounded-lg border bg-amber-50 border-amber-200 p-3 text-xs text-amber-700">
+              <strong>Note:</strong> Rows that failed due to duplicate email addresses will be skipped again unless the original lead has been deleted. Other errors (e.g., validation failures) will be retried.
+            </div>
+            {reRunMutation.isPending && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Re-importing failed rows…
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="py-4 space-y-4">
+            <div className="text-center space-y-2">
+              <CheckCircle2 className="w-10 h-10 text-green-500 mx-auto" />
+              <p className="font-semibold">Re-run Complete</p>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-lg border bg-emerald-50 border-emerald-200 p-3 text-center">
+                <p className="text-xl font-bold text-emerald-700">{result.imported}</p>
+                <p className="text-xs text-emerald-600">Imported</p>
+              </div>
+              {result.skipped > 0 && (
+                <div className="rounded-lg border bg-amber-50 border-amber-200 p-3 text-center">
+                  <p className="text-xl font-bold text-amber-700">{result.skipped}</p>
+                  <p className="text-xs text-amber-600">Skipped</p>
+                </div>
+              )}
+              {result.failed > 0 && (
+                <div className="rounded-lg border bg-red-50 border-red-200 p-3 text-center">
+                  <p className="text-xl font-bold text-red-700">{result.failed}</p>
+                  <p className="text-xs text-red-600">Still Failed</p>
+                </div>
+              )}
+            </div>
+            {result.errors.length > 0 && (
+              <div className="text-xs bg-red-50 border border-red-200 rounded p-3 max-h-24 overflow-y-auto">
+                {result.errors.map((e, i) => <p key={i} className="text-red-600">{e}</p>)}
+              </div>
+            )}
+          </div>
+        )}
+
+        <DialogFooter>
+          {!result ? (
+            <>
+              <Button variant="outline" onClick={handleClose} disabled={reRunMutation.isPending}>Cancel</Button>
+              <Button onClick={() => reRunMutation.mutate({ importLogId })} disabled={reRunMutation.isPending}>
+                {reRunMutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RotateCcw className="w-4 h-4 mr-2" />}
+                Re-run {failedCount} Row{failedCount !== 1 ? 's' : ''}
+              </Button>
+            </>
+          ) : (
+            <Button onClick={handleClose}>Close</Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -356,6 +532,7 @@ export default function Leads() {
   const [selectedLeadId, setSelectedLeadId] = useState<number | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [mainTab, setMainTab] = useState<"leads" | "history">("leads");
+  const [reRunTarget, setReRunTarget] = useState<{ id: number; filename: string; failedCount: number } | null>(null);
 
   const { data: importHistory, refetch: refetchHistory } = trpc.leads.getImportHistory.useQuery(
     { limit: 50 },
@@ -522,10 +699,11 @@ export default function Leads() {
                   <tr>
                     <th className="px-4 py-3 text-left font-medium">File</th>
                     <th className="px-4 py-3 text-left font-medium">Imported</th>
-                    <th className="px-4 py-3 text-left font-medium">Failed</th>
+                    <th className="px-4 py-3 text-left font-medium">Failed / Skipped</th>
                     <th className="px-4 py-3 text-left font-medium">By</th>
                     <th className="px-4 py-3 text-left font-medium">Date</th>
                     <th className="px-4 py-3 text-left font-medium">Errors</th>
+                    <th className="px-4 py-3 text-left font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -552,6 +730,20 @@ export default function Leads() {
                             {JSON.parse(row.errors).length} error{JSON.parse(row.errors).length !== 1 ? 's' : ''}
                           </span>
                         ) : '—'}
+                      </td>
+                      <td className="px-4 py-3">
+                        {row.failedCount > 0 && row.hasFailedRows ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs gap-1"
+                            onClick={() => setReRunTarget({ id: row.id, filename: row.filename, failedCount: row.failedCount })}
+                          >
+                            <RotateCcw className="w-3 h-3" /> Re-run
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -751,7 +943,22 @@ export default function Leads() {
         <FloatingCopilot leadId={selectedLeadId} onClose={() => setSelectedLeadId(null)} />
       )}
       {/* CSV Import Wizard */}
-      <CsvImportWizard open={importOpen} onClose={() => setImportOpen(false)} onImported={() => { setImportOpen(false); refetch(); }} />
+      <CsvImportWizard
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={() => { setImportOpen(false); refetch(); refetchHistory(); }}
+      />
+      {/* Re-run Dialog */}
+      {reRunTarget && (
+        <ReRunDialog
+          importLogId={reRunTarget.id}
+          filename={reRunTarget.filename}
+          failedCount={reRunTarget.failedCount}
+          open={!!reRunTarget}
+          onClose={() => setReRunTarget(null)}
+          onSuccess={() => { refetch(); refetchHistory(); }}
+        />
+      )}
     </div>
   );
 }

@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, like, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import {
   InsertLead,
   InsertLeadActivity,
   InsertLeadNote,
   leadActivities,
+  leadImportLogs,
   leadNotes,
   leads,
   users,
@@ -250,4 +251,60 @@ export async function deleteLeadNote(id: number, leadId: number, tenantId: numbe
   await db
     .delete(leadNotes)
     .where(and(eq(leadNotes.id, id), eq(leadNotes.leadId, leadId), eq(leadNotes.tenantId, tenantId)));
+}
+
+// ─────────────────────────────────────────────
+// IMPORT HELPERS (used by bulkImport + reRunFailedImport)
+// ─────────────────────────────────────────────
+
+/**
+ * Returns the set of emails that already exist in the leads table for a given tenant.
+ * Used by bulkImport and reRunFailedImport for deduplication.
+ */
+export async function getExistingEmailsForTenant(
+  tenantId: number,
+  emails: string[]
+): Promise<Set<string>> {
+  const db = await getDb();
+  if (!db || emails.length === 0) return new Set();
+  const existing = await db
+    .select({ email: leads.email })
+    .from(leads)
+    .where(and(eq(leads.tenantId, tenantId), inArray(leads.email, emails)));
+  const set = new Set<string>();
+  existing.forEach((r) => { if (r.email) set.add(r.email.toLowerCase().trim()); });
+  return set;
+}
+
+/**
+ * Fetches a single import log row by id + tenantId.
+ */
+export async function getImportLogById(
+  id: number,
+  tenantId: number
+) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db
+    .select()
+    .from(leadImportLogs)
+    .where(and(eq(leadImportLogs.id, id), eq(leadImportLogs.tenantId, tenantId)))
+    .limit(1);
+  return result[0];
+}
+
+/**
+ * Updates an existing import log row (used by reRunFailedImport to patch counts).
+ */
+export async function updateImportLog(
+  id: number,
+  tenantId: number,
+  data: { importedCount?: number; failedCount?: number; failedRows?: string | null; errors?: string | null }
+) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(leadImportLogs)
+    .set(data)
+    .where(and(eq(leadImportLogs.id, id), eq(leadImportLogs.tenantId, tenantId)));
 }

@@ -1,9 +1,9 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { createAuditLog, getDb } from "../db";
-import { leadImportLogs, users } from "../../drizzle/schema";
+import { leadImportLogs, leads, users } from "../../drizzle/schema";
 import {
   addLeadActivity,
   addLeadNote,
@@ -11,12 +11,15 @@ import {
   createLead,
   deleteLead,
   deleteLeadNote,
+  getExistingEmailsForTenant,
+  getImportLogById,
   getLeadById,
   isValidStatusTransition,
   listLeadActivities,
   listLeadNotes,
   listLeads,
   restoreLead,
+  updateImportLog,
   updateLead,
   updateLeadNote,
 } from "../leads.db";
@@ -469,6 +472,7 @@ export const leadsRouter = router({
   // ─── Bulk Import Leads from CSV ───────────────────────────────────────────────────
   bulkImport: protectedProcedure
     .input(z.object({
+      filename: z.string().optional(),
       rows: z.array(z.object({
         firstName: z.string().min(1).max(100),
         lastName: z.string().min(1).max(100),
@@ -489,9 +493,26 @@ export const leadsRouter = router({
       const tenantId = ctx.user.tenantId;
       let imported = 0;
       let failed = 0;
+      let skipped = 0;
       const errors: string[] = [];
+      const failedRowObjects: any[] = [];
+
+      // ── Deduplication: fetch existing emails for this tenant in one query ──
+      const emailsInBatch = input.rows
+        .map(r => r.email?.toLowerCase().trim())
+        .filter((e): e is string => !!e);
+      const existingEmails = await getExistingEmailsForTenant(tenantId, emailsInBatch);
+
       for (let i = 0; i < input.rows.length; i++) {
         const row = input.rows[i];
+        // ── Skip duplicates by email ──
+        const normalizedEmail = row.email?.toLowerCase().trim();
+        if (normalizedEmail && existingEmails.has(normalizedEmail)) {
+          skipped++;
+          if (errors.length < 10) errors.push(`Row ${i + 1}: Duplicate — lead with email ${row.email} already exists`);
+          failedRowObjects.push({ ...row, _rowIndex: i + 1, _reason: 'duplicate' });
+          continue;
+        }
         try {
           await createLead({
             tenantId,
@@ -512,9 +533,12 @@ export const leadsRouter = router({
             status: "new",
           });
           imported++;
+          // Track newly added emails to catch duplicates within the same batch
+          if (normalizedEmail) existingEmails.add(normalizedEmail);
         } catch (err: any) {
           failed++;
           if (errors.length < 10) errors.push(`Row ${i + 1}: ${err?.message ?? 'Unknown error'}`);
+          failedRowObjects.push({ ...row, _rowIndex: i + 1, _reason: err?.message ?? 'error' });
         }
       }
       // Log the import to lead_import_logs
@@ -524,16 +548,99 @@ export const leadsRouter = router({
           await db.insert(leadImportLogs).values({
             tenantId,
             userId: ctx.user.id,
-            filename: (input as any).filename ?? "import.csv",
+            filename: input.filename ?? "import.csv",
             importedCount: imported,
-            failedCount: failed,
+            failedCount: failed + skipped,
             errors: errors.length > 0 ? JSON.stringify(errors) : null,
+            rawRows: JSON.stringify(input.rows),
+            failedRows: failedRowObjects.length > 0 ? JSON.stringify(failedRowObjects) : null,
           });
         }
       } catch (logErr) {
         console.error("[bulkImport] Failed to write import log:", logErr);
       }
-      return { imported, failed, errors };
+      return { imported, failed, skipped, errors };
+    }),
+
+  // ─── Re-run Failed Rows from a Previous Import ────────────────────────────────
+  reRunFailedImport: protectedProcedure
+    .input(z.object({ importLogId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const tenantId = ctx.user.tenantId;
+      // Fetch the original import log
+      const logRow = await getImportLogById(input.importLogId, tenantId);
+      if (!logRow) throw new TRPCError({ code: "NOT_FOUND", message: "Import log not found" });
+      if (!logRow.failedRows) return { imported: 0, failed: 0, skipped: 0, errors: [], message: "No failed rows to re-run" };
+
+      let failedRowObjects: any[];
+      try {
+        failedRowObjects = JSON.parse(logRow.failedRows);
+      } catch {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not parse failed rows data" });
+      }
+
+      // Filter to only non-duplicate failures (duplicates may still be duplicates)
+      const rowsToRetry = failedRowObjects.filter(r => r._reason !== 'duplicate');
+      const duplicateRows = failedRowObjects.filter(r => r._reason === 'duplicate');
+
+      let imported = 0;
+      let failed = 0;
+      let skipped = duplicateRows.length;
+      const errors: string[] = [];
+      const newFailedRows: any[] = [...duplicateRows]; // keep duplicates as still-failed
+
+      // Deduplication check for retry rows
+      const emailsToCheck = rowsToRetry
+        .map(r => r.email?.toLowerCase().trim())
+        .filter((e): e is string => !!e);
+      const existingEmails = await getExistingEmailsForTenant(tenantId, emailsToCheck);
+
+      for (const row of rowsToRetry) {
+        const { _rowIndex, _reason, ...cleanRow } = row;
+        const normalizedEmail = cleanRow.email?.toLowerCase().trim();
+        if (normalizedEmail && existingEmails.has(normalizedEmail)) {
+          skipped++;
+          newFailedRows.push({ ...cleanRow, _rowIndex, _reason: 'duplicate' });
+          continue;
+        }
+        try {
+          await createLead({
+            tenantId,
+            firstName: cleanRow.firstName,
+            lastName: cleanRow.lastName,
+            email: cleanRow.email || null,
+            phone: cleanRow.phone || null,
+            companyName: cleanRow.companyName || null,
+            requestedAmount: cleanRow.requestedAmount ? String(cleanRow.requestedAmount) : null,
+            propertyAddress: cleanRow.propertyAddress || null,
+            propertyValue: cleanRow.propertyValue ? String(cleanRow.propertyValue) : null,
+            creditScore: cleanRow.creditScore || null,
+            loanPurpose: cleanRow.loanPurpose || null,
+            productType: cleanRow.productType || null,
+            notes: cleanRow.notes || null,
+            source: "other",
+            priority: "medium",
+            status: "new",
+          });
+          imported++;
+          if (normalizedEmail) existingEmails.add(normalizedEmail);
+        } catch (err: any) {
+          failed++;
+          errors.push(`Row ${_rowIndex}: ${err?.message ?? 'Unknown error'}`);
+          newFailedRows.push({ ...cleanRow, _rowIndex, _reason: err?.message ?? 'error' });
+        }
+      }
+
+      // Update the original import log with new counts and remaining failures
+      await updateImportLog(input.importLogId, tenantId, {
+        importedCount: logRow.importedCount + imported,
+        failedCount: failed + skipped,
+        errors: errors.length > 0 ? JSON.stringify(errors) : (skipped > 0 ? JSON.stringify(duplicateRows.map((r: any) => `Row ${r._rowIndex}: Duplicate`)) : null),
+        failedRows: newFailedRows.length > 0 ? JSON.stringify(newFailedRows) : null,
+      });
+
+      return { imported, failed, skipped, errors };
     }),
 
   // ─── Get Import History ───────────────────────────────────────────────────────
@@ -550,6 +657,7 @@ export const leadsRouter = router({
           importedCount: leadImportLogs.importedCount,
           failedCount: leadImportLogs.failedCount,
           errors: leadImportLogs.errors,
+          hasFailedRows: leadImportLogs.failedRows,
           createdAt: leadImportLogs.createdAt,
           importedBy: users.name,
         })
