@@ -72,7 +72,6 @@ import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-import { PageSkeleton } from '@/components/PageSkeleton';
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -82,6 +81,7 @@ import { PageSkeleton } from '@/components/PageSkeleton';
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 type StatusFilter = "all" | "sent" | "delivered" | "completed" | "declined" | "voided";
 type AgeFilter = "all" | "overdue" | "mid" | "fresh";

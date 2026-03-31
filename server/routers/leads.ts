@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { createAuditLog, getDb } from "../db";
 import { leadImportLogs, leads, users } from "../../drizzle/schema";
@@ -699,6 +699,43 @@ export const leadsRouter = router({
       const basename = (logRow.filename ?? "import").replace(/\.csv$/i, "");
       const filename = `${basename}-errors.csv`;
       return { csv, filename, rowCount: rows.length };
+    }),
+
+  // ─── Bulk Update Leads ───────────────────────────────────────────────────────
+  bulkUpdateLeads: protectedProcedure
+    .input(z.object({
+      leadIds: z.array(z.number().int()).min(1).max(200),
+      action: z.enum(["set_status", "assign_officer", "delete"]),
+      status: z.string().optional(),
+      assignedTo: z.number().int().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { leadIds, action } = input;
+      const owned = await db
+        .select({ id: leads.id })
+        .from(leads)
+        .where(and(inArray(leads.id, leadIds), eq(leads.tenantId, ctx.user.tenantId)));
+      const ownedIds = owned.map((r) => r.id);
+      if (ownedIds.length === 0) return { affected: 0 };
+      if (action === "set_status" && input.status) {
+        await db
+          .update(leads)
+          .set({ status: input.status as any, updatedAt: new Date() })
+          .where(and(inArray(leads.id, ownedIds), eq(leads.tenantId, ctx.user.tenantId)));
+      } else if (action === "assign_officer" && input.assignedTo !== undefined) {
+        await db
+          .update(leads)
+          .set({ assignedTo: input.assignedTo, updatedAt: new Date() })
+          .where(and(inArray(leads.id, ownedIds), eq(leads.tenantId, ctx.user.tenantId)));
+      } else if (action === "delete") {
+        await db
+          .delete(leads)
+          .where(and(inArray(leads.id, ownedIds), eq(leads.tenantId, ctx.user.tenantId)));
+      }
+      return { affected: ownedIds.length };
     }),
 
   // ─── Get Import History ───────────────────────────────────────────────────────

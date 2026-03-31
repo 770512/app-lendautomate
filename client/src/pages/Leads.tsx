@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { usePersistedFilters } from "@/hooks/usePersistedFilters";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,6 +11,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
+import { Checkbox } from "@/components/ui/checkbox";
+import { BulkActionBar } from "@/components/BulkActionBar";
+import { Trash2 } from "lucide-react";
 import { useLocation } from "wouter";
 import {
   Plus, Search, LayoutGrid, List, Phone, Mail,
@@ -524,10 +528,20 @@ function ReRunDialog({ importLogId, filename, failedCount, open, onClose, onSucc
 export default function Leads() {
   const helpTemplate = useHelpTemplate('leads');
   const [, navigate] = useLocation();
-  const [view, setView] = useState<"kanban" | "table">("kanban");
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [priorityFilter, setPriorityFilter] = useState<string>("all");
+  const [leadFilters, setLeadFilters] = usePersistedFilters("leads", {
+    view: "kanban" as "kanban" | "table",
+    search: "",
+    statusFilter: "all" as string,
+    priorityFilter: "all" as string,
+  });
+  const view = leadFilters.view;
+  const setView = (v: "kanban" | "table") => setLeadFilters({ view: v });
+  const search = leadFilters.search;
+  const setSearch = (v: string) => setLeadFilters({ search: v });
+  const statusFilter = leadFilters.statusFilter;
+  const setStatusFilter = (v: string) => setLeadFilters({ statusFilter: v });
+  const priorityFilter = leadFilters.priorityFilter;
+  const setPriorityFilter = (v: string) => setLeadFilters({ priorityFilter: v });
   const [page, setPage] = useState(1);
   const [selectedLeadId, setSelectedLeadId] = useState<number | null>(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -538,8 +552,17 @@ export default function Leads() {
   const [historyDateFrom, setHistoryDateFrom] = useState("");
   const [historyDateTo, setHistoryDateTo] = useState("");
   const [historySearch, setHistorySearch] = useState("");
-
+  // Bulk selection for table view
+  const [selectedLeadIds, setSelectedLeadIds] = useState<Set<number>>(new Set());
   const utils = trpc.useUtils();
+  const bulkUpdateLeads = trpc.leads.bulkUpdateLeads.useMutation({
+    onSuccess: (res) => {
+      toast.success(`Updated ${res.affected} lead${res.affected !== 1 ? 's' : ''}`);
+      setSelectedLeadIds(new Set());
+      utils.leads.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });;
 
   async function handleDownloadErrors(rowId: number) {
     setDownloadingCsvId(rowId);
@@ -962,6 +985,13 @@ export default function Leads() {
             <table className="w-full text-sm">
               <thead className="bg-muted/50 border-b">
                 <tr>
+                  <th className="w-10 px-4 py-3">
+                    <Checkbox
+                      checked={leads.length > 0 && leads.every(l => selectedLeadIds.has(l.id))}
+                      onCheckedChange={(checked) => setSelectedLeadIds(checked ? new Set(leads.map(l => l.id)) : new Set())}
+                      aria-label="Select all leads"
+                    />
+                  </th>
                   <th className="text-left px-4 py-3 font-medium text-muted-foreground">Borrower</th>
                   <th className="text-left px-4 py-3 font-medium text-muted-foreground">Loan Request</th>
                   <th className="text-left px-4 py-3 font-medium text-muted-foreground">Status</th>
@@ -978,9 +1008,16 @@ export default function Leads() {
                   return (
                     <tr
                       key={lead.id}
-                      className="hover:bg-muted/30 cursor-pointer transition-colors"
+                      className={`hover:bg-muted/30 cursor-pointer transition-colors${selectedLeadIds.has(lead.id) ? ' bg-primary/5' : ''}`}
                       onClick={() => navigate(`/leads/${lead.id}`)}
                     >
+                      <td className="w-10 px-4 py-3" onClick={e => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedLeadIds.has(lead.id)}
+                          onCheckedChange={() => setSelectedLeadIds(prev => { const n = new Set(prev); n.has(lead.id) ? n.delete(lead.id) : n.add(lead.id); return n; })}
+                          aria-label={`Select ${lead.firstName} ${lead.lastName}`}
+                        />
+                      </td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-foreground">{lead.firstName} {lead.lastName}</div>
                         {lead.email && <div className="text-xs text-muted-foreground">{lead.email}</div>}
@@ -1055,6 +1092,32 @@ export default function Leads() {
           open={!!reRunTarget}
           onClose={() => setReRunTarget(null)}
           onSuccess={() => { refetch(); refetchHistory(); }}
+        />
+      )}
+      {/* Bulk Action Bar for Leads (table view only) */}
+      {view === "table" && (
+        <BulkActionBar
+          selectedCount={selectedLeadIds.size}
+          onClear={() => setSelectedLeadIds(new Set())}
+          actions={[
+            {
+              label: "Mark Qualified",
+              onClick: () => bulkUpdateLeads.mutate({ leadIds: Array.from(selectedLeadIds), action: "set_status", status: "qualified" }),
+              loading: bulkUpdateLeads.isPending,
+            },
+            {
+              label: "Mark Contacted",
+              onClick: () => bulkUpdateLeads.mutate({ leadIds: Array.from(selectedLeadIds), action: "set_status", status: "contacted" }),
+              loading: bulkUpdateLeads.isPending,
+            },
+            {
+              label: "Mark Lost",
+              variant: "destructive" as const,
+              icon: <Trash2 className="h-4 w-4" />,
+              onClick: () => bulkUpdateLeads.mutate({ leadIds: Array.from(selectedLeadIds), action: "set_status", status: "lost" }),
+              loading: bulkUpdateLeads.isPending,
+            },
+          ]}
         />
       )}
     </div>

@@ -34,11 +34,11 @@ import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/ui/tabs";
 import {
-import { PageSkeleton } from '@/components/PageSkeleton';
   Mail, MessageSquare, Bell, Plus, Pencil, Trash2, Play, Pause,
   ChevronUp, ChevronDown, RefreshCw, Users, Send, BarChart3,
   Zap, Clock, ArrowRight, StopCircle, Archive,
 } from "lucide-react";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

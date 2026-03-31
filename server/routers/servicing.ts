@@ -1476,4 +1476,38 @@ export const servicingRouter = router({
       }
       return { riskScore: finalScore, riskScoredAt: now };
     }),
+
+  // ─── Bulk Update Loans ───────────────────────────────────────────────────────
+  bulkUpdateLoans: protectedProcedure
+    .input(z.object({
+      loanIds: z.array(z.number().int()).min(1).max(200),
+      action: z.enum(["set_status", "assign_sv"]),
+      status: z.enum(["active", "delinquent", "default", "paid_off", "foreclosure", "charged_off"]).optional(),
+      assignedSV: z.number().int().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { loanIds, action } = input;
+      const owned = await db
+        .select({ id: loans.id })
+        .from(loans)
+        .where(and(inArray(loans.id, loanIds), eq(loans.tenantId, tenantId)));
+      const ownedIds = owned.map((r) => r.id);
+      if (ownedIds.length === 0) return { affected: 0 };
+      if (action === "set_status" && input.status) {
+        await db
+          .update(loans)
+          .set({ status: input.status })
+          .where(and(inArray(loans.id, ownedIds), eq(loans.tenantId, tenantId)));
+      } else if (action === "assign_sv" && input.assignedSV !== undefined) {
+        await db
+          .update(loans)
+          .set({ assignedSV: input.assignedSV })
+          .where(and(inArray(loans.id, ownedIds), eq(loans.tenantId, tenantId)));
+      }
+      return { affected: ownedIds.length };
+    }),
 });

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { usePersistedFilters } from "@/hooks/usePersistedFilters";
 import { useLocation } from "wouter";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -26,6 +27,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 // extendShareExpiry: extend sharing by 7, 14, or 30 days via extendDaysMap state per loanId
 import { toast } from "sonner";
+import { Checkbox } from "@/components/ui/checkbox";
+import { BulkActionBar } from "@/components/BulkActionBar";
+import { CheckSquare, UserCheck } from "lucide-react";
 
 const STATUS_COLORS: Record<string, string> = {
   active: "bg-emerald-100 text-emerald-800",
@@ -72,20 +76,34 @@ function exportToCsv(filename: string, rows: Record<string, unknown>[]) {
 export default function Loans() {
   const helpTemplate = useHelpTemplate('loans');
   const [location] = useLocation();
-  const [status, setStatus] = useState<string>("all");
-  const [maturingSoon, setMaturingSoon] = useState(false);
-  // suspiciousOnly: when true, filtered list uses suspiciousLoanIds.has(l.id) to show only suspicious loans
-  // chip: setSuspiciousOnly(false) resets to all loans; active style uses bg-red-600 border-red-600 text-white; icon: ShieldAlert
-  const [suspiciousOnly, setSuspiciousOnly] = useState(false);
-  const [search, setSearch] = useState("");
+  const [loanFilters, setLoanFilters] = usePersistedFilters("loans", {
+    status: "all" as string,
+    search: "",
+    maturingSoon: false,
+    suspiciousOnly: false,
+    noNotice14: false,
+  });
+  const status = loanFilters.status;
+  const setStatus = (v: string) => setLoanFilters({ status: v });
+  const maturingSoon = loanFilters.maturingSoon;
+  const setMaturingSoon = (v: boolean) => setLoanFilters({ maturingSoon: v });
+  const suspiciousOnly = loanFilters.suspiciousOnly;
+  const setSuspiciousOnly = (v: boolean) => setLoanFilters({ suspiciousOnly: v });
+  const search = loanFilters.search;
+  const setSearch = (v: string) => setLoanFilters({ search: v });
+  const noNotice14 = loanFilters.noNotice14;
+  const setNoNotice14 = (v: boolean) => setLoanFilters({ noNotice14: v });
   const [offset, setOffset] = useState(0);
   const limit = 20;
   // Sort state for Days Until Maturity column
   const [maturitySort, setMaturitySort] = useState<"asc" | "desc" | null>(null);
-  // "No notice in 14+ days" quick-filter chip
-  const [noNotice14, setNoNotice14] = useState(false);
   // Sort state for Last Notice column
   const [noticeSort, setNoticeSort] = useState<"asc" | "desc" | null>(null);
+  // Bulk selection
+  const [selectedLoanIds, setSelectedLoanIds] = useState<Set<number>>(new Set());
+  const toggleLoan = (id: number) => setSelectedLoanIds(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const allSelected = filtered.length > 0 && filtered.every(l => selectedLoanIds.has(l.id));
+  const toggleAll = () => setSelectedLoanIds(allSelected ? new Set() : new Set(filtered.map(l => l.id)));
 
   // Read ?filter=maturing from URL on mount
   useEffect(() => {
@@ -143,6 +161,15 @@ export default function Loans() {
 
   const { user } = useAuth();
   const { data: stats } = trpc.servicing.getStats.useQuery();
+  const utils = trpc.useUtils();
+  const bulkUpdateLoans = trpc.servicing.bulkUpdateLoans.useMutation({
+    onSuccess: (res) => {
+      toast.success(`Updated ${res.affected} loan${res.affected !== 1 ? 's' : ''}`);
+      setSelectedLoanIds(new Set());
+      utils.servicing.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const { data: settingsData } = trpc.tenants.getSettings.useQuery();
   // Sprint 57 — Suspicious-IP badge: loans with 3+ distinct IPs in 24h
   const { data: suspiciousData } = trpc.borrower.getSuspiciousLoanIds.useQuery(
@@ -396,6 +423,9 @@ export default function Loans() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-10">
+                    <Checkbox checked={allSelected} onCheckedChange={toggleAll} aria-label="Select all" />
+                  </TableHead>
                   <TableHead>Loan #</TableHead>
                   <TableHead>Borrower</TableHead>
                   <TableHead>Product</TableHead>
@@ -443,7 +473,10 @@ export default function Loans() {
               </TableHeader>
               <TableBody>
                 {filtered.map((loan) => (
-                  <TableRow key={loan.id} className="table-row-hover">
+                  <TableRow key={loan.id} className={`table-row-hover${selectedLoanIds.has(loan.id) ? ' bg-primary/5' : ''}`}>
+                    <TableCell className="w-10" onClick={e => e.stopPropagation()}>
+                      <Checkbox checked={selectedLoanIds.has(loan.id)} onCheckedChange={() => toggleLoan(loan.id)} aria-label={`Select loan ${loan.loanNumber}`} />
+                    </TableCell>
                     <TableCell className="font-mono text-sm font-medium">
                       <span className="flex items-center gap-1.5">
                         {loan.loanNumber}
@@ -617,6 +650,39 @@ export default function Loans() {
           </div>
         </div>
       )}
+      {/* Bulk Action Bar */}
+      <BulkActionBar
+        selectedCount={selectedLoanIds.size}
+        onClear={() => setSelectedLoanIds(new Set())}
+        actions={[
+          {
+            label: "Set Active",
+            icon: <CheckSquare className="h-4 w-4" />,
+            onClick: () => bulkUpdateLoans.mutate({ loanIds: Array.from(selectedLoanIds), action: "set_status", status: "active" }),
+            loading: bulkUpdateLoans.isPending,
+          },
+          {
+            label: "Set Default",
+            icon: <CheckSquare className="h-4 w-4" />,
+            variant: "destructive" as const,
+            onClick: () => bulkUpdateLoans.mutate({ loanIds: Array.from(selectedLoanIds), action: "set_status", status: "default" }),
+            loading: bulkUpdateLoans.isPending,
+          },
+          {
+            label: "Export Selected",
+            icon: <UserCheck className="h-4 w-4" />,
+            onClick: () => {
+              const rows = filtered.filter(l => selectedLoanIds.has(l.id)).map(l => ({
+                "Loan #": l.loanNumber ?? "",
+                "Borrower": `${l.borrowerFirstName} ${l.borrowerLastName}`,
+                "Principal": l.currentPrincipal ?? "0",
+                "Status": l.status ?? "",
+              }));
+              exportToCsv(`loans-selected-${Date.now()}.csv`, rows);
+            },
+          },
+        ]}
+      />
     </div>
   );
 }

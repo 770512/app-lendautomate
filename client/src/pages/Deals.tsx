@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { usePersistedFilters } from "@/hooks/usePersistedFilters";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -106,13 +107,29 @@ function StageTag({ stage }: { stage: string }) {
 export default function Deals() {
   const helpTemplate = useHelpTemplate('deals');
   const [, navigate] = useLocation();
-  const [search, setSearch] = useState("");
-  const [stageFilter, setStageFilter] = useState<string>("all");
-  const [productFilter, setProductFilter] = useState<string>("all");
-  const [eligibilityFilter, setEligibilityFilter] = useState<string>("all");
-  const [loFilter, setLoFilter] = useState<string>("all");
-  const [uwFilter, setUwFilter] = useState<string>("all");
-  const [myDealsOnly, setMyDealsOnly] = useState(false);
+  const [dealFilters, setDealFilters] = usePersistedFilters("deals", {
+    search: "",
+    stageFilter: "all" as string,
+    productFilter: "all" as string,
+    eligibilityFilter: "all" as string,
+    loFilter: "all" as string,
+    uwFilter: "all" as string,
+    myDealsOnly: false,
+  });
+  const search = dealFilters.search;
+  const setSearch = (v: string) => setDealFilters({ search: v });
+  const stageFilter = dealFilters.stageFilter;
+  const setStageFilter = (v: string) => setDealFilters({ stageFilter: v });
+  const productFilter = dealFilters.productFilter;
+  const setProductFilter = (v: string) => setDealFilters({ productFilter: v });
+  const eligibilityFilter = dealFilters.eligibilityFilter;
+  const setEligibilityFilter = (v: string) => setDealFilters({ eligibilityFilter: v });
+  const loFilter = dealFilters.loFilter;
+  const setLoFilter = (v: string) => setDealFilters({ loFilter: v });
+  const uwFilter = dealFilters.uwFilter;
+  const setUwFilter = (v: string) => setDealFilters({ uwFilter: v });
+  const myDealsOnly = dealFilters.myDealsOnly;
+  const setMyDealsOnly = (v: boolean) => setDealFilters({ myDealsOnly: v });
   const [page, setPage] = useState(1);
   const [overrideDeal, setOverrideDeal] = useState<{ id: number; loanNumber: string } | null>(null);
   const [justification, setJustification] = useState("");

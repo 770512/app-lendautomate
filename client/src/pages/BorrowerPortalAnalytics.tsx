@@ -10,10 +10,10 @@ import {
   RefreshCw, Download, AlertCircle, CheckCircle2, Clock, BarChart2, Mail, Send, Calendar,
 } from "lucide-react";
 import {
-import { PageSkeleton } from '@/components/PageSkeleton';
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   LineChart, Line, Legend,
 } from "recharts";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 function StatCard({
   label, value, sub, icon, trend, trendLabel,
