@@ -224,7 +224,7 @@ export const helpAnalyticsRouter = router({
       videoTitle: z.string().max(255),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       await db.insert(tutorialRequests).values({
         userId: ctx.user.id,
         tenantId: ctx.user.tenantId ?? null,
@@ -257,7 +257,7 @@ export const helpAnalyticsRouter = router({
   /** Get current user's digest email preference */
   getDigestPreferences: protectedProcedure
     .query(async ({ ctx }) => {
-      const db = getDb();
+      const db = await getDb();
       const [row] = await db
         .select({ digestEmailEnabled: users.digestEmailEnabled })
         .from(users)
@@ -269,7 +269,7 @@ export const helpAnalyticsRouter = router({
   /** Re-subscribe current user to digest emails (requires login) */
   resubscribeDigest: protectedProcedure
     .mutation(async ({ ctx }) => {
-      const db = getDb();
+      const db = await getDb();
       await db.update(users)
         .set({ digestEmailEnabled: true })
         .where(eq(users.id, ctx.user.id));
@@ -291,7 +291,7 @@ export const helpAnalyticsRouter = router({
       if (payload.purpose !== 'digest-unsubscribe' || !payload.userId) {
         throw new Error('Invalid token purpose');
       }
-      const db = getDb();
+      const db = await getDb();
       await db.update(users)
         .set({ digestEmailEnabled: false })
         .where(eq(users.id, payload.userId));
@@ -305,7 +305,7 @@ export const helpAnalyticsRouter = router({
       limit: z.number().min(1).max(100).default(20),
     }))
     .query(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
       const results = await db
         .select({

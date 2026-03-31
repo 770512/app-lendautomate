@@ -10,7 +10,7 @@ import { tenants, tenantSettings, users } from "../drizzle/schema";
 import { sendEmail } from "./_core/email";
 
 async function runHmdaDeadlineReminder() {
-  const db = getDb();
+  const db = await getDb();
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 

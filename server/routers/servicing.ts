@@ -825,7 +825,7 @@ export const servicingRouter = router({
       // Verify loan belongs to tenant
       const loan = await getLoanById(input.loanId, tenantId);
       if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
-      const db = getDb();
+      const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
       // Log the notice to the audit table
       await db.insert(delinquencyNotices).values({
@@ -855,7 +855,7 @@ export const servicingRouter = router({
     .query(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
-      const db = getDb();
+      const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
       const notices = await db
         .select()
@@ -1390,7 +1390,7 @@ export const servicingRouter = router({
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = getDb();
+      const db = await getDb();
 
       const [loan] = await db
         .select({

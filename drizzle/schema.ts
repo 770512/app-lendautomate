@@ -6588,3 +6588,24 @@ export const loanRiskHistory = mysqlTable("loan_risk_history", {
 ]);
 export type LoanRiskHistory = typeof loanRiskHistory.$inferSelect;
 export type InsertLoanRiskHistory = typeof loanRiskHistory.$inferInsert;
+
+// ─────────────────────────────────────────────
+// LEAD IMPORT LOGS
+// One row per bulk CSV import. Tracks imported/failed counts and error details.
+// ─────────────────────────────────────────────
+export const leadImportLogs = mysqlTable("lead_import_logs", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").notNull().references(() => users.id),
+  filename: varchar("filename", { length: 255 }).notNull().default(""),
+  importedCount: int("importedCount").notNull().default(0),
+  failedCount: int("failedCount").notNull().default(0),
+  errors: text("errors"), // JSON array of { row, message } error objects
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_lil_tenantId").on(t.tenantId),
+  index("idx_lil_userId").on(t.userId),
+  index("idx_lil_createdAt").on(t.createdAt),
+]);
+export type LeadImportLog = typeof leadImportLogs.$inferSelect;
+export type InsertLeadImportLog = typeof leadImportLogs.$inferInsert;

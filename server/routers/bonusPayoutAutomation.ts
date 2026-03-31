@@ -1064,7 +1064,7 @@ export const bonusPayoutAutomationRouter = router({
       tenantId: z.number(),
     }))
     .mutation(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const MAX_RETRIES = 5;
 
       // Fetch the original log entry

@@ -906,7 +906,7 @@ export const collectionsAgentRouter = router({
    */
   getRunStats30dWithCost: protectedProcedure.query(async ({ ctx }) => {
     const tenantId = ctx.user.tenantId;
-    const db = getDb();
+    const db = await getDb();
     const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const rows = await db
       .select()
@@ -993,7 +993,7 @@ export const collectionsAgentRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
-      const db = getDb();
+      const db = await getDb();
       const since = input.sinceTs
         ? new Date(input.sinceTs)
         : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -1128,7 +1128,7 @@ export const collectionsAgentRouter = router({
     }))
     .query(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
-      const db = getDb();
+      const db = await getDb();
       const since = input.sinceTs
         ? new Date(input.sinceTs)
         : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -1176,7 +1176,7 @@ export const collectionsAgentRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
-      const db = getDb();
+      const db = await getDb();
       const skipUntil = new Date(Date.now() + input.hours * 60 * 60 * 1000);
       const actorName = (ctx.user as any).name ?? (ctx.user as any).email ?? `user#${ctx.user.id}`;
 
@@ -1240,7 +1240,7 @@ export const collectionsAgentRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
-      const db = getDb();
+      const db = await getDb();
       const skipUntil = new Date(Date.now() + input.hours * 60 * 60 * 1000);
       const actorName = (ctx.user as any).name ?? (ctx.user as any).email ?? `user#${ctx.user.id}`;
       const caseRows = await db
@@ -1285,7 +1285,7 @@ export const collectionsAgentRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
-      const db = getDb();
+      const db = await getDb();
       const since = input.sinceTs
         ? new Date(input.sinceTs)
         : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);

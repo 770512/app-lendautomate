@@ -32,7 +32,7 @@ export function startTaskDueReminderCron() {
 }
 
 export async function runTaskDueReminders(): Promise<{ notified: number }> {
-  const db = getDb();
+  const db = await getDb();
   if (!db) return { notified: 0 };
 
   const now = new Date();

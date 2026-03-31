@@ -33,7 +33,7 @@ function calcCompleteness(record: Record<string, unknown>): number {
 }
 
 async function runHmdaValidationSnapshot() {
-  const db = getDb();
+  const db = await getDb();
   const filingYear = new Date().getFullYear();
 
   // Fetch all tenants

@@ -1057,7 +1057,7 @@ Help draft professional borrower communications when requested.`;
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
-      const db = getDb();
+      const db = await getDb();
       const results: { oldTag: string; newTag: string; updated: number; skipped: boolean }[] = [];
       for (const { oldTag, newTag } of input.renames) {
         if (oldTag === newTag) {
@@ -1230,7 +1230,7 @@ Help draft professional borrower communications when requested.`;
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       let updated = 0;
       let skipped = 0;
 
@@ -1313,7 +1313,7 @@ Help draft professional borrower communications when requested.`;
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       const rows = await db
         .select({ id: copilotConversations.id, userId: copilotConversations.userId, tenantId: copilotConversations.tenantId })
         .from(copilotConversations)
@@ -1702,7 +1702,7 @@ Help draft professional borrower communications when requested.`;
       days: z.number().min(1).max(365).default(7),
     }))
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       // Check per-tenant override first, then fall back to global platformConfig, then default 5
       let minOccurrences = 5;
       if (ctx.user?.tenantId) {
@@ -1809,7 +1809,7 @@ Help draft professional borrower communications when requested.`;
   getSearchHealthTrend: protectedProcedure
     .input(z.object({ days: z.number().int().min(1).max(90).optional().default(7) }).optional())
     .query(async ({ input }) => {
-    const db = getDb();
+    const db = await getDb();
     const windowDays = input?.days ?? 7;
     const days: { date: string; rate: number; total: number; zeros: number }[] = [];
     const now = new Date();
@@ -2468,7 +2468,7 @@ The letter should:
     .query(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = getDb();
+      const db = await getDb();
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
       const history = await db
@@ -2495,7 +2495,7 @@ The letter should:
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = getDb();
+      const db = await getDb();
 
       const [lead] = await db
         .select()
@@ -2579,7 +2579,7 @@ The letter should:
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = getDb();
+      const db = await getDb();
 
       const results: Array<{ loanId: number; loanNumber: string; borrowerName: string; draftText: string; success: boolean; error?: string }> = [];
 
@@ -2668,7 +2668,7 @@ Write a complete, ready-to-send letter. Include date placeholder [DATE], referen
     .query(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = getDb();
+      const db = await getDb();
       const ninetyDaysAgo = new Date();
       ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
       const history = await db

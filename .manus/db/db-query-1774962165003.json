@@ -1,0 +1,9 @@
+{
+  "query": "\nALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS taskEscalationOverdueDays INT NOT NULL DEFAULT 2;\nALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS scheduleEscalationDigest VARCHAR(16) NOT NULL DEFAULT 'off';\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS taskEscalationOverdueDays INT NOT NULL DEFAULT 2;\nALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS scheduleEscalationDigest VARCHAR(16) NOT NULL DEFAULT 'off';\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 68
+}

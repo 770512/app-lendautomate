@@ -39,7 +39,7 @@ export function hashToken(rawToken: string): string {
  * Stores the HMAC hash in tenant_settings and returns the raw token for embedding in email.
  */
 export async function generateUnsubscribeToken(tenantId: number): Promise<string> {
-  const db = getDb();
+  const db = await getDb();
   const raw = generateRawToken();
   const hashed = hashToken(raw);
   await db
@@ -65,7 +65,7 @@ export function registerAgentCostReportUnsubscribeRoute(app: Express): void {
     }
 
     try {
-      const db = getDb();
+      const db = await getDb();
       const hashed = hashToken(rawToken);
 
       // Find the tenant_settings row that has this token hash
@@ -122,7 +122,7 @@ export function registerAgentCostReportUnsubscribeRoute(app: Express): void {
       return res.status(400).json({ error: "tenantId required" });
     }
     try {
-      const db = getDb();
+      const db = await getDb();
       await db
         .update(tenantSettings)
         .set({ costReportEmailOptOut: false })

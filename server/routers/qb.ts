@@ -683,7 +683,7 @@ export const qbRouter = router({
 
   // Sprint 338: getRefreshSchedule — return the current nightly refresh scheduler config for the tenant
   getRefreshSchedule: protectedProcedure.query(async ({ ctx }) => {
-    const db = getDb();
+    const db = await getDb();
     // Sprint 338: query qbCacheRefreshSchedule for the tenant
     const rows = await db
       .select()
@@ -702,7 +702,7 @@ export const qbRouter = router({
       cronHour: z.number().int().min(0).max(23),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       // Sprint 339: upsert into qbCacheRefreshSchedule for the tenant
       await db
         .insert(qbCacheRefreshSchedule)
@@ -726,7 +726,7 @@ export const qbRouter = router({
   // Sprint 341: logs each run into qbCacheRefreshLog with status and accountsRefreshed count
   // Sprint 342: calls notifyOwner on failure so the platform owner is alerted
   runCacheRefreshForAllTenants: protectedProcedure.mutation(async ({ ctx }) => {
-    const db = getDb();
+    const db = await getDb();
     // Sprint 340: fetch all tenants with an active QB integration
     const integrations = await db
       .select()
@@ -809,7 +809,7 @@ export const qbRouter = router({
   listCacheRefreshLogs: protectedProcedure
     .input(z.object({ limit: z.number().int().min(1).max(100).default(20) }))
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       // Sprint 343: query qbCacheRefreshLog for the tenant, ordered by createdAt descending
       return db
         .select()

@@ -995,7 +995,7 @@ export const hmdaRouter = router({
   emailValidationReport: protectedProcedure
     .input(z.object({ filingYear: z.number().int(), pdfBase64: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       const records = await db
         .select()
         .from(hmdaData)

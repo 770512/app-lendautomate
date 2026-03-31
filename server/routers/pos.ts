@@ -1218,7 +1218,7 @@ export const posRouter = router({
       targetStage: z.enum(POS_STAGE_VALUES),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const actorId = ctx.user.id;
       const { computeBulkStageAdvance } = await import("../services/posBulkStageAdvanceService");

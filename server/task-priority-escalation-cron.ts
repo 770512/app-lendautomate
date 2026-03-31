@@ -43,7 +43,7 @@ export function startTaskPriorityEscalationCron() {
 }
 
 export async function runTaskPriorityEscalation(): Promise<{ escalated: number }> {
-  const db = getDb();
+  const db = await getDb();
   if (!db) return { escalated: 0 };
 
   const now = new Date();

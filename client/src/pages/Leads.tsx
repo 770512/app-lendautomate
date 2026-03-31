@@ -7,14 +7,14 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 import {
   Plus, Search, LayoutGrid, List, Phone, Mail,
   DollarSign, Calendar, User, ChevronRight, Loader2,
   TrendingUp, AlertCircle, Clock, CheckCircle2, XCircle, Filter, Sparkles, RefreshCw,
-  Upload, X, ChevronDown, ChevronUp, FileText
+  Upload, X, ChevronDown, ChevronUp, FileText, Download, History, CheckCircle, AlertTriangle
 } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -355,6 +355,22 @@ export default function Leads() {
   const [page, setPage] = useState(1);
   const [selectedLeadId, setSelectedLeadId] = useState<number | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [mainTab, setMainTab] = useState<"leads" | "history">("leads");
+
+  const { data: importHistory, refetch: refetchHistory } = trpc.leads.getImportHistory.useQuery(
+    { limit: 50 },
+    { enabled: mainTab === "history" }
+  );
+
+  function downloadTemplate() {
+    const headers = CSV_FIELDS.map(f => f.label).join(',');
+    const example = 'John,Smith,john@example.com,555-1234,Acme Corp,500000,123 Main St,650000,720,Purchase,bridge,Notes here';
+    const blob = new Blob([headers + '\n' + example], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'leads-import-template.csv'; a.click();
+    URL.revokeObjectURL(url);
+  }
 
   const { data: pipeline } = trpc.leads.pipeline.useQuery();
 
@@ -409,8 +425,14 @@ export default function Leads() {
               {bulkRescore.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
               Re-score All
             </Button>
+            <Button variant="outline" size="sm" onClick={downloadTemplate}>
+              <Download className="w-4 h-4 mr-2" /> Template
+            </Button>
             <Button variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="w-4 h-4 mr-2" /> Import CSV
+            </Button>
+            <Button variant="outline" onClick={() => setMainTab(mainTab === 'history' ? 'leads' : 'history')}>
+              <History className="w-4 h-4 mr-2" /> Import History
             </Button>
             <Button onClick={() => navigate("/leads/new")}>
               <Plus className="w-4 h-4 mr-2" /> New Lead
@@ -480,8 +502,68 @@ export default function Leads() {
         </div>
       </div>
 
+      {/* Import History Tab */}
+      {mainTab === 'history' && (
+        <div className="flex-1 overflow-auto p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold flex items-center gap-2"><History className="w-5 h-5" /> Import History</h2>
+            <Button variant="outline" size="sm" onClick={() => setMainTab('leads')}>← Back to Leads</Button>
+          </div>
+          {!importHistory || importHistory.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-state-icon"><FileText className="w-7 h-7 text-muted-foreground/50" /></div>
+              <p className="empty-state-title">No imports yet</p>
+              <p className="empty-state-desc">Use the Import CSV button to onboard leads from a CSV file.</p>
+            </div>
+          ) : (
+            <div className="rounded-lg border bg-card overflow-hidden">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50">
+                  <tr>
+                    <th className="px-4 py-3 text-left font-medium">File</th>
+                    <th className="px-4 py-3 text-left font-medium">Imported</th>
+                    <th className="px-4 py-3 text-left font-medium">Failed</th>
+                    <th className="px-4 py-3 text-left font-medium">By</th>
+                    <th className="px-4 py-3 text-left font-medium">Date</th>
+                    <th className="px-4 py-3 text-left font-medium">Errors</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {importHistory.map((row) => (
+                    <tr key={row.id} className="hover:bg-muted/30">
+                      <td className="px-4 py-3 font-mono text-xs truncate max-w-[180px]">{row.filename}</td>
+                      <td className="px-4 py-3">
+                        <span className="flex items-center gap-1 text-emerald-600 font-medium">
+                          <CheckCircle className="w-3.5 h-3.5" /> {row.importedCount}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        {row.failedCount > 0 ? (
+                          <span className="flex items-center gap-1 text-red-600 font-medium">
+                            <AlertTriangle className="w-3.5 h-3.5" /> {row.failedCount}
+                          </span>
+                        ) : <span className="text-muted-foreground">—</span>}
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">{row.importedBy ?? '—'}</td>
+                      <td className="px-4 py-3 text-muted-foreground text-xs">{new Date(row.createdAt).toLocaleString()}</td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground max-w-[200px] truncate">
+                        {row.errors ? (
+                          <span title={JSON.parse(row.errors).join('\n')} className="cursor-help underline decoration-dotted">
+                            {JSON.parse(row.errors).length} error{JSON.parse(row.errors).length !== 1 ? 's' : ''}
+                          </span>
+                        ) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Content */}
-      <div className="flex-1 overflow-auto p-6">
+      <div className={`flex-1 overflow-auto p-6 ${mainTab === 'history' ? 'hidden' : ''}`}>
         {isLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 6 }).map((_, i) => (

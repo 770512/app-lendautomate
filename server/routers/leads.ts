@@ -1,7 +1,9 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { desc, eq } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
-import { createAuditLog } from "../db";
+import { createAuditLog, getDb } from "../db";
+import { leadImportLogs, users } from "../../drizzle/schema";
 import {
   addLeadActivity,
   addLeadNote,
@@ -515,6 +517,47 @@ export const leadsRouter = router({
           if (errors.length < 10) errors.push(`Row ${i + 1}: ${err?.message ?? 'Unknown error'}`);
         }
       }
+      // Log the import to lead_import_logs
+      try {
+        const db = await getDb();
+        if (db) {
+          await db.insert(leadImportLogs).values({
+            tenantId,
+            userId: ctx.user.id,
+            filename: (input as any).filename ?? "import.csv",
+            importedCount: imported,
+            failedCount: failed,
+            errors: errors.length > 0 ? JSON.stringify(errors) : null,
+          });
+        }
+      } catch (logErr) {
+        console.error("[bulkImport] Failed to write import log:", logErr);
+      }
       return { imported, failed, errors };
+    }),
+
+  // ─── Get Import History ───────────────────────────────────────────────────────
+  getImportHistory: protectedProcedure
+    .input(z.object({ limit: z.number().int().min(1).max(100).default(20) }))
+    .query(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) return [];
+      const db = await getDb();
+      if (!db) return [];
+      const rows = await db
+        .select({
+          id: leadImportLogs.id,
+          filename: leadImportLogs.filename,
+          importedCount: leadImportLogs.importedCount,
+          failedCount: leadImportLogs.failedCount,
+          errors: leadImportLogs.errors,
+          createdAt: leadImportLogs.createdAt,
+          importedBy: users.name,
+        })
+        .from(leadImportLogs)
+        .leftJoin(users, eq(leadImportLogs.userId, users.id))
+        .where(eq(leadImportLogs.tenantId, ctx.user.tenantId))
+        .orderBy(desc(leadImportLogs.createdAt))
+        .limit(input.limit);
+      return rows;
     }),
 });

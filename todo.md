@@ -5013,3 +5013,15 @@
 - [x] CSV Lead Import wizard (3-step dialog: upload → map columns → preview → import) on Leads toolbar
 - [x] Threshold alert emails via Resend to assigned officer when qualScore < threshold or riskScore >= threshold
 - [x] Unread notification badge on Notifications sidebar item in DashboardLayout
+
+## AI/ML Roadmap - Batch 8
+
+- [ ] Notification digest email: digestFrequency column on user_notification_prefs (daily/weekly/off)
+- [ ] Notification digest email: daily/weekly cron that aggregates unread lenderNotifications per user and sends Resend email
+- [ ] Notification digest email: signed one-click unsubscribe URL in digest footer
+- [ ] Notification digest email: digest frequency toggle (daily/weekly/off) in Notifications settings panel
+- [ ] CSV template download: "Download Template" link next to Import CSV button on Leads toolbar
+- [ ] Import history log: lead_import_logs table (tenant_id, user_id, filename, imported, failed, errors, created_at)
+- [ ] Import history log: bulkImport procedure updated to insert a row into lead_import_logs on completion
+- [ ] Import history log: getImportHistory tRPC procedure in leads router
+- [ ] Import history log: "Import History" tab on Leads page listing past imports with error download

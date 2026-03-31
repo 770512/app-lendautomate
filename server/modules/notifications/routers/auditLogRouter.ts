@@ -281,7 +281,7 @@ export const auditLogRouter = router({
     )
     .mutation(async ({ input }) => {
       try {
-        const db = getDb();
+        const db = await getDb();
         await db
           .update(tenantSettings)
           .set({ auditLogRetentionDays: input.auditLogRetentionDays })
