@@ -15,6 +15,7 @@ import {
 import { Search, Mail, MessageSquare, ChevronLeft, ChevronRight, Shield, Download } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 const PAGE_SIZE = 25;
 
@@ -85,6 +86,7 @@ export default function BorrowerAccessLog() {
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 
+  if (isLoading) return <PageSkeleton variant="table" />;
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">{/* Header */}
       <div className="flex items-center gap-3">

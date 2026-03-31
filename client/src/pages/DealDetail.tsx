@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { GroupedTabNav } from "@/components/GroupedTabNav";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
@@ -564,81 +565,60 @@ export default function DealDetail() {
           </div>
         );
       })()}
-      {/* Main Tabs */}
+      {/* Main Tabs — grouped two-level nav */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="mb-4">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="conditions">
-            Conditions
-            {conditions.filter(c => c.status === "outstanding").length > 0 && (
-              <span className="ml-1.5 bg-yellow-500 text-white text-xs rounded-full px-1.5 py-0.5">
-                {conditions.filter(c => c.status === "outstanding").length}
-              </span>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="documents">
-            Documents
-            {documents.filter(d => d.status === "pending").length > 0 && (
-              <span className="ml-1.5 bg-blue-500 text-white text-xs rounded-full px-1.5 py-0.5">
-                {documents.filter(d => d.status === "pending").length}
-              </span>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="timeline">Timeline</TabsTrigger>
-          <TabsTrigger value="notes">Notes ({notes.length})</TabsTrigger>
-          <TabsTrigger value="credit">Credit</TabsTrigger>
-          <TabsTrigger value="decision">Decision</TabsTrigger>
-          <TabsTrigger value="kyc">KYC</TabsTrigger>
-          <TabsTrigger value="open-banking">Open Banking</TabsTrigger>
-          <TabsTrigger value="syndication">Syndication</TabsTrigger>
-          <TabsTrigger value="esign">E-Sign</TabsTrigger>
-          <TabsTrigger value="ai-scores">AI Scores</TabsTrigger>
-          <TabsTrigger value="structuring" className="flex items-center gap-1">
-            <Zap className="w-3.5 h-3.5 text-amber-500" />
-            Structuring
-          </TabsTrigger>
-          <TabsTrigger value="audit-trail" className="flex items-center gap-1">
-            <History className="w-3.5 h-3.5 text-purple-500" />
-            Audit Trail
-          </TabsTrigger>
-          <TabsTrigger value="gen-docs">Gen Docs ({(generatedDocsData ?? []).length})</TabsTrigger>
-          <TabsTrigger value="copilot" className="flex items-center gap-1">
-            <Sparkles className="w-3.5 h-3.5 text-blue-500" />
-            Copilot
-          </TabsTrigger>
-          <TabsTrigger value="fees" className="flex items-center gap-1">
-            <DollarSign className="w-3.5 h-3.5" />
-            Fees {(deal.otherFees ?? []).length > 0 ? `(${(deal.otherFees ?? []).length})` : ""}
-          </TabsTrigger>
-          {/* Sprint 129: Disclosures tab — uses trpc.disclosures.listDisclosures, listTemplates,
-              generateDisclosure. Shows status, sentAt, acknowledgedAt, generatedHtml.
-              DisclosuresTab component handles generate/Generate action and preview. */}
-          <TabsTrigger value="disclosures" className="flex items-center gap-1">
-            <FileText className="w-3.5 h-3.5 text-teal-500" />
-            Disclosures
-          </TabsTrigger>
-          <TabsTrigger value="overrides" className="flex items-center gap-1">
-            {(deal as any).eligibilityStatus === "ineligible" ? (
-              <ShieldAlert className="w-3.5 h-3.5 text-red-500" />
-            ) : (deal as any).eligibilityStatus === "eligible" ? (
-              <ShieldCheck className="w-3.5 h-3.5 text-green-500" />
-            ) : (
-              <ShieldOff className="w-3.5 h-3.5 text-muted-foreground" />
-            )}
-            Eligibility
-            {overridesData && overridesData.length > 0 && (
-              <span className="ml-1 bg-amber-500 text-white text-xs rounded-full px-1.5 py-0.5">{overridesData.length}</span>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="screening" className="flex items-center gap-1">
-            <Brain className="w-3.5 h-3.5 text-violet-500" />
-            AI Screening
-          </TabsTrigger>
-          <TabsTrigger value="tasks" className="flex items-center gap-1">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-            Tasks
-          </TabsTrigger>
-        </TabsList>
+        <GroupedTabNav
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          className="mb-4"
+          groups={[
+            {
+              id: "overview",
+              label: "Overview",
+              tabs: [
+                { value: "overview", label: "Overview" },
+                { value: "notes", label: `Notes (${notes.length})` },
+                { value: "timeline", label: "Timeline" },
+                { value: "tasks", label: "Tasks" },
+                { value: "copilot", label: "Copilot" },
+              ],
+            },
+            {
+              id: "underwriting",
+              label: "Underwriting",
+              tabs: [
+                { value: "conditions", label: conditions.filter(c => c.status === "outstanding").length > 0 ? `Conditions (${conditions.filter(c => c.status === "outstanding").length})` : "Conditions" },
+                { value: "credit", label: "Credit" },
+                { value: "decision", label: "Decision" },
+                { value: "ai-scores", label: "AI Scores" },
+                { value: "screening", label: "AI Screening" },
+                { value: "structuring", label: "Structuring" },
+                { value: "overrides", label: overridesData && overridesData.length > 0 ? `Eligibility (${overridesData.length})` : "Eligibility" },
+                { value: "open-banking", label: "Open Banking" },
+              ],
+            },
+            {
+              id: "documents",
+              label: "Documents",
+              tabs: [
+                { value: "documents", label: documents.filter(d => d.status === "pending").length > 0 ? `Documents (${documents.filter(d => d.status === "pending").length})` : "Documents" },
+                { value: "gen-docs", label: `Gen Docs (${(generatedDocsData ?? []).length})` },
+                { value: "disclosures", label: "Disclosures" },
+                { value: "esign", label: "E-Sign" },
+              ],
+            },
+            {
+              id: "compliance",
+              label: "Compliance",
+              tabs: [
+                { value: "kyc", label: "KYC" },
+                { value: "fees", label: (deal.otherFees ?? []).length > 0 ? `Fees (${(deal.otherFees ?? []).length})` : "Fees" },
+                { value: "syndication", label: "Syndication" },
+                { value: "audit-trail", label: "Audit Trail" },
+              ],
+            },
+          ]}
+        />
         {/* Overview Tab */}
         <TabsContent value="overview">
           {/* AI Investment Memo action bar */}

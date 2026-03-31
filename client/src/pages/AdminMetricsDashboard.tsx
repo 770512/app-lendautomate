@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AlertCircle, CheckCircle2, TrendingUp, TrendingDown, Download, RefreshCw } from "lucide-react";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 export function AdminMetricsDashboard() {
   const [refreshInterval, setRefreshInterval] = useState<5 | 30 | 60 | 300>(30); // seconds
@@ -72,6 +73,7 @@ export function AdminMetricsDashboard() {
     }
   };
 
+  if (isLoading) return <PageSkeleton variant="cards" />;
   return (
     <div className="space-y-6 p-6">
       {/* Header */}

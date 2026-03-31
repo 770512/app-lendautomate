@@ -10,6 +10,7 @@ import {
   RefreshCw, Download, AlertCircle, CheckCircle2, Clock, BarChart2, Mail, Send, Calendar,
 } from "lucide-react";
 import {
+import { PageSkeleton } from '@/components/PageSkeleton';
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   LineChart, Line, Legend,
 } from "recharts";
@@ -115,6 +116,7 @@ export default function BorrowerPortalAnalytics() {
         utils.borrower.getScheduledCampaigns.invalidate();
       }
     });
+  if (isLoading) return <PageSkeleton variant="cards" />;
     return () => { socket.disconnect(); socketRef.current = null; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);

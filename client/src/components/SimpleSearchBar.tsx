@@ -42,6 +42,9 @@ export function SimpleSearchBar({ onAskClick, className = '' }: SimpleSearchBarP
             placeholder="Ask AI..."
             className="flex-1 bg-transparent outline-none text-sm placeholder:text-muted-foreground"
           />
+          <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-border bg-muted text-[10px] text-muted-foreground font-mono select-none">
+            ⌘K
+          </kbd>
         </div>
 
         {/* Ask button */}

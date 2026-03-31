@@ -20,6 +20,7 @@ import { HelpSection } from '@/components/HelpSection';;
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 type BrokerageForm = {
   name: string;
@@ -209,6 +210,7 @@ export default function Brokerages() {
     s === "inactive" ? "bg-gray-100 text-gray-600" :
     "bg-amber-100 text-amber-700";
 
+  if (isLoading) return <PageSkeleton variant="table" />;
   return (
     <div className="p-6 space-y-6">{/* Header */}
       <div className="flex items-center justify-between">

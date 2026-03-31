@@ -12,6 +12,7 @@ import { DollarSign, FileText, CheckCircle, AlertCircle, TrendingUp, Plus, Downl
 import { trpc } from '@/lib/trpc';
 import { useLocalAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -252,6 +253,7 @@ export function BonusPayoutAutomation() {
     tax: b.totalTaxWithholding,
   }));
 
+  if (isLoading) return <PageSkeleton variant="table" />;
   return (
     <div className="space-y-6">
       {/* Header */}

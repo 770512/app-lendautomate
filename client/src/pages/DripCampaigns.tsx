@@ -34,6 +34,7 @@ import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/ui/tabs";
 import {
+import { PageSkeleton } from '@/components/PageSkeleton';
   Mail, MessageSquare, Bell, Plus, Pencil, Trash2, Play, Pause,
   ChevronUp, ChevronDown, RefreshCw, Users, Send, BarChart3,
   Zap, Clock, ArrowRight, StopCircle, Archive,
@@ -792,6 +793,7 @@ export default function DripCampaigns() {
   const totalPages = data ? Math.ceil(data.total / 20) : 1;
 
   if (selectedCampaignId !== null) {
+  if (isLoading) return <PageSkeleton variant="cards" />;
     return (
       <div className="p-6 max-w-5xl mx-auto">
         <CampaignDetail campaignId={selectedCampaignId} onBack={() => setSelectedCampaignId(null)} />

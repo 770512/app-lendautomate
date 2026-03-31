@@ -12,7 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { GroupedTabNav } from "@/components/GroupedTabNav";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger,
@@ -1340,38 +1341,66 @@ export default function LoanDetail() {
         </CardContent>
       </Card>
 
-      {/* Tabs */}
+      {/* Tabs — grouped two-level nav */}
       <Tabs value={activeTab} onValueChange={handleTabChange}>
-        <TabsList>
-          <TabsTrigger value="schedule">Schedule ({schedule.length})</TabsTrigger>
-          <TabsTrigger value="transactions">Transactions ({transactions.length})</TabsTrigger>
-          <TabsTrigger value="ledger">Ledger ({ledgerEntries.length})</TabsTrigger>
-          <TabsTrigger value="fees">Fees ({fees.length})</TabsTrigger>
-          <TabsTrigger value="details">Loan Details</TabsTrigger>
-          <TabsTrigger value="esign">E-Sign</TabsTrigger>
-          <TabsTrigger value="ach">ACH / Payments</TabsTrigger>
-          <TabsTrigger value="nsf">NSF Events</TabsTrigger>
-          <TabsTrigger value="paydowns">Partial Paydowns</TabsTrigger>
-          <TabsTrigger value="tranches">Tranches</TabsTrigger>
-          <TabsTrigger value="borrower-portal">Borrower Portal</TabsTrigger>
-          <TabsTrigger value="tax">Tax Summary</TabsTrigger>
-          <TabsTrigger value="payoff-requests">Payoff Requests ({(payoffRequestsData ?? []).length})</TabsTrigger>
-          <TabsTrigger value="borrower-submissions">Borrower Submissions</TabsTrigger>
-          <TabsTrigger value="modifications">Loan Modifications</TabsTrigger>
-          <TabsTrigger value="payment-requests">Payment Requests ({(paymentRequestsData?.items ?? []).length})</TabsTrigger>
-          <TabsTrigger value="portal-activity">Portal Activity</TabsTrigger>
-          {/* Sprint 250: Escrow tab */}
-          <TabsTrigger value="escrow">Escrow</TabsTrigger>
-          <TabsTrigger value="sms-log">SMS Log</TabsTrigger>
-          {["default", "delinquent"].includes(loan.status ?? "") && (
-            <TabsTrigger value="delinquency-log">
-              Delinquency Log {delinquencyNoticesList.length > 0 ? `(${delinquencyNoticesList.length})` : ""}
-            </TabsTrigger>
-          )}
-          {["construction", "rehab", "fix_and_flip", "bridge_construction"].includes(loan.productType ?? "") && (
-            <TabsTrigger value="draws">Construction Draws</TabsTrigger>
-          )}
-        </TabsList>
+        <GroupedTabNav
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          className="mb-4"
+          groups={[
+            {
+              id: "financials",
+              label: "Financials",
+              tabs: [
+                { value: "schedule", label: `Schedule (${schedule.length})` },
+                { value: "transactions", label: `Transactions (${transactions.length})` },
+                { value: "ledger", label: `Ledger (${ledgerEntries.length})` },
+                { value: "fees", label: `Fees (${fees.length})` },
+                { value: "tax", label: "Tax Summary" },
+                { value: "escrow", label: "Escrow" },
+                { value: "tranches", label: "Tranches" },
+              ],
+            },
+            {
+              id: "servicing",
+              label: "Servicing",
+              tabs: [
+                { value: "ach", label: "ACH / Payments" },
+                { value: "paydowns", label: "Partial Paydowns" },
+                { value: "payoff-requests", label: `Payoff Requests (${(payoffRequestsData ?? []).length})` },
+                { value: "payment-requests", label: `Payment Requests (${(paymentRequestsData?.items ?? []).length})` },
+                { value: "modifications", label: "Loan Modifications" },
+                { value: "nsf", label: "NSF Events" },
+                { value: "delinquency-log", label: `Delinquency Log${delinquencyNoticesList.length > 0 ? ` (${delinquencyNoticesList.length})` : ""}`, hidden: !["default", "delinquent"].includes(loan.status ?? "") },
+                { value: "draws", label: "Construction Draws", hidden: !["construction", "rehab", "fix_and_flip", "bridge_construction"].includes(loan.productType ?? "") },
+              ],
+            },
+            {
+              id: "compliance",
+              label: "Compliance",
+              tabs: [
+                { value: "esign", label: "E-Sign" },
+                { value: "sms-log", label: "SMS Log" },
+              ],
+            },
+            {
+              id: "borrower",
+              label: "Borrower",
+              tabs: [
+                { value: "borrower-portal", label: "Borrower Portal" },
+                { value: "borrower-submissions", label: "Borrower Submissions" },
+                { value: "portal-activity", label: "Portal Activity" },
+              ],
+            },
+            {
+              id: "info",
+              label: "Info",
+              tabs: [
+                { value: "details", label: "Loan Details" },
+              ],
+            },
+          ]}
+        />
 
         {/* Amortization Schedule */}
         <TabsContent value="schedule">

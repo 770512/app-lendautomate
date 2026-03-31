@@ -43,6 +43,7 @@ import { disclosuresRouter } from "./routers/disclosures";
 
 import { mentorshipProgramRouter } from "./routers/mentorshipProgram";
 import { bonusPayoutAutomationRouter } from "./routers/bonusPayoutAutomation";
+import { globalSearchRouter } from "./routers/globalSearch";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenantAddonSubscriptions, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog, onboardingStats, loans } from "../drizzle/schema";
@@ -2373,6 +2374,7 @@ export const appRouter = router({
   hmda: hmdaRouter,
   vault: paymentVaultRouter,
   drip: dripCampaignsRouter,
+  globalSearch: globalSearchRouter,
 });
 
 export type AppRouter = typeof appRouter;

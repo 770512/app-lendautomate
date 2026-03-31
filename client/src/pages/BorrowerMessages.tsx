@@ -13,6 +13,7 @@ import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 import { useLocation } from "wouter";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 export default function BorrowerMessages() {
   const helpTemplate = useHelpTemplate('borrowers');
@@ -53,6 +54,7 @@ export default function BorrowerMessages() {
   const filtered = messages.filter((m) => {
     if (!search) return true;
     const q = search.toLowerCase();
+  if (isLoading) return <PageSkeleton variant="table" />;
     return (
       m.loanNumber?.toLowerCase().includes(q) ||
       m.senderName?.toLowerCase().includes(q) ||

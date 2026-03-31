@@ -37,6 +37,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Users as TeamIcon, Tag, X, Sparkles, History } from 'lucide-react';
 import { CollectionsAgentTab } from './CollectionsAgentTab';
 import { Bot, Loader2, Shield } from 'lucide-react';
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -1092,6 +1093,7 @@ export default function Collections() {
   const { data: dryRunData, isLoading: dryRunLoading, refetch: refetchDryRun } =
     trpc.collections.escalation.preview.useQuery(undefined, { enabled: showDryRun });
 
+  if (isLoading) return <PageSkeleton variant="table" />;
   return (
     <div className="p-6 space-y-6">
       {/* Header */}

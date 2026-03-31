@@ -22,6 +22,7 @@ import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 type BrokerForm = {
   firstName: string;
@@ -301,6 +302,7 @@ export default function Brokers() {
     </form>
   );
 
+  if (isLoading) return <PageSkeleton variant="table" />;
   return (
     <div className="p-6 space-y-6">{/* Header */}
       <div className="flex items-center justify-between">

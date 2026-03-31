@@ -22,6 +22,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { SimpleSearchBar } from "./SimpleSearchBar";
+import { CommandPalette } from "./CommandPalette";
 import { useCopilotQuery } from "@/contexts/CopilotQueryContext";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"; // Sprint 68: suspicious login activity badge tooltip
 import { ShortcutCheatSheet } from "./ShortcutCheatSheet";
@@ -751,6 +752,8 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
+      {/* Global Command Palette — Cmd+K / Ctrl+K */}
+      <CommandPalette />
       {/* Onboarding wizard overlay — shown for new tenants on first login */}
       {showWizard && (
         <OnboardingWizard

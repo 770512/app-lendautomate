@@ -12,6 +12,7 @@ import { Loader2, Plus, FileText, Edit2, Trash2, Copy, Check, Eye, ChevronDown, 
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 const CATEGORY_LABELS: Record<string, string> = {
   commitment_letter: "Commitment Letter",
@@ -430,6 +431,7 @@ export default function DocTemplates() {
     return acc;
   }, {});
 
+  if (isLoading) return <PageSkeleton variant="table" />;
   return (
     <div className="p-6 max-w-5xl">
       {/* Header */}

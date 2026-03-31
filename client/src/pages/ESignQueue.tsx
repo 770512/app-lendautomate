@@ -72,6 +72,7 @@ import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+import { PageSkeleton } from '@/components/PageSkeleton';
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -618,6 +619,7 @@ export default function ESignQueue() {
     });
   };
 
+  if (isLoading) return <PageSkeleton variant="table" />;
   return (
     <TooltipProvider>
       <div className="space-y-6 p-6">

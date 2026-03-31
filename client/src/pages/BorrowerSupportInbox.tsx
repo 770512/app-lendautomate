@@ -22,6 +22,7 @@ import {
   Download, AlertTriangle, StickyNote, Settings2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 const STATUS_COLORS: Record<string, string> = {
   open: "bg-amber-100 text-amber-800 border-amber-200",
@@ -241,6 +242,7 @@ export default function BorrowerSupportInbox() {
   const warnH = slaSettings?.slaWarnHours ?? 24;
   const escalateH = slaSettings?.slaEscalateHours ?? 72;
 
+  if (isLoading) return <PageSkeleton variant="table" />;
   return (
     <div className="p-6 space-y-6 max-w-6xl mx-auto">
       {/* Header */}

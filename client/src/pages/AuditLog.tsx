@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Activity, RefreshCw, Loader2, Eye, Zap, Download } from "lucide-react";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 const ACTION_COLORS: Record<string, string> = {
   created: "bg-green-100 text-green-800 border-green-200",
@@ -81,6 +82,7 @@ export default function AuditLog() {
   const logs = data?.data ?? [];
   const total = data?.total ?? 0;
 
+  if (isLoading) return <PageSkeleton variant="table" />;
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">

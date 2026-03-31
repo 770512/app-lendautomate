@@ -20,6 +20,7 @@ import {
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { AIChatBox, type Message } from "@/components/AIChatBox";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Rule = {
@@ -391,6 +392,7 @@ export default function CreditDecisioning() {
   if (creditLoading) return null;
   if (!hasCreditDecisioning) return <UpgradePrompt module="creditDecisioning" />;
 
+  if (isLoading) return <PageSkeleton variant="table" />;
   return (
     <div className="p-6 space-y-6 max-w-5xl mx-auto">
       {/* Header */}

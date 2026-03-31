@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 // ── Priority badge colours ────────────────────────────────────────────────────
 const PRIORITY_COLORS: Record<string, string> = {
@@ -688,6 +689,7 @@ export default function Tasks() {
     (t) => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "completed" && t.status !== "cancelled"
   ).length;
 
+  if (isLoading) return <PageSkeleton variant="table" />;
   return (
     <div className="space-y-6">
       <div>

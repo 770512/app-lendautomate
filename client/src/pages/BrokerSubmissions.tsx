@@ -13,6 +13,7 @@ import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { Link } from "wouter";
 import { Checkbox } from "@/components/ui/checkbox";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   draft:        { label: "Draft",        color: "bg-gray-100 text-gray-700" },
@@ -36,6 +37,7 @@ export default function BrokerSubmissions() {
   // Debounce search to avoid firing a query on every keystroke
   useEffect(() => {
     const t = setTimeout(() => { setDebouncedSearch(search); setPage(1); }, 350);
+  if (isLoading) return <PageSkeleton variant="table" />;
     return () => clearTimeout(t);
   }, [search]);
   const [statusFilter, setStatusFilter] = useState<string>("all");

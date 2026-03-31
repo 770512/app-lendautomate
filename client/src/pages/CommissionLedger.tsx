@@ -16,6 +16,7 @@ import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 const STATUS_COLORS: Record<string, string> = {
   PENDING: "bg-amber-100 text-amber-700",
@@ -64,6 +65,7 @@ export default function CommissionLedger() {
   const totalPaid = data?.data?.filter((c: any) => c.status === "PAID").reduce((s: number, c: any) => s + Number(c.amount), 0) ?? 0;
   const totalReversed = data?.data?.filter((c: any) => c.status === "REVERSED").reduce((s: number, c: any) => s + Number(c.amount), 0) ?? 0;
 
+  if (isLoading) return <PageSkeleton variant="table" />;
   return (
     <div className="p-6 space-y-6">{/* Header */}
       <div className="flex items-center justify-between">

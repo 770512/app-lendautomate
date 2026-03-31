@@ -141,6 +141,7 @@ import {
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 /**
  * Audit log type options
@@ -246,6 +247,7 @@ export function AdminAuditLogs() {
     // HighlightText is applied in the table to actorName, actorEmail, and action columns
     return logsData.logs.filter((log: any) => {
       const searchLower = searchQuery.toLowerCase();
+  if (isLoading) return <PageSkeleton variant="table" />;
       return (
         log.userId?.toLowerCase().includes(searchLower) ||
         log.action?.toLowerCase().includes(searchLower) ||

@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { CancellationBanner } from "@/components/CancellationBanner";
+import { PageSkeleton } from '@/components/PageSkeleton';
 
 type ContextType = "loan" | "deal";
 
@@ -292,6 +293,7 @@ export default function CopilotSearch() {
     if (!q || !snippet) return snippet;
     const idx = snippet.toLowerCase().indexOf(q.toLowerCase());
     if (idx === -1) return snippet;
+  if (isLoading) return <PageSkeleton variant="table" />;
     return (
       <>
         {snippet.slice(0, idx)}
