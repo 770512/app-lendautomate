@@ -25,7 +25,7 @@ import {
   ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle, Activity,
   Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus, Link2,
   ClipboardList, Receipt, CheckCircle2, Clock, Mail, Upload, ThumbsUp, ThumbsDown, Eye, ExternalLink, ShieldCheck, ShieldAlert, CreditCard, MessageSquare,
-  Brain, RefreshCw, Download,
+  Brain, RefreshCw,
 } from "lucide-react"
 // Sprint 67: ShieldAlert chip — onClick={() => setSuspiciousOnly(!suspiciousOnly)} — suspiciousOnly ? bg-red-100 : bg-muted — aria-label="Show suspicious logins only" title="Toggle suspicious logins filter"
 // Sprint 70: suspiciousCount = allRows.filter(r => r.ipAddress).length — chip label: Suspicious ({suspiciousCount}) — count derived from allRows ipAddress field
@@ -489,26 +489,6 @@ function RiskScoreSparkline({ loanId, currentScore }: { loanId: number; currentS
     { enabled: !!loanId }
   );
 
-  const csvQuery = trpc.copilot.getRiskHistoryCSV.useQuery(
-    { loanId },
-    { enabled: false }
-  );
-
-  const handleDownloadCSV = async () => {
-    const result = await csvQuery.refetch();
-    if (!result.data) return;
-    const { csv, loanNumber } = result.data;
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `risk-history-${loanNumber}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
   const chartData = useMemo(() => {
     if (!history || history.length === 0) return [];
     return history.map((h) => ({
@@ -534,26 +514,9 @@ function RiskScoreSparkline({ loanId, currentScore }: { loanId: number; currentS
             <BarChart2 className="h-4 w-4 text-muted-foreground" />
             Risk Score Trend (30 days)
           </CardTitle>
-          <div className="flex items-center gap-2">
-            <span className={`text-sm font-semibold ${trendColor}`}>
-              {trendArrow} {trend.charAt(0).toUpperCase() + trend.slice(1)}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleDownloadCSV}
-              disabled={csvQuery.isFetching}
-              className="h-7 px-2 gap-1 text-xs text-muted-foreground"
-              title="Download 90-day risk score history as CSV"
-            >
-              {csvQuery.isFetching ? (
-                <RefreshCw className="w-3 h-3 animate-spin" />
-              ) : (
-                <Download className="w-3 h-3" />
-              )}
-              CSV
-            </Button>
-          </div>
+          <span className={`text-sm font-semibold ${trendColor}`}>
+            {trendArrow} {trend.charAt(0).toUpperCase() + trend.slice(1)}
+          </span>
         </div>
       </CardHeader>
       <CardContent>

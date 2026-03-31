@@ -262,6 +262,70 @@ const ADDON_META: AddOnMeta[] = [
   },
 ];
 
+function AIAlertThresholdsCard({ tenantId }: { tenantId: number }) {
+  const { data: settings, refetch } = trpc.tenants.getSettings.useQuery({ tenantId });
+  const updateSettings = trpc.tenants.updateSettings.useMutation({ onSuccess: () => { refetch(); } });
+  const [qualThreshold, setQualThreshold] = React.useState<string>("");
+  const [riskThreshold, setRiskThreshold] = React.useState<string>("");
+  const [saving, setSaving] = React.useState(false);
+  const initialised = React.useRef(false);
+  React.useEffect(() => {
+    if (settings && !initialised.current) {
+      initialised.current = true;
+      setQualThreshold(String((settings as any).leadQualScoreAlertThreshold ?? 4));
+      setRiskThreshold(String((settings as any).loanRiskScoreAlertThreshold ?? 7));
+    }
+  }, [settings]);
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await updateSettings.mutateAsync({
+        tenantId,
+        leadQualScoreAlertThreshold: Number(qualThreshold) || 4,
+        loanRiskScoreAlertThreshold: Number(riskThreshold) || 7,
+      });
+    } finally { setSaving(false); }
+  };
+  return (
+    <Card className="mt-6">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <span className="text-lg">🤖</span> AI Alert Thresholds
+        </CardTitle>
+        <p className="text-sm text-muted-foreground">Configure when the AI scoring engine triggers in-app notifications for your loan officers.</p>
+      </CardHeader>
+      <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="space-y-2">
+          <label className="text-sm font-medium">Lead Qualification Score Alert (below)</label>
+          <p className="text-xs text-muted-foreground">Notify assigned officer when a lead's AI score falls below this value (1–10).</p>
+          <div className="flex items-center gap-3">
+            <input type="number" min={1} max={10} value={qualThreshold}
+              onChange={e => setQualThreshold(e.target.value)}
+              className="w-20 rounded-md border border-input bg-background px-3 py-1.5 text-sm" />
+            <span className="text-xs text-muted-foreground">Default: 4</span>
+          </div>
+        </div>
+        <div className="space-y-2">
+          <label className="text-sm font-medium">Loan Risk Score Alert (at or above)</label>
+          <p className="text-xs text-muted-foreground">Notify assigned servicer when a loan's risk score reaches or exceeds this value (1–10).</p>
+          <div className="flex items-center gap-3">
+            <input type="number" min={1} max={10} value={riskThreshold}
+              onChange={e => setRiskThreshold(e.target.value)}
+              className="w-20 rounded-md border border-input bg-background px-3 py-1.5 text-sm" />
+            <span className="text-xs text-muted-foreground">Default: 7</span>
+          </div>
+        </div>
+      </CardContent>
+      <div className="px-6 pb-5 flex justify-end">
+        <button onClick={handleSave} disabled={saving}
+          className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+          {saving ? 'Saving…' : 'Save Thresholds'}
+        </button>
+      </div>
+    </Card>
+  );
+}
+
 function AddOnModulesSection({ tenantId }: { tenantId: number }) {
   const { data: products, refetch: refetchProducts } = trpc.myProducts.get.useQuery(undefined, {
     staleTime: 30_000,
@@ -3719,6 +3783,8 @@ export default function TenantConfig() {
             </Card>
           </div>
 
+          {/* ── AI Alert Thresholds ──────────────────────────────────────────────────── */}
+          <AIAlertThresholdsCard tenantId={tenantId} />
           {/* ── Add-on Modules Section ──────────────────────────────────────────────── */}
           <AddOnModulesSection tenantId={tenantId} />
         </TabsContent>

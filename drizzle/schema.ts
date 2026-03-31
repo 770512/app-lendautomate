@@ -433,6 +433,9 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   addonPriceAiCredit: varchar("addonPriceAiCredit", { length: 200 }).default("").notNull(),
   addonPriceSmsAutomation: varchar("addonPriceSmsAutomation", { length: 200 }).default("").notNull(),
   addonPriceCompliancePack: varchar("addonPriceCompliancePack", { length: 200 }).default("").notNull(),
+  // AI Scoring alert thresholds (configurable per-tenant)
+  leadQualScoreAlertThreshold: int("leadQualScoreAlertThreshold").default(4).notNull(), // alert when lead qualScore < this
+  loanRiskScoreAlertThreshold: int("loanRiskScoreAlertThreshold").default(7).notNull(), // alert when loan riskScore >= this
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

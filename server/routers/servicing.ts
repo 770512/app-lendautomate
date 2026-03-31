@@ -1444,23 +1444,24 @@ export const servicingRouter = router({
         riskScore: Math.round(finalScore),
         scoredAt: now,
       }).catch(() => { /* non-fatal */ });
-      // Threshold alert: notify assignedSV if risk score >= 7
-      if (finalScore >= 7) {
+      // Threshold alert: notify assigned SV if risk score crosses per-tenant threshold
+      const settings = await getTenantSettings(tenantId);
+      const riskThreshold = settings?.loanRiskScoreAlertThreshold ?? 7;
+      if (Math.round(finalScore) >= riskThreshold) {
+        // Get the loan's assigned SV and loanNumber
         const [loanFull] = await db
           .select({ assignedSV: loans.assignedSV, loanNumber: loans.loanNumber })
           .from(loans)
-          .where(eq(loans.id, input.loanId))
-          .limit(1);
+          .where(eq(loans.id, loan.id));
         if (loanFull?.assignedSV) {
-          const level = finalScore >= 9 ? 'Critical' : finalScore >= 8 ? 'High' : 'Elevated';
           await db.insert(lenderNotifications).values({
             tenantId,
             userId: loanFull.assignedSV,
-            type: 'loan_risk_score_high',
-            title: `${level} Risk Score: Loan ${loanFull.loanNumber}`,
-            body: `Loan ${loanFull.loanNumber} has a risk score of ${Math.round(finalScore)}/10 (${level}), which has crossed the alert threshold (7). Immediate review is recommended.`,
-            url: `/loans`,
-            priority: finalScore >= 9 ? 'urgent' : 'high',
+            type: 'loan_risk_score_alert',
+            title: `Elevated Risk Score: Loan ${loanFull.loanNumber}`,
+            body: `Loan ${loanFull.loanNumber} has a risk score of ${Math.round(finalScore)}/10, which meets or exceeds your alert threshold of ${riskThreshold}. Immediate review is recommended.`,
+            url: `/loans/${loan.id}`,
+            priority: Math.round(finalScore) >= 9 ? 'high' : 'normal',
           }).catch(() => { /* non-fatal */ });
         }
       }

@@ -788,6 +788,9 @@ const tenantsRouter = router({
       hmdaCompletenessGoal: z.number().int().min(1).max(100).optional(),
       // Batch 61: HMDA filing deadline (ISO date "YYYY-MM-DD", empty = not set)
       hmdaFilingDeadline: z.string().max(10).optional(),
+      // AI Scoring alert thresholds
+      leadQualScoreAlertThreshold: z.number().int().min(1).max(10).optional(),
+      loanRiskScoreAlertThreshold: z.number().int().min(1).max(10).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, suggestionDebounceMs, ...rest } = input;
@@ -849,6 +852,9 @@ const tenantsRouter = router({
         ...(input.hmdaCompletenessGoal !== undefined ? { hmdaCompletenessGoal: input.hmdaCompletenessGoal } : {}),
         // Batch 61: HMDA filing deadline
         ...(input.hmdaFilingDeadline !== undefined ? { hmdaFilingDeadline: input.hmdaFilingDeadline } : {}),
+        // AI Scoring alert thresholds
+        ...(input.leadQualScoreAlertThreshold !== undefined ? { leadQualScoreAlertThreshold: input.leadQualScoreAlertThreshold } : {}),
+        ...(input.loanRiskScoreAlertThreshold !== undefined ? { loanRiskScoreAlertThreshold: input.loanRiskScoreAlertThreshold } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });

@@ -9,13 +9,18 @@
  *   - Loan age (months since funded)
  *   - Loan status
  *
- * Threshold alert: if score >= 7, an in-app lenderNotification is inserted
- * for the assigned servicing specialist (assignedSV) if present.
+ * The score is stored in loans.riskScore and loans.riskScoredAt.
+ * A history entry is also written to loan_risk_history for the 30-day sparkline.
+ *
+ * Threshold alerts:
+ *   - If riskScore >= tenant's loanRiskScoreAlertThreshold (default 7),
+ *     a lenderNotification is sent to the assigned servicing specialist.
  */
 import cron from "node-cron";
 import { getDb } from "./db";
 import { loans, paymentTransactions, deals, loanRiskHistory, lenderNotifications } from "../drizzle/schema";
 import { eq, and, inArray, gte } from "drizzle-orm";
+import { getTenantSettings } from "./db";
 
 // ─── Scoring logic ────────────────────────────────────────────────────────────
 
@@ -51,6 +56,8 @@ function computeRiskScore(
     score += 3;
   } else if (loan.status === "delinquent") {
     score += 2;
+  } else if (loan.status === "active") {
+    score += 0;
   }
 
   // 2. Days past due component (0–3 pts)
@@ -85,28 +92,6 @@ function computeRiskScore(
   return Math.min(10, Math.max(1, Math.round(score)));
 }
 
-// ─── Threshold alert helper ───────────────────────────────────────────────────
-
-const RISK_ALERT_THRESHOLD = 7;
-
-async function sendRiskThresholdAlert(
-  db: ReturnType<typeof getDb>,
-  loan: LoanRow,
-  score: number
-): Promise<void> {
-  if (score < RISK_ALERT_THRESHOLD || !loan.assignedSV) return;
-  const level = score >= 9 ? "Critical" : score >= 8 ? "High" : "Elevated";
-  await db.insert(lenderNotifications).values({
-    tenantId: loan.tenantId,
-    userId: loan.assignedSV,
-    type: "loan_risk_score_high",
-    title: `${level} Risk Score: Loan ${loan.loanNumber}`,
-    body: `Loan ${loan.loanNumber} has a risk score of ${score}/10 (${level}), which has crossed the alert threshold (${RISK_ALERT_THRESHOLD}). Immediate review is recommended.`,
-    url: `/loans`,
-    priority: score >= 9 ? "urgent" : "high",
-  }).catch(() => { /* non-fatal */ });
-}
-
 // ─── Main runner ──────────────────────────────────────────────────────────────
 
 export async function runDelinquencyRiskScoringCron(): Promise<void> {
@@ -116,6 +101,7 @@ export async function runDelinquencyRiskScoringCron(): Promise<void> {
     return;
   }
 
+  // Fetch all active/delinquent/default loans (join deals for LTV)
   const targetLoans = await db
     .select({
       id: loans.id,
@@ -142,6 +128,7 @@ export async function runDelinquencyRiskScoringCron(): Promise<void> {
 
   const loanIds = targetLoans.map(l => l.id);
 
+  // Fetch recent payment transactions for all target loans
   const sixMonthsAgo = new Date();
   sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
 
@@ -159,8 +146,19 @@ export async function runDelinquencyRiskScoringCron(): Promise<void> {
       )
     );
 
+  // Cache per-tenant thresholds
+  const thresholdCache = new Map<number, number>();
+  const getThreshold = async (tenantId: number): Promise<number> => {
+    if (thresholdCache.has(tenantId)) return thresholdCache.get(tenantId)!;
+    const settings = await getTenantSettings(tenantId);
+    const threshold = settings?.loanRiskScoreAlertThreshold ?? 7;
+    thresholdCache.set(tenantId, threshold);
+    return threshold;
+  };
+
+  // Score and update each loan
   let updated = 0;
-  let alertsSent = 0;
+  let alerted = 0;
   const now = new Date();
 
   for (const loan of targetLoans) {
@@ -176,20 +174,31 @@ export async function runDelinquencyRiskScoringCron(): Promise<void> {
       riskScore: score,
       scoredAt: now,
     }).catch(() => { /* non-fatal */ });
-    // Threshold alert
-    if (score >= RISK_ALERT_THRESHOLD && loan.assignedSV) {
-      await sendRiskThresholdAlert(db, loan as LoanRow, score);
-      alertsSent++;
-    }
     updated++;
+
+    // Threshold alert: notify assigned SV if risk score crosses threshold
+    const threshold = await getThreshold(loan.tenantId);
+    if (score >= threshold && loan.assignedSV) {
+      await db.insert(lenderNotifications).values({
+        tenantId: loan.tenantId,
+        userId: loan.assignedSV,
+        type: "loan_risk_score_alert",
+        title: `Elevated Risk Score: Loan ${loan.loanNumber}`,
+        body: `Loan ${loan.loanNumber} has a risk score of ${score}/10, which meets or exceeds your alert threshold of ${threshold}. Immediate review is recommended.`,
+        url: `/loans/${loan.id}`,
+        priority: score >= 9 ? "high" : "normal",
+      }).catch(() => { /* non-fatal */ });
+      alerted++;
+    }
   }
 
-  console.log(`[DelinquencyRiskScoring] Scored ${updated} loans, sent ${alertsSent} threshold alerts.`);
+  console.log(`[DelinquencyRiskScoring] Scored ${updated} loans, sent ${alerted} threshold alerts.`);
 }
 
 // ─── Cron registration ────────────────────────────────────────────────────────
 
 export function startDelinquencyRiskScoringCron(): void {
+  // Run nightly at 03:00 AM
   cron.schedule("0 3 * * *", async () => {
     console.log("[DelinquencyRiskScoring] Nightly scoring run starting...");
     try {

@@ -167,7 +167,7 @@ export default function Leads() {
 
   const bulkRescore = trpc.copilot.bulkRescoreLeads.useMutation({
     onSuccess: (data) => {
-      toast.success(`Re-scored ${data.scored} lead${data.scored !== 1 ? 's' : ''}${data.alerts > 0 ? ` · ${data.alerts} alert${data.alerts !== 1 ? 's' : ''} sent` : ''}`);
+      toast.success(`Re-scored ${data.scored} lead${data.scored !== 1 ? 's' : ''}${data.alerted > 0 ? `, ${data.alerted} alert${data.alerted !== 1 ? 's' : ''} sent` : ''}`);
       refetch();
     },
     onError: (e) => toast.error(e.message),
@@ -198,6 +198,10 @@ export default function Leads() {
           </div>
           <div className="flex items-center gap-2">
             <PageHelpButton />
+            <Button variant="outline" onClick={() => bulkRescore.mutate()} disabled={bulkRescore.isPending}>
+              {bulkRescore.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
+              Re-score All
+            </Button>
             <Button onClick={() => navigate("/leads/new")}>
               <Plus className="w-4 h-4 mr-2" /> New Lead
             </Button>
@@ -255,21 +259,6 @@ export default function Leads() {
               <SelectItem value="low">Low</SelectItem>
             </SelectContent>
           </Select>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => bulkRescore.mutate()}
-            disabled={bulkRescore.isPending}
-            className="gap-1.5 text-purple-700 border-purple-200 hover:bg-purple-50"
-            title="Re-score all unscored leads using AI qualification scoring"
-          >
-            {bulkRescore.isPending ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <RefreshCw className="w-3.5 h-3.5" />
-            )}
-            Re-score All
-          </Button>
           <div className="ml-auto">
             <Tabs value={view} onValueChange={(v) => setView(v as any)}>
               <TabsList>

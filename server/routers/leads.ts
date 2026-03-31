@@ -463,4 +463,58 @@ export const leadsRouter = router({
       });
       return { success: true };
     }),
+
+  // ─── Bulk Import Leads from CSV ───────────────────────────────────────────────────
+  bulkImport: protectedProcedure
+    .input(z.object({
+      rows: z.array(z.object({
+        firstName: z.string().min(1).max(100),
+        lastName: z.string().min(1).max(100),
+        email: z.string().optional(),
+        phone: z.string().max(30).optional(),
+        companyName: z.string().max(200).optional(),
+        requestedAmount: z.number().positive().optional(),
+        propertyAddress: z.string().optional(),
+        propertyValue: z.number().positive().optional(),
+        creditScore: z.number().int().min(300).max(850).optional(),
+        loanPurpose: z.string().max(100).optional(),
+        productType: productTypeEnum.optional(),
+        notes: z.string().optional(),
+      })).max(500),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const tenantId = ctx.user.tenantId;
+      let imported = 0;
+      let failed = 0;
+      const errors: string[] = [];
+      for (let i = 0; i < input.rows.length; i++) {
+        const row = input.rows[i];
+        try {
+          await createLead({
+            tenantId,
+            firstName: row.firstName,
+            lastName: row.lastName,
+            email: row.email || null,
+            phone: row.phone || null,
+            companyName: row.companyName || null,
+            requestedAmount: row.requestedAmount ? String(row.requestedAmount) : null,
+            propertyAddress: row.propertyAddress || null,
+            propertyValue: row.propertyValue ? String(row.propertyValue) : null,
+            creditScore: row.creditScore || null,
+            loanPurpose: row.loanPurpose || null,
+            productType: row.productType || null,
+            notes: row.notes || null,
+            source: "other",
+            priority: "medium",
+            status: "new",
+          });
+          imported++;
+        } catch (err: any) {
+          failed++;
+          if (errors.length < 10) errors.push(`Row ${i + 1}: ${err?.message ?? 'Unknown error'}`);
+        }
+      }
+      return { imported, failed, errors };
+    }),
 });

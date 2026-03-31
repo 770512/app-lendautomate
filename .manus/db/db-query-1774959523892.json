@@ -1,0 +1,9 @@
+{
+  "query": "\n-- Add threshold columns to tenant_settings if not already present\nALTER TABLE tenant_settings\n  ADD COLUMN IF NOT EXISTS leadQualScoreAlertThreshold INT NOT NULL DEFAULT 4,\n  ADD COLUMN IF NOT EXISTS loanRiskScoreAlertThreshold INT NOT NULL DEFAULT 7;\n\n-- Add qualScore columns to leads if not already present\nALTER TABLE leads\n  ADD COLUMN IF NOT EXISTS qualScore TINYINT,\n  ADD COLUMN IF NOT EXISTS qualScoredAt TIMESTAMP;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \n-- Add threshold columns to tenant_settings if not already present\nALTER TABLE tenant_settings\n  ADD COLUMN IF NOT EXISTS leadQualScoreAlertThreshold INT NOT NULL DEFAULT 4,\n  ADD COLUMN IF NOT EXISTS loanRiskScoreAlertThreshold INT NOT NULL DEFAULT 7;\n\n-- Add qualScore columns to leads if not already present\nALTER TABLE leads\n  ADD COLUMN IF NOT EXISTS qualScore TINYINT,\n  ADD COLUMN IF NOT EXISTS qualScoredAt TIMESTAMP;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 66
+}
