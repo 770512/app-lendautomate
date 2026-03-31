@@ -17,7 +17,7 @@ import { triggerDripEnrollments } from "../dripTrigger";
 import { sendPushToLenderUsers } from "../lenderPush";
 import { getDb, stampTenantActivity } from "../db";
 import { getTenantSettings } from "../db";
-import { payoffRequests, loans, users, tenants, tenantSettings, borrowerNotifications, delinquencyNotices, paymentTransactions, deals, loanRiskHistory } from "../../drizzle/schema";
+import { payoffRequests, loans, users, tenants, tenantSettings, borrowerNotifications, delinquencyNotices, paymentTransactions, deals, loanRiskHistory, lenderNotifications } from "../../drizzle/schema";
 import { inArray, gte } from "drizzle-orm";
 import { eq, and, desc, sql, SQL } from "drizzle-orm";
 import {
@@ -1444,6 +1444,26 @@ export const servicingRouter = router({
         riskScore: Math.round(finalScore),
         scoredAt: now,
       }).catch(() => { /* non-fatal */ });
+      // Threshold alert: notify assignedSV if risk score >= 7
+      if (finalScore >= 7) {
+        const [loanFull] = await db
+          .select({ assignedSV: loans.assignedSV, loanNumber: loans.loanNumber })
+          .from(loans)
+          .where(eq(loans.id, input.loanId))
+          .limit(1);
+        if (loanFull?.assignedSV) {
+          const level = finalScore >= 9 ? 'Critical' : finalScore >= 8 ? 'High' : 'Elevated';
+          await db.insert(lenderNotifications).values({
+            tenantId,
+            userId: loanFull.assignedSV,
+            type: 'loan_risk_score_high',
+            title: `${level} Risk Score: Loan ${loanFull.loanNumber}`,
+            body: `Loan ${loanFull.loanNumber} has a risk score of ${Math.round(finalScore)}/10 (${level}), which has crossed the alert threshold (7). Immediate review is recommended.`,
+            url: `/loans`,
+            priority: finalScore >= 9 ? 'urgent' : 'high',
+          }).catch(() => { /* non-fatal */ });
+        }
+      }
       return { riskScore: finalScore, riskScoredAt: now };
     }),
 });

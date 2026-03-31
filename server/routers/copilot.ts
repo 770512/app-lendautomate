@@ -9,7 +9,7 @@ import { ENV } from '../_core/env';
 import { sendCopilotMessage, generateSuggestedPrompts, type DealContext, type CopilotMessage } from '../services/copilotService';
 import { invokeLLM } from '../_core/llm';
 import { getDb } from '../db';
-import { deals, loans, dealConditions, copilotConversations, copilotExportLogs, users, copilotSearchQueryLog, copilotClickEvent, platformConfig, tenantSettings, dealMemos, loanRiskHistory, leads } from '../../drizzle/schema';
+import { deals, loans, dealConditions, copilotConversations, copilotExportLogs, users, copilotSearchQueryLog, copilotClickEvent, platformConfig, tenantSettings, dealMemos, loanRiskHistory, leads, lenderNotifications } from '../../drizzle/schema';
 import { and, desc, eq, gte, lte, like, or, sql, inArray, count } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { requireModule } from '../_core/moduleGuard';
@@ -2541,6 +2541,19 @@ The letter should:
       const finalScore = Math.min(10, Math.max(1, Math.round(score)));
       const now = new Date();
       await db.update(leads).set({ qualScore: finalScore, qualScoredAt: now }).where(eq(leads.id, lead.id));
+      // Threshold alert: notify assigned LO if score < 4
+      if (finalScore < 4 && lead.assignedTo) {
+        const borrowerName = `${lead.firstName} ${lead.lastName}`;
+        await db.insert(lenderNotifications).values({
+          tenantId,
+          userId: lead.assignedTo,
+          type: 'lead_qual_score_low',
+          title: `Low Qualification Score: ${borrowerName}`,
+          body: `Lead "${borrowerName}" has a qualification score of ${finalScore}/10, which is below the alert threshold (4). Review and update the lead profile to improve scoring.`,
+          url: `/leads`,
+          priority: 'high',
+        }).catch(() => { /* non-fatal */ });
+      }
       return { qualScore: finalScore, qualScoredAt: now };
     }),
 
@@ -2623,6 +2636,68 @@ Write a complete, ready-to-send letter. Include date placeholder [DATE], referen
         succeeded: results.filter(r => r.success).length,
         failed: results.filter(r => !r.success).length,
         results,
+      };
+    }),
+
+  // ─── Bulk Re-score Leads (on-demand for current tenant) ────────────────────
+  bulkRescoreLeads: protectedProcedure
+    .mutation(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      const { runLeadQualificationScoringCronForTenant } = await import('../lead-qualification-scoring-cron');
+      const result = await runLeadQualificationScoringCronForTenant(tenantId);
+      return result;
+    }),
+
+  // ─── Risk History CSV Export ────────────────────────────────────────────────
+  getRiskHistoryCSV: protectedProcedure
+    .input(z.object({ loanId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = getDb();
+
+      // Verify loan belongs to tenant
+      const [loan] = await db
+        .select({ id: loans.id, loanNumber: loans.loanNumber })
+        .from(loans)
+        .where(and(eq(loans.id, input.loanId), eq(loans.tenantId, tenantId)))
+        .limit(1);
+      if (!loan) throw new TRPCError({ code: 'NOT_FOUND', message: 'Loan not found' });
+
+      // Fetch last 90 days of risk history
+      const ninetyDaysAgo = new Date();
+      ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
+
+      const history = await db
+        .select({
+          riskScore: loanRiskHistory.riskScore,
+          scoredAt: loanRiskHistory.scoredAt,
+        })
+        .from(loanRiskHistory)
+        .where(
+          and(
+            eq(loanRiskHistory.loanId, input.loanId),
+            eq(loanRiskHistory.tenantId, tenantId),
+            gte(loanRiskHistory.scoredAt, ninetyDaysAgo)
+          )
+        )
+        .orderBy(loanRiskHistory.scoredAt);
+
+      // Build CSV string
+      const header = 'Date,Risk Score (1-10),Risk Level';
+      const rows = history.map(h => {
+        const date = new Date(h.scoredAt).toISOString().split('T')[0];
+        const score = h.riskScore;
+        const level = score >= 8 ? 'High' : score >= 6 ? 'Moderate' : 'Low';
+        return `${date},${score},${level}`;
+      });
+      const csv = [header, ...rows].join('\n');
+
+      return {
+        loanNumber: loan.loanNumber,
+        csv,
+        rowCount: rows.length,
       };
     }),
 });

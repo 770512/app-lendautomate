@@ -13,7 +13,7 @@ import { useLocation } from "wouter";
 import {
   Plus, Search, LayoutGrid, List, Phone, Mail,
   DollarSign, Calendar, User, ChevronRight, Loader2,
-  TrendingUp, AlertCircle, Clock, CheckCircle2, XCircle, Filter, Sparkles
+  TrendingUp, AlertCircle, Clock, CheckCircle2, XCircle, Filter, Sparkles, RefreshCw
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -165,6 +165,14 @@ export default function Leads() {
     onError: (e) => toast.error(e.message),
   });
 
+  const bulkRescore = trpc.copilot.bulkRescoreLeads.useMutation({
+    onSuccess: (data) => {
+      toast.success(`Re-scored ${data.scored} lead${data.scored !== 1 ? 's' : ''}${data.alerts > 0 ? ` · ${data.alerts} alert${data.alerts !== 1 ? 's' : ''} sent` : ''}`);
+      refetch();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const leads = leadsData?.data ?? [];
   const total = leadsData?.total ?? 0;
 
@@ -247,6 +255,21 @@ export default function Leads() {
               <SelectItem value="low">Low</SelectItem>
             </SelectContent>
           </Select>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => bulkRescore.mutate()}
+            disabled={bulkRescore.isPending}
+            className="gap-1.5 text-purple-700 border-purple-200 hover:bg-purple-50"
+            title="Re-score all unscored leads using AI qualification scoring"
+          >
+            {bulkRescore.isPending ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="w-3.5 h-3.5" />
+            )}
+            Re-score All
+          </Button>
           <div className="ml-auto">
             <Tabs value={view} onValueChange={(v) => setView(v as any)}>
               <TabsList>

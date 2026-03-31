@@ -9,17 +9,21 @@
  *   - Loan age (months since funded)
  *   - Loan status
  *
- * The score is stored in loans.riskScore and loans.riskScoredAt.
+ * Threshold alert: if score >= 7, an in-app lenderNotification is inserted
+ * for the assigned servicing specialist (assignedSV) if present.
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { loans, paymentTransactions, deals, loanRiskHistory } from "../drizzle/schema";
+import { loans, paymentTransactions, deals, loanRiskHistory, lenderNotifications } from "../drizzle/schema";
 import { eq, and, inArray, gte } from "drizzle-orm";
 
 // ─── Scoring logic ────────────────────────────────────────────────────────────
 
 interface LoanRow {
   id: number;
+  tenantId: number;
+  loanNumber: string;
+  assignedSV: number | null;
   status: string;
   daysDelinquent: number;
   originalPrincipal: string | null;
@@ -47,8 +51,6 @@ function computeRiskScore(
     score += 3;
   } else if (loan.status === "delinquent") {
     score += 2;
-  } else if (loan.status === "active") {
-    score += 0;
   }
 
   // 2. Days past due component (0–3 pts)
@@ -83,6 +85,28 @@ function computeRiskScore(
   return Math.min(10, Math.max(1, Math.round(score)));
 }
 
+// ─── Threshold alert helper ───────────────────────────────────────────────────
+
+const RISK_ALERT_THRESHOLD = 7;
+
+async function sendRiskThresholdAlert(
+  db: ReturnType<typeof getDb>,
+  loan: LoanRow,
+  score: number
+): Promise<void> {
+  if (score < RISK_ALERT_THRESHOLD || !loan.assignedSV) return;
+  const level = score >= 9 ? "Critical" : score >= 8 ? "High" : "Elevated";
+  await db.insert(lenderNotifications).values({
+    tenantId: loan.tenantId,
+    userId: loan.assignedSV,
+    type: "loan_risk_score_high",
+    title: `${level} Risk Score: Loan ${loan.loanNumber}`,
+    body: `Loan ${loan.loanNumber} has a risk score of ${score}/10 (${level}), which has crossed the alert threshold (${RISK_ALERT_THRESHOLD}). Immediate review is recommended.`,
+    url: `/loans`,
+    priority: score >= 9 ? "urgent" : "high",
+  }).catch(() => { /* non-fatal */ });
+}
+
 // ─── Main runner ──────────────────────────────────────────────────────────────
 
 export async function runDelinquencyRiskScoringCron(): Promise<void> {
@@ -92,11 +116,12 @@ export async function runDelinquencyRiskScoringCron(): Promise<void> {
     return;
   }
 
-  // Fetch all active/delinquent/default loans (join deals for LTV)
   const targetLoans = await db
     .select({
       id: loans.id,
       tenantId: loans.tenantId,
+      loanNumber: loans.loanNumber,
+      assignedSV: loans.assignedSV,
       status: loans.status,
       daysDelinquent: loans.daysDelinquent,
       originalPrincipal: loans.originalPrincipal,
@@ -117,7 +142,6 @@ export async function runDelinquencyRiskScoringCron(): Promise<void> {
 
   const loanIds = targetLoans.map(l => l.id);
 
-  // Fetch recent payment transactions for all target loans
   const sixMonthsAgo = new Date();
   sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
 
@@ -135,8 +159,8 @@ export async function runDelinquencyRiskScoringCron(): Promise<void> {
       )
     );
 
-  // Score and update each loan
   let updated = 0;
+  let alertsSent = 0;
   const now = new Date();
 
   for (const loan of targetLoans) {
@@ -152,16 +176,20 @@ export async function runDelinquencyRiskScoringCron(): Promise<void> {
       riskScore: score,
       scoredAt: now,
     }).catch(() => { /* non-fatal */ });
+    // Threshold alert
+    if (score >= RISK_ALERT_THRESHOLD && loan.assignedSV) {
+      await sendRiskThresholdAlert(db, loan as LoanRow, score);
+      alertsSent++;
+    }
     updated++;
   }
 
-  console.log(`[DelinquencyRiskScoring] Scored ${updated} loans.`);
+  console.log(`[DelinquencyRiskScoring] Scored ${updated} loans, sent ${alertsSent} threshold alerts.`);
 }
 
 // ─── Cron registration ────────────────────────────────────────────────────────
 
 export function startDelinquencyRiskScoringCron(): void {
-  // Run nightly at 03:00 AM
   cron.schedule("0 3 * * *", async () => {
     console.log("[DelinquencyRiskScoring] Nightly scoring run starting...");
     try {

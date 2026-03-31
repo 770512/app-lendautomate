@@ -5007,3 +5007,13 @@
 - [ ] Bulk AI Draft Notices: bulkDraftCollectionsNotices tRPC procedure (all 14+ DPD)
 - [ ] Bulk AI Draft Notices: "Draft Notices for All 14+ DPD" button on DelinquentLoans page
 - [ ] Bulk AI Draft Notices: progress/result toast showing how many notices were drafted
+
+## AI/ML Roadmap - Batch 5
+
+- [x] Threshold alerts: insert lenderNotification when lead qualScore drops below 4 (in lead scoring cron + rescoreLeadQualification)
+- [x] Threshold alerts: insert lenderNotification when loan risk score crosses 7/10 (in delinquency risk scoring cron + rescoreLoan)
+- [x] Bulk Re-score Leads: runLeadQualificationScoringCronForTenant(tenantId) exported function in cron file
+- [x] Bulk Re-score Leads: bulkRescoreLeads tRPC mutation in copilot router
+- [x] Bulk Re-score Leads: "Re-score All Unscored" button on Leads toolbar
+- [x] Risk History CSV Export: getRiskHistoryCSV tRPC query in copilot router
+- [x] Risk History CSV Export: "Download CSV" button on sparkline card in LoanDetail
