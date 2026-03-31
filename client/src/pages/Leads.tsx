@@ -533,6 +533,34 @@ export default function Leads() {
   const [importOpen, setImportOpen] = useState(false);
   const [mainTab, setMainTab] = useState<"leads" | "history">("leads");
   const [reRunTarget, setReRunTarget] = useState<{ id: number; filename: string; failedCount: number } | null>(null);
+  const [downloadingCsvId, setDownloadingCsvId] = useState<number | null>(null);
+
+  const utils = trpc.useUtils();
+
+  async function handleDownloadErrors(rowId: number) {
+    setDownloadingCsvId(rowId);
+    try {
+      const result = await utils.leads.getImportErrorsCsv.fetch({ importLogId: rowId });
+      if (!result.csv || result.rowCount === 0) {
+        toast.info("No error rows to download for this import.");
+        return;
+      }
+      const blob = new Blob([result.csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = result.filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast.success(`Downloaded ${result.rowCount} error row${result.rowCount !== 1 ? 's' : ''} as ${result.filename}`);
+    } catch (err: any) {
+      toast.error(err?.message ?? "Failed to download error CSV");
+    } finally {
+      setDownloadingCsvId(null);
+    }
+  }
 
   const { data: importHistory, refetch: refetchHistory } = trpc.leads.getImportHistory.useQuery(
     { limit: 50 },
@@ -732,18 +760,34 @@ export default function Leads() {
                         ) : '—'}
                       </td>
                       <td className="px-4 py-3">
-                        {row.failedCount > 0 && row.hasFailedRows ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-7 text-xs gap-1"
-                            onClick={() => setReRunTarget({ id: row.id, filename: row.filename, failedCount: row.failedCount })}
-                          >
-                            <RotateCcw className="w-3 h-3" /> Re-run
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        )}
+                        <div className="flex items-center gap-1.5">
+                          {row.failedCount > 0 && row.hasFailedRows ? (
+                            <>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-xs gap-1"
+                                onClick={() => setReRunTarget({ id: row.id, filename: row.filename, failedCount: row.failedCount })}
+                              >
+                                <RotateCcw className="w-3 h-3" /> Re-run
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-xs gap-1 text-amber-700 border-amber-300 hover:bg-amber-50"
+                                disabled={downloadingCsvId === row.id}
+                                onClick={() => handleDownloadErrors(row.id)}
+                              >
+                                {downloadingCsvId === row.id
+                                  ? <Loader2 className="w-3 h-3 animate-spin" />
+                                  : <Download className="w-3 h-3" />}
+                                Errors
+                              </Button>
+                            </>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}

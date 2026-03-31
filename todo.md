@@ -5036,3 +5036,8 @@
 - [x] Frontend: show deduplication feedback in wizard Step 3 (skipped count + reason)
 - [x] Frontend: Re-run button on Import History rows with failedCount > 0
 - [x] Frontend: progress bar during import (polling or optimistic step counter)
+
+## Batch 10 - Import Error CSV Download
+- [x] Backend: `getImportErrorsCsv` procedure — returns failed+skipped rows as CSV string from `lead_import_logs.failedRows`
+- [x] Frontend: "Download Errors" button on Import History rows with failedCount > 0, triggers client-side CSV download
+- [x] Tests: unit test for `getImportErrorsCsv` (NOT_FOUND, empty failedRows, correct CSV output)

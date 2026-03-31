@@ -643,6 +643,64 @@ export const leadsRouter = router({
       return { imported, failed, skipped, errors };
     }),
 
+  // ─── Download Failed/Skipped Rows as CSV ─────────────────────────────────────
+  getImportErrorsCsv: protectedProcedure
+    .input(z.object({ importLogId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const logRow = await getImportLogById(input.importLogId, ctx.user.tenantId);
+      if (!logRow) throw new TRPCError({ code: "NOT_FOUND", message: "Import log not found" });
+
+      if (!logRow.failedRows) {
+        return { csv: "", filename: `import-errors-${logRow.id}.csv`, rowCount: 0 };
+      }
+
+      let rows: any[];
+      try {
+        rows = JSON.parse(logRow.failedRows);
+      } catch {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not parse failed rows data" });
+      }
+
+      if (!Array.isArray(rows) || rows.length === 0) {
+        return { csv: "", filename: `import-errors-${logRow.id}.csv`, rowCount: 0 };
+      }
+
+      // Build CSV — collect all field names except internal _rowIndex / _reason
+      const dataFields = [
+        "firstName", "lastName", "email", "phone", "companyName",
+        "requestedAmount", "propertyAddress", "propertyValue",
+        "creditScore", "loanPurpose", "productType", "notes",
+      ];
+      const headers = ["row", "reason", ...dataFields];
+
+      const escape = (v: any): string => {
+        if (v === null || v === undefined) return "";
+        const s = String(v);
+        // Wrap in quotes if the value contains comma, newline, or double-quote
+        if (s.includes(",") || s.includes("\n") || s.includes('"')) {
+          return `"${s.replace(/"/g, '""')}"`;
+        }
+        return s;
+      };
+
+      const csvLines: string[] = [headers.join(",")];
+      for (const row of rows) {
+        const { _rowIndex, _reason, ...data } = row;
+        const cells = [
+          escape(_rowIndex ?? ""),
+          escape(_reason ?? ""),
+          ...dataFields.map(f => escape(data[f])),
+        ];
+        csvLines.push(cells.join(","));
+      }
+
+      const csv = csvLines.join("\n");
+      const basename = (logRow.filename ?? "import").replace(/\.csv$/i, "");
+      const filename = `${basename}-errors.csv`;
+      return { csv, filename, rowCount: rows.length };
+    }),
+
   // ─── Get Import History ───────────────────────────────────────────────────────
   getImportHistory: protectedProcedure
     .input(z.object({ limit: z.number().int().min(1).max(100).default(20) }))
