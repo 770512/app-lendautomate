@@ -168,6 +168,8 @@ export default function Deals() {
   const [selectedDealId, setSelectedDealId] = useState<number | null>(null);
   const [structuringDealId, setStructuringDealId] = useState<number | null>(null);
   const [selectedRows, setSelectedRows] = useState<Set<number>>(new Set());
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [exportDealIds, setExportDealIds] = useState<number[]>([]);
   const [bulkKycOpen, setBulkKycOpen] = useState(false);
   const [bulkKycResult, setBulkKycResult] = useState<{ initiated: number; skipped: number; failed: number; results: Array<{ dealId: number; status: string; verificationId?: number; reason?: string }> } | null>(null);
   const { user } = useAuth();
@@ -200,6 +202,31 @@ export default function Deals() {
     },
     onError: (err) => toast.error(err.message),
   });
+
+  // Bulk CSV export query — enabled only when exportDealIds is populated
+  const { data: exportCsvData, isFetching: isFetchingCsv } = trpc.deals.bulkExportCsv.useQuery(
+    { dealIds: exportDealIds },
+    {
+      enabled: exportDealIds.length > 0,
+      onSuccess: (res) => {
+        const blob = new Blob([res.csv], { type: "text/csv" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = res.filename; a.click();
+        URL.revokeObjectURL(url);
+        toast.success(`Exported ${res.count} deal${res.count !== 1 ? "s" : ""} to CSV`);
+        setExportDealIds([]);
+        setExportingCsv(false);
+      },
+    }
+  );
+  void exportCsvData;
+
+  const handleBulkExport = () => {
+    if (selectedRows.size === 0) return;
+    setExportingCsv(true);
+    setExportDealIds(Array.from(selectedRows));
+  };
 
   // Sprint 116: refetchInterval keeps the Review chip count live without a full page reload
   const { data: pipeline } = trpc.deals.pipeline.useQuery(undefined, { refetchInterval: 30000 });
@@ -283,9 +310,21 @@ export default function Deals() {
             <CreditCard className="w-4 h-4 mr-1.5" /> Bulk Credit Pull
           </Button>
           {selectedRows.size > 0 && (
-            <Button variant="outline" size="sm" className="border-violet-300 text-violet-700 hover:bg-violet-50" onClick={() => { setBulkKycOpen(true); setBulkKycResult(null); }}>
-              <UserCheck className="w-4 h-4 mr-1.5" /> Initiate KYC ({selectedRows.size})
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                onClick={handleBulkExport}
+                disabled={exportingCsv || isFetchingCsv}
+              >
+                {(exportingCsv || isFetchingCsv) ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Download className="w-4 h-4 mr-1.5" />}
+                Export Selected ({selectedRows.size})
+              </Button>
+              <Button variant="outline" size="sm" className="border-violet-300 text-violet-700 hover:bg-violet-50" onClick={() => { setBulkKycOpen(true); setBulkKycResult(null); }}>
+                <UserCheck className="w-4 h-4 mr-1.5" /> Initiate KYC ({selectedRows.size})
+              </Button>
+            </>
           )}
           <Button onClick={() => navigate("/deals/new")}>
             <Plus className="w-4 h-4 mr-2" /> New Deal

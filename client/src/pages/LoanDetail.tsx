@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react'; // useEffect: auto-open Copilot panel; useRef: copilotRef for smooth scroll
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
-import { useParams, useLocation, useSearch } from "wouter"; // useEffect called after useSearch to auto-open Copilot
+import { useParams, useLocation, useSearch, Link } from "wouter"; // useEffect called after useSearch to auto-open Copilot
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -897,8 +897,13 @@ export default function LoanDetail() {
                 {rescoreMutation.isPending ? 'Scoring…' : 'Re-score'}
               </button>
             </div>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              {loan.borrowerFirstName} {loan.borrowerLastName} · {loan.productType?.replace("_", " ")}
+            <p className="text-sm text-muted-foreground mt-0.5 flex items-center gap-2 flex-wrap">
+              <span>{loan.borrowerFirstName} {loan.borrowerLastName} · {loan.productType?.replace("_", " ")}</span>
+              {loan.dealId && (
+                <Link to={`/deals/${loan.dealId}`} className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-medium">
+                  <ExternalLink className="h-3 w-3" /> View Deal
+                </Link>
+              )}
             </p>
           </div>
         </div>

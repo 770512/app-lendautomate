@@ -5051,3 +5051,10 @@
 - [x] UX-5: Empty state CTAs on Loans and Deals lists
 - [x] UX-6: Import History date range filter + status filter chips
 - [x] UX-7: Mark all as read on notification bell dropdown
+
+## UX Round 4 — Undo Toast, Cross-Module Links, Deals Bulk Export
+
+- [ ] UX-12: Undo toast after destructive bulk actions on Loans (Set Default) and Leads (Mark Lost)
+- [ ] UX-13: Cross-module link — View Deal on LoanDetail header
+- [ ] UX-14: Cross-module link — View Loan on DealDetail header when funded
+- [ ] UX-15: Bulk export on Deals — checkboxes + BulkActionBar + Export Selected CSV

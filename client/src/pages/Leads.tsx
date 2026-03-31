@@ -554,15 +554,36 @@ export default function Leads() {
   const [historySearch, setHistorySearch] = useState("");
   // Bulk selection for table view
   const [selectedLeadIds, setSelectedLeadIds] = useState<Set<number>>(new Set());
+  const [leadUndoSnapshot, setLeadUndoSnapshot] = useState<{ leadIds: number[]; prevStatuses: Record<number, string> } | null>(null);
   const utils = trpc.useUtils();
   const bulkUpdateLeads = trpc.leads.bulkUpdateLeads.useMutation({
-    onSuccess: (res) => {
-      toast.success(`Updated ${res.affected} lead${res.affected !== 1 ? 's' : ''}`);
+    onSuccess: (res, variables) => {
+      const isDestructive = variables.status === "lost";
+      if (isDestructive && leadUndoSnapshot) {
+        toast.success(`Marked ${res.affected} lead${res.affected !== 1 ? 's' : ''} as Lost`, {
+          duration: 5000,
+          action: {
+            label: "Undo",
+            onClick: () => {
+              const snap = leadUndoSnapshot;
+              const uniqueStatuses = [...new Set(Object.values(snap.prevStatuses))];
+              uniqueStatuses.forEach(status => {
+                const ids = snap.leadIds.filter(id => snap.prevStatuses[id] === status);
+                if (ids.length) bulkUpdateLeads.mutate({ leadIds: ids, action: "set_status", status: status as "new" | "contacted" | "qualified" | "lost" });
+              });
+              toast.success("Undo successful — leads restored");
+            },
+          },
+        });
+      } else {
+        toast.success(`Updated ${res.affected} lead${res.affected !== 1 ? 's' : ''}`);
+      }
       setSelectedLeadIds(new Set());
+      setLeadUndoSnapshot(null);
       utils.leads.list.invalidate();
     },
     onError: (e) => toast.error(e.message),
-  });;
+  });
 
   async function handleDownloadErrors(rowId: number) {
     setDownloadingCsvId(rowId);
@@ -1114,7 +1135,16 @@ export default function Leads() {
               label: "Mark Lost",
               variant: "destructive" as const,
               icon: <Trash2 className="h-4 w-4" />,
-              onClick: () => bulkUpdateLeads.mutate({ leadIds: Array.from(selectedLeadIds), action: "set_status", status: "lost" }),
+              onClick: () => {
+                const ids = Array.from(selectedLeadIds);
+                const prevStatuses: Record<number, string> = {};
+                ids.forEach(id => {
+                  const lead = leads.find(l => l.id === id);
+                  if (lead) prevStatuses[id] = lead.status;
+                });
+                setLeadUndoSnapshot({ leadIds: ids, prevStatuses });
+                bulkUpdateLeads.mutate({ leadIds: ids, action: "set_status", status: "lost" });
+              },
               loading: bulkUpdateLeads.isPending,
             },
           ]}

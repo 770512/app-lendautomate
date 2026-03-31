@@ -1382,4 +1382,33 @@ export const dealsRouter = router({
         .limit(20);
       return logs;
     }),
+
+  // Bulk export selected deals as CSV
+  bulkExportCsv: protectedProcedure
+    .input(z.object({ dealIds: z.array(z.number().int().positive()).min(1).max(500) }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const db = await getDb();
+      const rows = await db.select().from(dealsTable)
+        .where(and(inArray(dealsTable.id, input.dealIds), eq(dealsTable.tenantId, tenantId)));
+      const escape = (v: unknown) => {
+        const s = v == null ? "" : String(v);
+        return s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const headers = ["Loan Number", "Borrower", "Stage", "Product", "Loan Amount", "Property Address", "Loan Officer", "Created At"];
+      const csvRows = rows.map(d => [
+        escape(d.loanNumber),
+        escape(`${d.borrowerFirstName ?? ""} ${d.borrowerLastName ?? ""}`.trim()),
+        escape(d.stage),
+        escape(d.productType),
+        escape(d.loanAmount),
+        escape(d.propertyAddress),
+        escape((d as any).loanOfficerName),
+        escape(d.createdAt ? new Date(d.createdAt).toLocaleDateString("en-US") : ""),
+      ].join(","));
+      const csv = [headers.join(","), ...csvRows].join("\n");
+      const filename = `deals-export-${new Date().toISOString().slice(0, 10)}.csv`;
+      return { csv, filename, count: rows.length };
+    }),
 });

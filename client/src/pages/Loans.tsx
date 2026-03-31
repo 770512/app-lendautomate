@@ -162,10 +162,32 @@ export default function Loans() {
   const { user } = useAuth();
   const { data: stats } = trpc.servicing.getStats.useQuery();
   const utils = trpc.useUtils();
+  const [undoSnapshot, setUndoSnapshot] = useState<{ loanIds: number[]; prevStatuses: Record<number, string> } | null>(null);
   const bulkUpdateLoans = trpc.servicing.bulkUpdateLoans.useMutation({
-    onSuccess: (res) => {
-      toast.success(`Updated ${res.affected} loan${res.affected !== 1 ? 's' : ''}`);
+    onSuccess: (res, variables) => {
+      const isDestructive = variables.status === "default";
+      if (isDestructive && undoSnapshot) {
+        toast.success(`Marked ${res.affected} loan${res.affected !== 1 ? 's' : ''} as Default`, {
+          duration: 5000,
+          action: {
+            label: "Undo",
+            onClick: () => {
+              // Re-issue individual status updates to restore previous statuses
+              const snap = undoSnapshot;
+              const uniqueStatuses = [...new Set(Object.values(snap.prevStatuses))];
+              uniqueStatuses.forEach(status => {
+                const ids = snap.loanIds.filter(id => snap.prevStatuses[id] === status);
+                if (ids.length) bulkUpdateLoans.mutate({ loanIds: ids, action: "set_status", status: status as "active" | "default" | "paid_off" | "matured" });
+              });
+              toast.success("Undo successful — loans restored");
+            },
+          },
+        });
+      } else {
+        toast.success(`Updated ${res.affected} loan${res.affected !== 1 ? 's' : ''}`);
+      }
       setSelectedLoanIds(new Set());
+      setUndoSnapshot(null);
       utils.servicing.list.invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -665,7 +687,17 @@ export default function Loans() {
             label: "Set Default",
             icon: <CheckSquare className="h-4 w-4" />,
             variant: "destructive" as const,
-            onClick: () => bulkUpdateLoans.mutate({ loanIds: Array.from(selectedLoanIds), action: "set_status", status: "default" }),
+            onClick: () => {
+              const ids = Array.from(selectedLoanIds);
+              // Capture previous statuses for undo
+              const prevStatuses: Record<number, string> = {};
+              ids.forEach(id => {
+                const loan = filtered.find(l => l.id === id);
+                if (loan) prevStatuses[id] = loan.status;
+              });
+              setUndoSnapshot({ loanIds: ids, prevStatuses });
+              bulkUpdateLoans.mutate({ loanIds: ids, action: "set_status", status: "default" });
+            },
             loading: bulkUpdateLoans.isPending,
           },
           {
