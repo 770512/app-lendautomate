@@ -5041,3 +5041,13 @@
 - [x] Backend: `getImportErrorsCsv` procedure — returns failed+skipped rows as CSV string from `lead_import_logs.failedRows`
 - [x] Frontend: "Download Errors" button on Import History rows with failedCount > 0, triggers client-side CSV download
 - [x] Tests: unit test for `getImportErrorsCsv` (NOT_FOUND, empty failedRows, correct CSV output)
+
+## UX Round 1 — Quick Wins
+
+- [x] UX-1: URL tab state for LoanDetail (?tab= param, mirrors DealDetail)
+- [x] UX-2: Loan header quick-status summary bar (Balance, Next Payment, DPD, Maturity)
+- [x] UX-3: AI Score card on DealDetail Overview tab
+- [x] UX-4: Onboarding banner on Dashboard for incomplete setup
+- [x] UX-5: Empty state CTAs on Loans and Deals lists
+- [x] UX-6: Import History date range filter + status filter chips
+- [x] UX-7: Mark all as read on notification bell dropdown

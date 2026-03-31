@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/table";
 import {
   DollarSign, TrendingUp, AlertTriangle, CheckCircle,
-  Search, Eye, FileText, Download, Mail, MessageSquare, ChevronDown, ChevronUp, ChevronsUpDown, ShieldAlert,
+  Search, Eye, FileText, Download, Mail, MessageSquare, ChevronDown, ChevronUp, ChevronsUpDown, ShieldAlert, Plus,
 } from "lucide-react"
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useMemo } from "react";
@@ -383,6 +383,14 @@ export default function Loans() {
               </div>
               <p className="empty-state-title">No loans found</p>
               <p className="empty-state-desc">Activate a loan from a funded deal to get started.</p>
+              <div className="flex gap-2 mt-4 justify-center">
+                <Button size="sm" asChild>
+                  <Link href="/deals"><Plus className="w-4 h-4 mr-1.5" /> Go to Deals</Link>
+                </Button>
+                <Button size="sm" variant="outline" asChild>
+                  <Link href="/loans/new">Add Loan Manually</Link>
+                </Button>
+              </div>
             </div>
           ) : (
             <Table>

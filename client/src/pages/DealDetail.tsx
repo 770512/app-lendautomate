@@ -881,6 +881,53 @@ export default function DealDetail() {
             </Card>
            </div>
 
+          {/* AI Score Summary — UX-3 */}
+          {(deal.aiRiskScore != null || deal.aiApprovalProbability != null || latestEvaluation) && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+              {deal.aiRiskScore != null && (
+                <div className="flex items-center gap-3 bg-muted/40 rounded-lg px-4 py-3 border">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${
+                    deal.aiRiskScore >= 75 ? 'bg-red-100 text-red-700' :
+                    deal.aiRiskScore >= 50 ? 'bg-amber-100 text-amber-700' :
+                    'bg-emerald-100 text-emerald-700'
+                  }`}>{deal.aiRiskScore}</div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">AI Risk Score</p>
+                    <p className="text-sm font-semibold capitalize">{deal.aiRiskRating ?? 'Unknown'}</p>
+                    {deal.aiScoredAt && <p className="text-xs text-muted-foreground">{new Date(deal.aiScoredAt).toLocaleDateString()}</p>}
+                  </div>
+                </div>
+              )}
+              {deal.aiApprovalProbability != null && (
+                <div className="flex items-center gap-3 bg-muted/40 rounded-lg px-4 py-3 border">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${
+                    deal.aiApprovalProbability >= 70 ? 'bg-emerald-100 text-emerald-700' :
+                    deal.aiApprovalProbability >= 40 ? 'bg-amber-100 text-amber-700' :
+                    'bg-red-100 text-red-700'
+                  }`}>{deal.aiApprovalProbability}%</div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Approval Probability</p>
+                    <p className="text-sm font-semibold">{deal.aiApprovalProbability >= 70 ? 'Likely Approved' : deal.aiApprovalProbability >= 40 ? 'Conditional' : 'At Risk'}</p>
+                  </div>
+                </div>
+              )}
+              {latestEvaluation && (
+                <div className="flex items-center gap-3 bg-muted/40 rounded-lg px-4 py-3 border">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${
+                    latestEvaluation.outcome === 'approve' ? 'bg-emerald-100 text-emerald-700' :
+                    latestEvaluation.outcome === 'conditional' ? 'bg-amber-100 text-amber-700' :
+                    'bg-red-100 text-red-700'
+                  }`}>{Math.round(parseFloat(String(latestEvaluation.scorePercent ?? '0')))}%</div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Policy Score</p>
+                    <p className="text-sm font-semibold capitalize">{latestEvaluation.outcome}</p>
+                    {latestEvaluation.createdAt && <p className="text-xs text-muted-foreground">{new Date(latestEvaluation.createdAt).toLocaleDateString()}</p>}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Construction Draw Summary — only for funded construction deals */}
           {existingLoanData?.loan &&
             ["construction", "rehab", "fix_and_flip", "bridge_construction"].includes(deal.productType ?? "") && (

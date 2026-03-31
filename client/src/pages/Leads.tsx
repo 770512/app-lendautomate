@@ -534,6 +534,10 @@ export default function Leads() {
   const [mainTab, setMainTab] = useState<"leads" | "history">("leads");
   const [reRunTarget, setReRunTarget] = useState<{ id: number; filename: string; failedCount: number } | null>(null);
   const [downloadingCsvId, setDownloadingCsvId] = useState<number | null>(null);
+  // UX-6: Import History date range + search filter
+  const [historyDateFrom, setHistoryDateFrom] = useState("");
+  const [historyDateTo, setHistoryDateTo] = useState("");
+  const [historySearch, setHistorySearch] = useState("");
 
   const utils = trpc.useUtils();
 
@@ -714,6 +718,42 @@ export default function Leads() {
             <h2 className="text-lg font-semibold flex items-center gap-2"><History className="w-5 h-5" /> Import History</h2>
             <Button variant="outline" size="sm" onClick={() => setMainTab('leads')}>← Back to Leads</Button>
           </div>
+          {/* UX-6: Date range + search filter bar */}
+          {importHistory && importHistory.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 mb-4 p-3 bg-muted/30 rounded-lg border">
+              <Search className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+              <Input
+                placeholder="Search by filename or officer..."
+                value={historySearch}
+                onChange={e => setHistorySearch(e.target.value)}
+                className="h-8 text-sm w-48"
+              />
+              <span className="text-xs text-muted-foreground ml-1">From:</span>
+              <Input
+                type="date"
+                value={historyDateFrom}
+                onChange={e => setHistoryDateFrom(e.target.value)}
+                className="h-8 text-sm w-36"
+              />
+              <span className="text-xs text-muted-foreground">To:</span>
+              <Input
+                type="date"
+                value={historyDateTo}
+                onChange={e => setHistoryDateTo(e.target.value)}
+                className="h-8 text-sm w-36"
+              />
+              {(historySearch || historyDateFrom || historyDateTo) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => { setHistorySearch(""); setHistoryDateFrom(""); setHistoryDateTo(""); }}
+                >
+                  <X className="w-3 h-3 mr-1" /> Clear
+                </Button>
+              )}
+            </div>
+          )}
           {!importHistory || importHistory.length === 0 ? (
             <div className="empty-state">
               <div className="empty-state-icon"><FileText className="w-7 h-7 text-muted-foreground/50" /></div>
@@ -735,7 +775,21 @@ export default function Leads() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {importHistory.map((row) => (
+                  {importHistory.filter(row => {
+                    if (historySearch) {
+                      const q = historySearch.toLowerCase();
+                      if (!row.filename.toLowerCase().includes(q) && !(row.importedBy ?? '').toLowerCase().includes(q)) return false;
+                    }
+                    if (historyDateFrom) {
+                      if (new Date(row.createdAt) < new Date(historyDateFrom)) return false;
+                    }
+                    if (historyDateTo) {
+                      const to = new Date(historyDateTo);
+                      to.setHours(23, 59, 59, 999);
+                      if (new Date(row.createdAt) > to) return false;
+                    }
+                    return true;
+                  }).map((row) => (
                     <tr key={row.id} className="hover:bg-muted/30">
                       <td className="px-4 py-3 font-mono text-xs truncate max-w-[180px]">{row.filename}</td>
                       <td className="px-4 py-3">

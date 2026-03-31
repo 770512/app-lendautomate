@@ -551,7 +551,14 @@ export default function LoanDetail() {
   const helpTemplate = useHelpTemplate('loans');
   const { id } = useParams<{ id: string }>();
   const [, navigate] = useLocation();
+  const searchStr = useSearch();
   const loanId = parseInt(id ?? "0");
+  const initialTab = new URLSearchParams(searchStr).get('tab') ?? 'schedule';
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const handleTabChange = (tab: string) => {
+    setActiveTab(tab);
+    navigate(`/loans/${id}?tab=${tab}`, { replace: true });
+  };
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [reverseOpen, setReverseOpen] = useState<number | null>(null);
   const [nsfOpen, setNsfOpen] = useState<number | null>(null);
@@ -574,7 +581,6 @@ export default function LoanDetail() {
   const [generatingPayoffLetter, setGeneratingPayoffLetter] = useState(false);
   // Auto-open Copilot panel when ?openCopilot=1 is in the URL (e.g. from CopilotSearch Load All)
   // useSearch + useEffect: read openCopilot param and call setShowCopilot(true)
-  const searchStr = useSearch();
   const [showCopilot, setShowCopilot] = useState(false);
   const [liveRiskScore, setLiveRiskScore] = useState<number | null>(null);
   const rescoreMutation = trpc.servicing.rescoreLoan.useMutation({
@@ -1242,6 +1248,47 @@ export default function LoanDetail() {
         </div>
       </div>
 
+      {/* Quick-Status Bar — UX-2 */}
+      {(() => {
+        const dpd = (loan as any).daysDelinquent ?? 0;
+        const today = new Date();
+        const maturity = loan.maturityDate ? new Date(loan.maturityDate) : null;
+        const daysToMaturity = maturity ? Math.ceil((maturity.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)) : null;
+        const nextDue = loan.nextPaymentDate ? new Date(loan.nextPaymentDate) : null;
+        const isOverdue = dpd > 0;
+        const isNearMaturity = daysToMaturity !== null && daysToMaturity <= 30 && daysToMaturity >= 0;
+        const isMatured = daysToMaturity !== null && daysToMaturity < 0;
+        return (
+          <div className="flex flex-wrap gap-3 px-1">
+            <div className="flex items-center gap-2 bg-muted/50 rounded-lg px-3 py-2 text-sm">
+              <DollarSign className="h-4 w-4 text-muted-foreground" />
+              <span className="text-muted-foreground">Balance</span>
+              <span className="font-semibold">{fmtCurrency(loan.currentPrincipal)}</span>
+            </div>
+            <div className="flex items-center gap-2 bg-muted/50 rounded-lg px-3 py-2 text-sm">
+              <Calendar className="h-4 w-4 text-muted-foreground" />
+              <span className="text-muted-foreground">Next Payment</span>
+              <span className="font-semibold">{nextDue ? fmtDate(nextDue) : '—'}</span>
+              {loan.nextPaymentAmount && <span className="text-muted-foreground">({fmtCurrency(loan.nextPaymentAmount)})</span>}
+            </div>
+            <div className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${isOverdue ? 'bg-red-50 text-red-700' : 'bg-muted/50'}`}>
+              <AlertTriangle className={`h-4 w-4 ${isOverdue ? 'text-red-500' : 'text-muted-foreground'}`} />
+              <span className={isOverdue ? '' : 'text-muted-foreground'}>Days Past Due</span>
+              <span className={`font-semibold ${isOverdue ? 'text-red-700' : ''}`}>{dpd > 0 ? `${dpd}d` : 'Current'}</span>
+            </div>
+            <div className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${isMatured ? 'bg-red-50' : isNearMaturity ? 'bg-amber-50' : 'bg-muted/50'}`}>
+              <TrendingDown className={`h-4 w-4 ${isMatured ? 'text-red-500' : isNearMaturity ? 'text-amber-500' : 'text-muted-foreground'}`} />
+              <span className={isMatured || isNearMaturity ? '' : 'text-muted-foreground'}>Maturity</span>
+              <span className={`font-semibold ${isMatured ? 'text-red-700' : isNearMaturity ? 'text-amber-700' : ''}`}>
+                {maturity ? fmtDate(maturity) : '—'}
+                {isNearMaturity && <span className="ml-1 text-xs">(in {daysToMaturity}d)</span>}
+                {isMatured && <span className="ml-1 text-xs">(matured)</span>}
+              </span>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Card>
@@ -1294,7 +1341,7 @@ export default function LoanDetail() {
       </Card>
 
       {/* Tabs */}
-      <Tabs defaultValue="schedule">
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
         <TabsList>
           <TabsTrigger value="schedule">Schedule ({schedule.length})</TabsTrigger>
           <TabsTrigger value="transactions">Transactions ({transactions.length})</TabsTrigger>
