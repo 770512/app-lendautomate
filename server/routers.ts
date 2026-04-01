@@ -48,7 +48,7 @@ import { filterPresetsRouter } from "./routers/filterPresets";
 import { accessRequestsRouter } from "./routers/accessRequests";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
-import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenantAddonSubscriptions, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog, onboardingStats, loans } from "../drizzle/schema";
+import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenantAddonSubscriptions, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog, onboardingStats, loans, auditLogExportRuns } from "../drizzle/schema";
 import { createAddonCheckoutSession, cancelAddonAtPeriodEnd, reactivateAddonSubscription, createStripePortalSession, getAddonStripe, findOrCreateStripeCustomer, ADDON_LABELS, ADDON_PRICES_DISPLAY, type AddonKey } from "./services/addonBilling";
 import { sendEmail, buildUserInviteEmail, buildInviteReminderEmail, type EmailAttachment } from "./_core/email";
 import { randomBytes, createHash } from "crypto";
@@ -799,6 +799,8 @@ const tenantsRouter = router({
       presetAutoRenewThreshold: z.number().int().min(0).max(1000).optional(),
       // UX-48 (Round 5k): Access Request SLA threshold (days; 1-90)
       accessRequestSlaDays: z.number().int().min(1).max(90).optional(),
+      // UX-52 (Round 5L): Configurable escalation check hour (0-23 UTC)
+      escalationCheckHour: z.number().int().min(0).max(23).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, suggestionDebounceMs, ...rest } = input;
@@ -865,6 +867,8 @@ const tenantsRouter = router({
         ...(input.loanRiskScoreAlertThreshold !== undefined ? { loanRiskScoreAlertThreshold: input.loanRiskScoreAlertThreshold } : {}),
         // UX-48 (Round 5k): Access Request SLA threshold
         ...(input.accessRequestSlaDays !== undefined ? { accessRequestSlaDays: input.accessRequestSlaDays } : {}),
+        // UX-52 (Round 5L): Configurable escalation check hour
+        ...(input.escalationCheckHour !== undefined ? { escalationCheckHour: input.escalationCheckHour } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });
@@ -1425,6 +1429,41 @@ const auditRouter = router({
         escape(r.after ? JSON.stringify(r.after) : ""),
       ].join(","));
       return { csv: [header, ...rows].join("\n"), count: data.length };
+    }),
+
+  // UX-53 (Round 5L): List audit log export runs for the current tenant
+  listExportRuns: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      limit: z.number().int().min(1).max(100).default(50),
+    }))
+    .query(async ({ input, ctx }) => {
+      if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
+        throw new TRPCError({ code: "FORBIDDEN" });
+      }
+      const db = await getDb();
+      if (!db) return { runs: [] };
+      const runs = await db
+        .select({
+          id: auditLogExportRuns.id,
+          userId: auditLogExportRuns.userId,
+          filterEntityType: auditLogExportRuns.filterEntityType,
+          filterAction: auditLogExportRuns.filterAction,
+          filterSearch: auditLogExportRuns.filterSearch,
+          rowCount: auditLogExportRuns.rowCount,
+          status: auditLogExportRuns.status,
+          errorMessage: auditLogExportRuns.errorMessage,
+          startedAt: auditLogExportRuns.startedAt,
+          completedAt: auditLogExportRuns.completedAt,
+          userName: users.name,
+          userEmail: users.email,
+        })
+        .from(auditLogExportRuns)
+        .leftJoin(users, eq(auditLogExportRuns.userId, users.id))
+        .where(eq(auditLogExportRuns.tenantId, input.tenantId))
+        .orderBy(desc(auditLogExportRuns.startedAt))
+        .limit(input.limit);
+      return { runs };
     }),
 });
 

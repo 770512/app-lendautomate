@@ -5126,3 +5126,9 @@
 - [x] UX-48: SLA threshold as tenant setting — expose access_request_sla_days in tenant_settings, update SLA cron to read per-tenant value
 - [x] UX-49: Overdue badge on Access Requests queue — red "Overdue" badge on rows pending beyond tenant SLA threshold
 - [x] UX-50: Audit Log CSV streaming — replace synchronous exportCsv mutation with SSE export endpoint for large exports
+
+## UX Round 5L — SLA Requester Email, Configurable Cron Hour, Export Run History
+
+- [x] UX-51: SLA breach email to requesting user — notify requester when their access request crosses the SLA threshold
+- [x] UX-52: Configurable escalation check hour — expose escalationCheckHour in tenant_settings, SLA cron reads per-tenant hour
+- [x] UX-53: Export run history — log each SSE export to audit_log_export_runs, surface in Export Settings page

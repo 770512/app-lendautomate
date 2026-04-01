@@ -1086,7 +1086,7 @@ export default function TenantConfig() {
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
-  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5", paymentRequestSlaDays: "3", accessRequestSlaDays: "3", taskReminderHours: "24", screeningTaskReminderHours: "0", taskEscalationOverdueDays: "2", scheduleEscalationDigest: "off", hmdaCompletenessGoal: "95", hmdaFilingDeadline: "" });
+  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5", paymentRequestSlaDays: "3", accessRequestSlaDays: "3", escalationCheckHour: "8", taskReminderHours: "24", screeningTaskReminderHours: "0", taskEscalationOverdueDays: "2", scheduleEscalationDigest: "off", hmdaCompletenessGoal: "95", hmdaFilingDeadline: "" });
   const [supportSlaForm, setSupportSlaForm] = useState({ slaWarnHours: "24", slaEscalateHours: "72", supportAutoCloseDays: "7" });
   const supportSlaFormInitialised = useRef(false);
   const slaFormInitialised = useRef(false);
@@ -1166,6 +1166,7 @@ export default function TenantConfig() {
         hmdaCompletenessGoal: (settings as any).hmdaCompletenessGoal != null ? String((settings as any).hmdaCompletenessGoal) : "95",
         hmdaFilingDeadline: (settings as any).hmdaFilingDeadline ?? "",
         accessRequestSlaDays: (settings as any).accessRequestSlaDays != null ? String((settings as any).accessRequestSlaDays) : "3",
+        escalationCheckHour: (settings as any).escalationCheckHour != null ? String((settings as any).escalationCheckHour) : "8",
       });
     }
     if (settings && !feeReminderTemplateInitialised.current) {
@@ -1205,8 +1206,10 @@ export default function TenantConfig() {
     onSuccess: () => { toast.success("Settings updated"); refetchSettings(); utils.onboarding.getChecklistStatus.invalidate(); },
     onError: (e) => toast.error(e.message),
   });
-
-  // Sprint 83: upload intake form logo
+  // UX-53 (Round 5L): Export run history
+  const { data: exportRunsData } = trpc.tenants.listExportRuns.useQuery({ tenantId, limit: 25 });
+  const exportRuns = exportRunsData?.runs ?? [];
+  // Sprint 83: upload intake form logoo
   const uploadIntakeFormLogo = trpc.tenants.uploadIntakeFormLogo.useMutation({
     onSuccess: (data) => {
       setIntakeFormBrandForm(f => ({ ...f, logoUrl: data.logoUrl }));
@@ -1315,6 +1318,7 @@ export default function TenantConfig() {
       hmdaCompletenessGoal: slaForm.hmdaCompletenessGoal !== "" ? Number(slaForm.hmdaCompletenessGoal) : undefined,
       hmdaFilingDeadline: slaForm.hmdaFilingDeadline || undefined,
       accessRequestSlaDays: slaForm.accessRequestSlaDays !== "" ? Number(slaForm.accessRequestSlaDays) : undefined,
+      escalationCheckHour: (slaForm as any).escalationCheckHour !== "" ? Number((slaForm as any).escalationCheckHour) : undefined,
     });
   };
   const saveModificationExpirySettings = () => {
@@ -2942,6 +2946,15 @@ export default function TenantConfig() {
                     onChange={e => setSlaForm(f => ({ ...f, accessRequestSlaDays: e.target.value }))}
                   />
                 </div>
+                <div className="space-y-1.5">
+                  <Label>Escalation Check Time (UTC hour)</Label>
+                  <p className="text-xs text-muted-foreground">The UTC hour (0–23) at which the daily SLA escalation cron fires for this tenant. Default is 8 (08:00 UTC). Adjust to match your team's working hours.</p>
+                  <Input
+                    type="number" min={0} max={23} step={1} placeholder="e.g. 8" className="max-w-[160px]"
+                    value={slaForm.escalationCheckHour ?? "8"}
+                    onChange={e => setSlaForm(f => ({ ...f, escalationCheckHour: e.target.value }))}
+                  />
+                </div>
                 <div className="flex justify-end pt-1">
                   <Button onClick={saveSlaSettings} disabled={updateSettings.isPending} size="sm">
                     {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save</>}
@@ -3551,6 +3564,73 @@ export default function TenantConfig() {
                   </div>
                   <p className="text-xs text-muted-foreground">Audit log entries older than this number of days are automatically deleted by the nightly retention job. Default: 90 days.</p>
                 </div>
+              </CardContent>
+            </Card>
+
+            {/* ── UX-53: Export Run History ──────────────────────────────────────── */}
+            <Card className="border shadow-sm col-span-1 lg:col-span-2">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Download className="w-4 h-4 text-emerald-600" />
+                  Export Run History
+                </CardTitle>
+                <CardDescription>A record of every on-demand CSV export performed by admins. Useful for compliance audits — shows who exported what and when.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {exportRuns.length === 0 ? (
+                  <p className="text-sm text-muted-foreground py-4 text-center">No exports yet. Use the Download CSV button on the Audit Log page to generate your first export.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b text-muted-foreground">
+                          <th className="text-left py-2 pr-4 font-medium">Date &amp; Time</th>
+                          <th className="text-left py-2 pr-4 font-medium">Exported By</th>
+                          <th className="text-left py-2 pr-4 font-medium">Filter</th>
+                          <th className="text-left py-2 pr-4 font-medium">Rows</th>
+                          <th className="text-left py-2 pr-4 font-medium">Status</th>
+                          <th className="text-left py-2 font-medium">Duration</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {exportRuns.map((run) => {
+                          const durationMs = run.completedAt && run.startedAt
+                            ? new Date(run.completedAt).getTime() - new Date(run.startedAt).getTime()
+                            : null;
+                          const durationStr = durationMs != null
+                            ? durationMs < 1000 ? `${durationMs}ms` : `${(durationMs / 1000).toFixed(1)}s`
+                            : "-";
+                          const filterLabel = run.filterEntityType
+                            ? `${run.filterEntityType}${run.filterAction ? ` / ${run.filterAction}` : ""}`
+                            : run.filterSearch ? `search: "${run.filterSearch}"` : "All events";
+                          return (
+                            <tr key={run.id} className="border-b last:border-0 hover:bg-muted/30">
+                              <td className="py-2 pr-4 text-xs text-muted-foreground whitespace-nowrap">
+                                {new Date(run.startedAt).toLocaleString()}
+                              </td>
+                              <td className="py-2 pr-4">
+                                <div className="font-medium">{run.userName ?? "Unknown"}</div>
+                                <div className="text-xs text-muted-foreground">{run.userEmail ?? ""}</div>
+                              </td>
+                              <td className="py-2 pr-4 text-xs">{filterLabel}</td>
+                              <td className="py-2 pr-4 font-mono text-xs">{run.rowCount.toLocaleString()}</td>
+                              <td className="py-2 pr-4">
+                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
+                                  run.status === "success" ? "bg-emerald-100 text-emerald-700" :
+                                  run.status === "cancelled" ? "bg-amber-100 text-amber-700" :
+                                  "bg-red-100 text-red-700"
+                                }`}>
+                                  {run.status === "success" ? "✓ Success" : run.status === "cancelled" ? "⊘ Cancelled" : "✗ Error"}
+                                </span>
+                              </td>
+                              <td className="py-2 text-xs text-muted-foreground">{durationStr}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </CardContent>
             </Card>
 

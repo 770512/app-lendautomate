@@ -1,0 +1,1 @@
+ALTER TABLE `tenant_settings` ADD `escalationCheckHour` int DEFAULT 8 NOT NULL;

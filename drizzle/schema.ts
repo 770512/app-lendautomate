@@ -443,6 +443,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   presetAutoRenewThreshold: int("presetAutoRenewThreshold").notNull().default(0),
   // UX-48 (Round 5k): Access Request SLA threshold — pending requests older than this many days trigger the daily escalation alert
   accessRequestSlaDays: int("accessRequestSlaDays").notNull().default(3),
+  // UX-52 (Round 5L): Configurable escalation check hour (0-23, UTC) — SLA cron fires at this hour for this tenant
+  escalationCheckHour: int("escalationCheckHour").notNull().default(8),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -6675,3 +6677,27 @@ export const accessRequests = mysqlTable("access_requests", {
 ]);
 export type AccessRequest = typeof accessRequests.$inferSelect;
 export type InsertAccessRequest = typeof accessRequests.$inferInsert;
+
+// ─────────────────────────────────────────────
+// AUDIT LOG EXPORT RUNS (UX-53 Round 5L)
+// Tracks every streaming CSV export for compliance audit trail.
+// ─────────────────────────────────────────────
+export const auditLogExportRuns = mysqlTable("audit_log_export_runs", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").notNull().references(() => users.id),
+  filterEntityType: varchar("filterEntityType", { length: 64 }),
+  filterAction: varchar("filterAction", { length: 128 }),
+  filterSearch: varchar("filterSearch", { length: 255 }),
+  rowCount: int("rowCount").default(0).notNull(),
+  status: mysqlEnum("status", ["success", "cancelled", "error"]).default("success").notNull(),
+  errorMessage: text("errorMessage"),
+  startedAt: timestamp("startedAt").defaultNow().notNull(),
+  completedAt: timestamp("completedAt"),
+}, (t) => [
+  index("idx_aler_tenantId").on(t.tenantId),
+  index("idx_aler_userId").on(t.userId),
+  index("idx_aler_startedAt").on(t.startedAt),
+]);
+export type AuditLogExportRun = typeof auditLogExportRuns.$inferSelect;
+export type InsertAuditLogExportRun = typeof auditLogExportRuns.$inferInsert;
