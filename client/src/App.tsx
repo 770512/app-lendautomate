@@ -30,6 +30,7 @@ const Register = lazy(() => import("./pages/Register"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Users = lazy(() => import("./pages/Users"));
 const Roles = lazy(() => import("./pages/Roles"));
+const AccessRequestsQueue = lazy(() => import("./pages/AccessRequestsQueue"));
 const TenantConfig = lazy(() => import("./pages/TenantConfig"));
 const AuditLog = lazy(() => import("./pages/AuditLog"));
 const Tasks = lazy(() => import("./pages/Tasks"));
@@ -261,6 +262,7 @@ function Router() {
       <Route path="/dashboard" component={() => <ProtectedRoute component={Dashboard} skeleton={<CardGridSkeleton />} />} />
       <Route path="/users" component={() => <ProtectedRoute component={Users} skeleton={<TableSkeleton />} />} />
       <Route path="/roles" component={() => <ProtectedRoute component={Roles} skeleton={<TableSkeleton />} />} />
+      <Route path="/access-requests" component={() => <ProtectedRoute component={AccessRequestsQueue} skeleton={<TableSkeleton />} />} />
       <Route path="/tenants" component={() => <ProtectedRoute component={TenantConfig} skeleton={<FormSkeleton />} />} />
       <Route path="/audit" component={() => <ProtectedRoute component={AuditLog} skeleton={<TableSkeleton />} />} />
       <Route path="/tasks" component={() => <ProtectedRoute component={Tasks} skeleton={<TableSkeleton />} />} />

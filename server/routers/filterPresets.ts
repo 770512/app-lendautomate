@@ -3,7 +3,8 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { filterPresets, filterPresetUses, userRoles } from "../../drizzle/schema";
-import { eq, and, or, sql, inArray } from "drizzle-orm";
+import { eq, and, or, sql, inArray, desc, count } from "drizzle-orm";
+import { users } from "../../drizzle/schema";
 
 /**
  * Sharing semantics:
@@ -302,6 +303,58 @@ export const filterPresetsRouter = router({
         tenantId,
       });
       return { success: true };
+    }),
+
+  /**
+   * Top Presets leaderboard — returns the top N presets by use count for the tenant.
+   * Used on the Analytics / IAM page to surface the most valuable filter combinations.
+   */
+  topPresets: protectedProcedure
+    .input(
+      z.object({
+        limit: z.number().int().min(1).max(50).default(10),
+        page: z.enum(["loans", "deals", "all"]).default("all"),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+
+      const db = await getDb();
+
+      const conditions = [eq(filterPresets.tenantId, tenantId)];
+      if (input.page !== "all") {
+        conditions.push(eq(filterPresets.page, input.page));
+      }
+
+      const rows = await db
+        .select({
+          id: filterPresets.id,
+          name: filterPresets.name,
+          page: filterPresets.page,
+          isShared: filterPresets.isShared,
+          expiresAt: filterPresets.expiresAt,
+          ownerName: users.name,
+          ownerEmail: users.email,
+          useCount: count(filterPresetUses.id),
+        })
+        .from(filterPresets)
+        .leftJoin(filterPresetUses, eq(filterPresets.id, filterPresetUses.presetId))
+        .leftJoin(users, eq(filterPresets.userId, users.id))
+        .where(and(...conditions))
+        .groupBy(
+          filterPresets.id,
+          filterPresets.name,
+          filterPresets.page,
+          filterPresets.isShared,
+          filterPresets.expiresAt,
+          users.name,
+          users.email
+        )
+        .orderBy(desc(count(filterPresetUses.id)))
+        .limit(input.limit);
+
+      return rows.map((r, i) => ({ ...r, rank: i + 1 }));
     }),
 
   /** Delete a preset (only the owner can delete). */

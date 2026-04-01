@@ -6650,3 +6650,23 @@ export const filterPresetUses = mysqlTable("filter_preset_uses", {
 ]);
 export type FilterPresetUse = typeof filterPresetUses.$inferSelect;
 export type InsertFilterPresetUse = typeof filterPresetUses.$inferInsert;
+
+// ─────────────────────────────────────────────
+// ACCESS REQUESTS (stage gate override requests)
+// ─────────────────────────────────────────────
+export const accessRequests = mysqlTable("access_requests", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  requesterId: int("requesterId").notNull().references(() => users.id),
+  targetStage: varchar("targetStage", { length: 64 }).notNull(),
+  message: text("message"),
+  status: mysqlEnum("status", ["pending", "approved", "dismissed"]).default("pending").notNull(),
+  resolvedById: int("resolvedById").references(() => users.id),
+  resolvedAt: timestamp("resolvedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_ar_tenantId_status").on(t.tenantId, t.status),
+  index("idx_ar_requesterId").on(t.requesterId),
+]);
+export type AccessRequest = typeof accessRequests.$inferSelect;
+export type InsertAccessRequest = typeof accessRequests.$inferInsert;

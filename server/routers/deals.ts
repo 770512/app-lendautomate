@@ -20,7 +20,7 @@ import {
 import { listProductDocTemplates, listProductCondTemplates, checkProductEligibilityViolations, seedProductFeeDefaultsIntoDeal, listUsers, stampTenantActivity, getUserRoles } from "../db";
 import { notifyOwner } from "../_core/notification";
 import { sendEmail } from "../_core/email";
-import { brokers, dealBrokerAssignments, tenantSettings, tenants, kycVerifications } from "../../drizzle/schema";
+import { brokers, dealBrokerAssignments, tenantSettings, tenants, kycVerifications, accessRequests } from "../../drizzle/schema";
 import { sendPushToLenderUsers } from "../lenderPush";
 
 // ─── Input Schemas ────────────────────────────────────────────────────────────
@@ -1502,11 +1502,24 @@ export const dealsRouter = router({
         .filter(Boolean)
         .join("");
 
+      // Persist the request to the database for admin queue tracking
+      const db = await getDb();
+      const [inserted] = await db
+        .insert(accessRequests)
+        .values({
+          tenantId,
+          requesterId: user.id,
+          targetStage: input.targetStage,
+          message: input.message ?? null,
+          status: "pending",
+        });
+      const requestId = (inserted as any)?.insertId ?? null;
+
       await notifyOwner({
         title: `Stage Access Request: ${stageLabel}`,
         content,
       });
 
-      return { success: true };
+      return { success: true, requestId };
     }),
 });

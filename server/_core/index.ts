@@ -55,6 +55,7 @@ import { startHmdaUserDigestCron } from "../hmda-user-digest-cron";
 import { startSupportAutoCloseCron } from "../support-auto-close-cron";
 import { startDelinquencyRiskScoringCron } from "../delinquency-risk-scoring-cron";
 import { startLeadQualificationScoringCron } from "../lead-qualification-scoring-cron";
+import { startPresetExpiryCron } from "../preset-expiry-cleanup-cron";
 import { startNotifPrefDigestCron } from "../notif-pref-digest-cron";
 import { runScheduledReengagementCron } from "../scheduled-reengagement-cron";
 import express from "express";
@@ -262,6 +263,7 @@ startHmdaDeadlineReminderCron();
 startHmdaUserDigestCron();
 startDelinquencyRiskScoringCron();
 startLeadQualificationScoringCron();
+startPresetExpiryCron();
 setInterval(() => runScheduledReengagementCron(), 15 * 60 * 1000);
 runScheduledReengagementCron();
 

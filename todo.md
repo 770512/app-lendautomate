@@ -5082,3 +5082,7 @@
 - [x] UX-27: Preset expiry — expiresAt column on filter_presets, migration, backend renew procedure, FilterPresetBar expiry badge and Renew action
 - [x] UX-28: Preset usage analytics — filter_preset_uses table, logUse procedure, useCount badge in FilterPresetBar
 - [x] UX-29: Stage gate override request — Request Access dialog on restricted stage click, fires notifyOwner notification to admin
+## UX Round 5e — Expiry Cleanup Cron, Access Request Tracking, Top Presets Leaderboard
+- [x] UX-30: Nightly expiry cleanup cron — preset-expiry-cleanup-cron.ts marks expired shared presets as isShared=false nightly at 02:00 UTC; registered in _core/index.ts
+- [x] UX-31: Access request tracking — access_requests table (tenantId, requesterId, targetStage, message, status, resolvedById, resolvedAt), migration applied; requestStageAccess persists to DB; accessRequestsRouter (list/resolve/bulkResolve/pendingCount) registered; AccessRequestsQueue admin page at /access-requests
+- [x] UX-32: Top Presets leaderboard — topPresets procedure aggregates filter_preset_uses by preset with rank; TopPresetsLeaderboard component embedded in AdminMetricsDashboard; supports page filter and top-N selector

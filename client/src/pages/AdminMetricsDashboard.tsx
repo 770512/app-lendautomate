@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AlertCircle, CheckCircle2, TrendingUp, TrendingDown, Download, RefreshCw } from "lucide-react";
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { TopPresetsLeaderboard } from '@/components/TopPresetsLeaderboard';
 
 export function AdminMetricsDashboard() {
   const [refreshInterval, setRefreshInterval] = useState<5 | 30 | 60 | 300>(30); // seconds
@@ -299,6 +300,19 @@ export function AdminMetricsDashboard() {
           </CardContent>
         </Card>
       )}
+
+      {/* Top Filter Presets Leaderboard */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            Top Filter Presets
+          </CardTitle>
+          <CardDescription>Most-used saved filter combinations across your team</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <TopPresetsLeaderboard />
+        </CardContent>
+      </Card>
 
       {/* Loading State */}
       {dashboardQuery.isLoading && (

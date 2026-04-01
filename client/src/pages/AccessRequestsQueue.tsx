@@ -1,0 +1,253 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/hooks/useAuth";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { CheckCircle, XCircle, Clock, RefreshCw } from "lucide-react";
+
+const STATUS_BADGE: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
+  pending: { label: "Pending", variant: "default" },
+  approved: { label: "Approved", variant: "secondary" },
+  dismissed: { label: "Dismissed", variant: "outline" },
+};
+
+export default function AccessRequestsQueue() {
+  const { user } = useAuth();
+  const [statusFilter, setStatusFilter] = useState<"pending" | "approved" | "dismissed" | "all">("pending");
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+
+  const { data: requests = [], isLoading, refetch } = trpc.accessRequests.list.useQuery(
+    { status: statusFilter },
+    { enabled: !!user }
+  );
+
+  const resolveMutation = trpc.accessRequests.resolve.useMutation({
+    onSuccess: (data) => {
+      toast.success(
+        data.resolution === "approved"
+          ? "Request approved — remember to assign the LO or UW role in IAM."
+          : "Request dismissed."
+      );
+      void refetch();
+      setSelectedIds([]);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const bulkResolveMutation = trpc.accessRequests.bulkResolve.useMutation({
+    onSuccess: (data) => {
+      toast.success(
+        `${data.count} request${data.count !== 1 ? "s" : ""} ${data.resolution}.`
+      );
+      void refetch();
+      setSelectedIds([]);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleAll = () => {
+    const pendingIds = requests.filter((r) => r.status === "pending").map((r) => r.id);
+    setSelectedIds((prev) =>
+      prev.length === pendingIds.length ? [] : pendingIds
+    );
+  };
+
+  const pendingRequests = requests.filter((r) => r.status === "pending");
+  const allPendingSelected =
+    pendingRequests.length > 0 &&
+    selectedIds.length === pendingRequests.length;
+
+  return (
+    <div className="p-6 space-y-6 max-w-6xl mx-auto">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold text-foreground">Stage Access Requests</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Officers requesting permission to advance deals past restricted pipeline stages.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <Select
+            value={statusFilter}
+            onValueChange={(v) => {
+              setStatusFilter(v as typeof statusFilter);
+              setSelectedIds([]);
+            }}
+          >
+            <SelectTrigger className="w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="pending">Pending</SelectItem>
+              <SelectItem value="approved">Approved</SelectItem>
+              <SelectItem value="dismissed">Dismissed</SelectItem>
+              <SelectItem value="all">All</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button variant="outline" size="sm" onClick={() => void refetch()}>
+            <RefreshCw className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+
+      {/* Bulk action bar */}
+      {selectedIds.length > 0 && (
+        <div className="flex items-center gap-3 bg-muted/60 border rounded-lg px-4 py-2">
+          <span className="text-sm font-medium text-foreground">
+            {selectedIds.length} selected
+          </span>
+          <Button
+            size="sm"
+            variant="default"
+            onClick={() =>
+              bulkResolveMutation.mutate({ ids: selectedIds, resolution: "approved" })
+            }
+            disabled={bulkResolveMutation.isPending}
+          >
+            <CheckCircle className="h-4 w-4 mr-1" />
+            Approve All
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              bulkResolveMutation.mutate({ ids: selectedIds, resolution: "dismissed" })
+            }
+            disabled={bulkResolveMutation.isPending}
+          >
+            <XCircle className="h-4 w-4 mr-1" />
+            Dismiss All
+          </Button>
+        </div>
+      )}
+
+      {/* Table */}
+      {isLoading ? (
+        <div className="text-sm text-muted-foreground py-8 text-center">Loading requests…</div>
+      ) : requests.length === 0 ? (
+        <div className="text-sm text-muted-foreground py-12 text-center border rounded-lg bg-muted/20">
+          <Clock className="h-8 w-8 mx-auto mb-2 opacity-40" />
+          No {statusFilter === "all" ? "" : statusFilter} access requests.
+        </div>
+      ) : (
+        <div className="border rounded-lg overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {statusFilter === "pending" && (
+                  <TableHead className="w-10">
+                    <input
+                      type="checkbox"
+                      checked={allPendingSelected}
+                      onChange={toggleAll}
+                      className="rounded"
+                    />
+                  </TableHead>
+                )}
+                <TableHead>Requester</TableHead>
+                <TableHead>Requested Stage</TableHead>
+                <TableHead>Message</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Submitted</TableHead>
+                {statusFilter === "pending" && <TableHead className="text-right">Actions</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {requests.map((req) => (
+                <TableRow key={req.id} className={selectedIds.includes(req.id) ? "bg-muted/30" : ""}>
+                  {statusFilter === "pending" && (
+                    <TableCell>
+                      {req.status === "pending" && (
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(req.id)}
+                          onChange={() => toggleSelect(req.id)}
+                          className="rounded"
+                        />
+                      )}
+                    </TableCell>
+                  )}
+                  <TableCell>
+                    <div className="font-medium text-sm">{req.requesterName ?? "Unknown"}</div>
+                    <div className="text-xs text-muted-foreground">{req.requesterEmail ?? ""}</div>
+                  </TableCell>
+                  <TableCell>
+                    <span className="font-mono text-xs bg-muted px-2 py-0.5 rounded">
+                      {req.stageLabel}
+                    </span>
+                  </TableCell>
+                  <TableCell className="max-w-xs">
+                    <span className="text-sm text-muted-foreground line-clamp-2">
+                      {req.message ?? <span className="italic opacity-50">No message</span>}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={STATUS_BADGE[req.status]?.variant ?? "outline"}>
+                      {STATUS_BADGE[req.status]?.label ?? req.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {new Date(req.createdAt).toLocaleDateString()}
+                  </TableCell>
+                  {statusFilter === "pending" && (
+                    <TableCell className="text-right">
+                      {req.status === "pending" && (
+                        <div className="flex items-center justify-end gap-2">
+                          <Button
+                            size="sm"
+                            variant="default"
+                            onClick={() =>
+                              resolveMutation.mutate({ id: req.id, resolution: "approved" })
+                            }
+                            disabled={resolveMutation.isPending}
+                          >
+                            <CheckCircle className="h-3.5 w-3.5 mr-1" />
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              resolveMutation.mutate({ id: req.id, resolution: "dismissed" })
+                            }
+                            disabled={resolveMutation.isPending}
+                          >
+                            <XCircle className="h-3.5 w-3.5 mr-1" />
+                            Dismiss
+                          </Button>
+                        </div>
+                      )}
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
+  );
+}
