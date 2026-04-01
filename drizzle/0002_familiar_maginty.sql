@@ -1,0 +1,1 @@
+ALTER TABLE `filter_presets` ADD `sharedWithTeamIds` text DEFAULT (null);

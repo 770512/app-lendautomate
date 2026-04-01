@@ -6625,6 +6625,7 @@ export const filterPresets = mysqlTable("filter_presets", {
   name: varchar("name", { length: 128 }).notNull(),
   filters: text("filters").notNull(), // JSON blob of filter state
   isShared: boolean("isShared").default(false).notNull(), // when true, visible to all tenant officers
+  sharedWithTeamIds: text("sharedWithTeamIds").default(null), // JSON array of team IDs; null = all tenant, [] = no teams
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (t) => [
   index("idx_fp_tenantId_userId_page").on(t.tenantId, t.userId, t.page),

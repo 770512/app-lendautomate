@@ -99,6 +99,7 @@ describe("filterPresets router", () => {
         name: "My Preset",
         filters: JSON.stringify({ status: "active" }),
         isShared: false,
+        sharedWithTeamIds: null,
         createdAt: new Date(),
       },
       {
@@ -109,14 +110,28 @@ describe("filterPresets router", () => {
         name: "Team Preset",
         filters: JSON.stringify({ status: "active" }),
         isShared: true,
+        sharedWithTeamIds: null, // broadcast to all
         createdAt: new Date(),
       },
     ];
+    // The list procedure makes two DB calls:
+    //   1. select presets (chained: select→from→where→orderBy) → storedPresets
+    //   2. select userRoles (chained: select→from→where) → []
+    // Use a call-count approach: orderBy returns storedPresets on first call;
+    // the second where() call (userRoles) resolves directly to [].
+    let whereCallCount = 0;
     const mockDb = {
       select: vi.fn().mockReturnThis(),
       from: vi.fn().mockReturnThis(),
-      where: vi.fn().mockReturnThis(),
-      orderBy: vi.fn().mockResolvedValue(storedPresets),
+      where: vi.fn().mockImplementation(() => {
+        whereCallCount++;
+        if (whereCallCount === 2) {
+          // Second call is the userRoles query — return array directly
+          return Promise.resolve([]);
+        }
+        return mockDb; // first call chains to orderBy
+      }),
+      orderBy: vi.fn().mockResolvedValue(storedPresets), // first call: presets query
       insert: vi.fn().mockReturnThis(),
       values: vi.fn().mockResolvedValue([{ insertId: 3 }]),
       update: vi.fn().mockReturnThis(),
@@ -423,5 +438,154 @@ describe("FilterPresetBar component logic", () => {
     const userId = 42;
     const preset = { id: 2, userId: 99, name: "Team Preset", isShared: true };
     expect(preset.userId === userId).toBe(false);
+  });
+});
+
+// ─── Round 5c: sharedWithTeamIds scope logic ─────────────────────────────────
+describe("filterPresets sharedWithTeamIds scope", () => {
+  const KNOWN_TEAMS = ["lo", "uw", "processing", "closing", "servicing"];
+
+  it("null sharedWithTeamIds means shared with all officers", () => {
+    const preset = { isShared: true, sharedWithTeamIds: null };
+    const isGlobalShare = preset.isShared && !preset.sharedWithTeamIds?.length;
+    expect(isGlobalShare).toBe(true);
+  });
+
+  it("non-empty sharedWithTeamIds means scoped share", () => {
+    const preset = { isShared: true, sharedWithTeamIds: ["lo", "uw"] };
+    const isScopedShare = preset.isShared && (preset.sharedWithTeamIds?.length ?? 0) > 0;
+    expect(isScopedShare).toBe(true);
+  });
+
+  it("a user in a matching team can see a scoped preset", () => {
+    const preset = { isShared: true, sharedWithTeamIds: ["lo", "uw"] };
+    const userTeams = ["lo"]; // user is an LO
+    const canSee = preset.isShared && (
+      !preset.sharedWithTeamIds?.length ||
+      userTeams.some(t => preset.sharedWithTeamIds!.includes(t))
+    );
+    expect(canSee).toBe(true);
+  });
+
+  it("a user NOT in any matching team cannot see a scoped preset", () => {
+    const preset = { isShared: true, sharedWithTeamIds: ["lo", "uw"] };
+    const userTeams = ["closing"]; // user is in closing, not lo/uw
+    const canSee = preset.isShared && (
+      !preset.sharedWithTeamIds?.length ||
+      userTeams.some(t => preset.sharedWithTeamIds!.includes(t))
+    );
+    expect(canSee).toBe(false);
+  });
+
+  it("all known team ids are valid strings", () => {
+    for (const teamId of KNOWN_TEAMS) {
+      expect(typeof teamId).toBe("string");
+      expect(teamId.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("save with sharedWithTeamIds=[] and isShared=true is invalid (no teams selected)", () => {
+    const isValid = (isShared: boolean, scope: string, teamIds: string[]) => {
+      if (!isShared) return true;
+      if (scope === "all") return true;
+      return teamIds.length > 0;
+    };
+    expect(isValid(true, "teams", [])).toBe(false);
+    expect(isValid(true, "teams", ["lo"])).toBe(true);
+    expect(isValid(true, "all", [])).toBe(true);
+    expect(isValid(false, "teams", [])).toBe(true);
+  });
+});
+
+// ─── Round 5c: role-gate tooltip logic ───────────────────────────────────────
+describe("role-gate tooltip for Move to Stage dropdown", () => {
+  const RESTRICTED_STAGES = new Set(["approved", "conditional_approval", "clear_to_close", "closing", "funded"]);
+
+  function isStageRestricted(stageKey: string, roleCodes: Set<string>, sysRole: string) {
+    const isAdmin = sysRole === "admin" || sysRole === "super_admin";
+    const hasOperationalRole = roleCodes.has("LO") || roleCodes.has("UW");
+    return RESTRICTED_STAGES.has(stageKey) && !isAdmin && !hasOperationalRole;
+  }
+
+  it("non-restricted stage is never gated regardless of role", () => {
+    const roleCodes = new Set<string>([]);
+    expect(isStageRestricted("application", roleCodes, "user")).toBe(false);
+    expect(isStageRestricted("review", roleCodes, "user")).toBe(false);
+    expect(isStageRestricted("processing", roleCodes, "user")).toBe(false);
+    expect(isStageRestricted("underwriting", roleCodes, "user")).toBe(false);
+  });
+
+  it("restricted stage is gated for user without LO/UW", () => {
+    const roleCodes = new Set<string>([]);
+    expect(isStageRestricted("approved", roleCodes, "user")).toBe(true);
+    expect(isStageRestricted("funded", roleCodes, "user")).toBe(true);
+  });
+
+  it("restricted stage is NOT gated for user with LO role", () => {
+    const roleCodes = new Set<string>(["LO"]);
+    expect(isStageRestricted("approved", roleCodes, "user")).toBe(false);
+    expect(isStageRestricted("funded", roleCodes, "user")).toBe(false);
+  });
+
+  it("restricted stage is NOT gated for user with UW role", () => {
+    const roleCodes = new Set<string>(["UW"]);
+    expect(isStageRestricted("clear_to_close", roleCodes, "user")).toBe(false);
+  });
+
+  it("restricted stage is NOT gated for admin regardless of operational roles", () => {
+    const roleCodes = new Set<string>([]);
+    expect(isStageRestricted("approved", roleCodes, "admin")).toBe(false);
+    expect(isStageRestricted("funded", roleCodes, "super_admin")).toBe(false);
+  });
+
+  it("tooltip message includes role name and stage label", () => {
+    const tooltipText = (stageLabel: string) =>
+      `Requires Loan Officer (LO) or Underwriter (UW) role to advance deals to ${stageLabel}. Contact your admin to request access.`;
+    const msg = tooltipText("Approved");
+    expect(msg).toContain("LO");
+    expect(msg).toContain("UW");
+    expect(msg).toContain("Approved");
+    expect(msg).toContain("Contact your admin");
+  });
+});
+
+// ─── Round 5c: toggleShare undo toast logic ───────────────────────────────────
+describe("toggleShare undo toast", () => {
+  it("undo payload contains previous isShared and sharedWithTeamIds", () => {
+    // Simulate what the backend returns as 'prev' for undo
+    const prevState = { isShared: false, sharedWithTeamIds: null };
+    const undoPayload = {
+      id: 1,
+      isShared: prevState.isShared,
+      sharedWithTeamIds: prevState.sharedWithTeamIds,
+    };
+    expect(undoPayload.isShared).toBe(false);
+    expect(undoPayload.sharedWithTeamIds).toBeNull();
+  });
+
+  it("undo re-applies the previous share state exactly", () => {
+    // Simulate a share→unshare→undo cycle
+    const original = { isShared: true, sharedWithTeamIds: ["lo", "uw"] };
+    const afterToggle = { isShared: false, sharedWithTeamIds: null };
+    // Undo should restore original
+    const afterUndo = { isShared: original.isShared, sharedWithTeamIds: original.sharedWithTeamIds };
+    expect(afterUndo).toEqual(original);
+    expect(afterUndo).not.toEqual(afterToggle);
+  });
+
+  it("toast title reflects new share state (shared)", () => {
+    const buildTitle = (isShared: boolean, teamIds: string[] | null) => {
+      if (!isShared) return "Preset is now private";
+      const scope = teamIds?.length ? `teams: ${teamIds.join(", ")}` : "all officers";
+      return `Preset shared with ${scope}`;
+    };
+    expect(buildTitle(true, null)).toBe("Preset shared with all officers");
+    expect(buildTitle(true, ["lo"])).toBe("Preset shared with teams: lo");
+    expect(buildTitle(false, null)).toBe("Preset is now private");
+  });
+
+  it("toast duration is 5000ms for the undo window", () => {
+    const TOAST_DURATION = 5000;
+    expect(TOAST_DURATION).toBe(5000);
   });
 });

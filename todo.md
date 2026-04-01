@@ -5072,3 +5072,9 @@
 - [x] UX-21: Preset sharing — add isShared column to filter_presets, migration, backend save/list/toggle, UI share toggle and shared badge
 - [x] UX-22: Role-gated bulk stage — restrict Move to Stage past Underwriting to users with LO or UW role
 - [x] UX-23: Enriched undo toast — show deal count and target stage label in bulk stage undo toast message
+
+## UX Round 5c — Team-Scoped Sharing, Role-Gate Tooltip, Share Undo Toast
+
+- [x] UX-24: Team-scoped preset sharing — sharedWithTeamIds JSON column on filter_presets, migration, backend list/save/toggleShare updated, FilterPresetBar team picker UI
+- [x] UX-25: Role-gate tooltip — restricted stages greyed out in Move to Stage dropdown with Tooltip explaining LO/UW requirement
+- [x] UX-26: Undo toast for toggleShare — 5-second Sonner toast with Undo that reverts the isShared flag on the FilterPresetBar

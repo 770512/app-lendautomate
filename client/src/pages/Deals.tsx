@@ -181,6 +181,17 @@ export default function Deals() {
   const tenantId = localUser?.tenantId ?? 1;
   const { data: customProducts } = trpc.loanProducts.list.useQuery({ tenantId });
   const utils = trpc.useUtils();
+
+  // Fetch current user's operational roles to gate restricted stage advancement
+  const { data: myRoles } = trpc.users.getRoles.useQuery(
+    { userId: (user as any)?.id ?? 0 },
+    { enabled: !!(user as any)?.id }
+  );
+  const myRoleCodes = new Set((myRoles ?? []).map((r: any) => r.role?.code ?? ""));
+  // Stages that require LO or UW role (or admin/super-admin bypass)
+  const RESTRICTED_STAGES = new Set(["approved", "conditional_approval", "clear_to_close", "closing", "funded"]);
+  const isAdmin = (user as any)?.role === "admin" || (user as any)?.role === "super_admin";
+  const canAdvancePastUnderwriting = isAdmin || myRoleCodes.has("LO") || myRoleCodes.has("UW");
   const bulkKycMutation = trpc.kyc.bulkInitiateKyc.useMutation({
     onSuccess: (res) => {
       setBulkKycResult(res);
@@ -365,6 +376,7 @@ export default function Deals() {
               <Button variant="outline" size="sm" className="border-violet-300 text-violet-700 hover:bg-violet-50" onClick={() => { setBulkKycOpen(true); setBulkKycResult(null); }}>
                 <UserCheck className="w-4 h-4 mr-1.5" /> Initiate KYC ({selectedRows.size})
               </Button>
+              <TooltipProvider delayDuration={300}>
               <DropdownMenu open={stagePickerOpen} onOpenChange={setStagePickerOpen}>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="sm" className="border-blue-300 text-blue-700 hover:bg-blue-50">
@@ -372,17 +384,37 @@ export default function Deals() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
-                  {STAGES.filter(s => !["withdrawn", "declined"].includes(s.key)).map(s => (
-                    <DropdownMenuItem
-                      key={s.key}
-                      onClick={() => handleBulkStageUpdate(s.key)}
-                      disabled={bulkUpdateStageMutation.isPending}
-                    >
-                      {s.label}
-                    </DropdownMenuItem>
-                  ))}
+                  {STAGES.filter(s => !["withdrawn", "declined"].includes(s.key)).map(s => {
+                    const isRestricted = RESTRICTED_STAGES.has(s.key) && !canAdvancePastUnderwriting;
+                    return isRestricted ? (
+                      <Tooltip key={s.key}>
+                        <TooltipTrigger asChild>
+                          <div>
+                            <DropdownMenuItem
+                              disabled
+                              className="opacity-40 cursor-not-allowed"
+                            >
+                              {s.label}
+                            </DropdownMenuItem>
+                          </div>
+                        </TooltipTrigger>
+                        <TooltipContent side="left" className="text-xs max-w-[200px]">
+                          Requires Loan Officer (LO) or Underwriter (UW) role to advance deals to {s.label}. Contact your admin to request access.
+                        </TooltipContent>
+                      </Tooltip>
+                    ) : (
+                      <DropdownMenuItem
+                        key={s.key}
+                        onClick={() => handleBulkStageUpdate(s.key)}
+                        disabled={bulkUpdateStageMutation.isPending}
+                      >
+                        {s.label}
+                      </DropdownMenuItem>
+                    );
+                  })}
                 </DropdownMenuContent>
               </DropdownMenu>
+              </TooltipProvider>
             </>
           )}
           <Button onClick={() => navigate("/deals/new")}>
