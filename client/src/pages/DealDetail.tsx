@@ -187,7 +187,20 @@ export default function DealDetail() {
     onError: (e) => toast.error(e.message),
   });
   const removeBroker = trpc.broker.removeBrokerFromDeal.useMutation({
-    onSuccess: () => { toast.success("Broker removed"); refetchBrokerAssignment(); },
+    onSuccess: () => {
+      refetchBrokerAssignment();
+      toast("Broker removed from deal", {
+        action: {
+          label: "Undo",
+          onClick: () => {
+            if (dealBrokerAssignment?.brokerId) {
+              assignBroker.mutate({ dealId, brokerId: dealBrokerAssignment.brokerId, feeType: "PERCENT", feeValue: 1.0 });
+            }
+          },
+        },
+        duration: 5000,
+      });
+    },
     onError: (e) => toast.error(e.message),
   });
   const assignMember = trpc.deals.assign.useMutation({

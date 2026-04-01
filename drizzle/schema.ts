@@ -6612,3 +6612,21 @@ export const leadImportLogs = mysqlTable("lead_import_logs", {
 ]);
 export type LeadImportLog = typeof leadImportLogs.$inferSelect;
 export type InsertLeadImportLog = typeof leadImportLogs.$inferInsert;
+
+// ─────────────────────────────────────────────
+// FILTER PRESETS
+// Named filter combinations saved per user per page
+// ─────────────────────────────────────────────
+export const filterPresets = mysqlTable("filter_presets", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").notNull().references(() => users.id),
+  page: varchar("page", { length: 64 }).notNull(), // e.g. "loans", "deals", "leads"
+  name: varchar("name", { length: 128 }).notNull(),
+  filters: text("filters").notNull(), // JSON blob of filter state
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_fp_tenantId_userId_page").on(t.tenantId, t.userId, t.page),
+]);
+export type FilterPreset = typeof filterPresets.$inferSelect;
+export type InsertFilterPreset = typeof filterPresets.$inferInsert;

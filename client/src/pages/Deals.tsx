@@ -19,6 +19,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
@@ -29,6 +30,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { FloatingCopilot } from "@/components/FloatingCopilot";
 import { DealCopilot } from "@/components/DealCopilot";
 import { DealStructuringPanel } from "@/components/DealStructuringPanel";
+import { FilterPresetBar } from "@/components/FilterPresetBar";
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip,
   ResponsiveContainer,
@@ -172,6 +174,8 @@ export default function Deals() {
   const [exportDealIds, setExportDealIds] = useState<number[]>([]);
   const [bulkKycOpen, setBulkKycOpen] = useState(false);
   const [bulkKycResult, setBulkKycResult] = useState<{ initiated: number; skipped: number; failed: number; results: Array<{ dealId: number; status: string; verificationId?: number; reason?: string }> } | null>(null);
+  const [stagePickerOpen, setStagePickerOpen] = useState(false);
+  const [pendingStage, setPendingStage] = useState<string | null>(null);
   const { user } = useAuth();
   const { localUser } = useLocalAuth();
   const tenantId = localUser?.tenantId ?? 1;
@@ -193,6 +197,36 @@ export default function Deals() {
     },
     onError: (err) => toast.error(err.message),
   });
+  const bulkUpdateStageMutation = trpc.deals.bulkUpdateStage.useMutation({
+    onSuccess: (res) => {
+      const prevStages = res.prevStages;
+      const count = res.count;
+      utils.deals.list.invalidate();
+      setSelectedRows(new Set());
+      setStagePickerOpen(false);
+      toast.success(`Moved ${count} deal${count !== 1 ? "s" : ""} to ${pendingStage}`, {
+        action: {
+          label: "Undo",
+          onClick: () => undoBulkStageMutation.mutate({ prevStages }),
+        },
+        duration: 5000,
+      });
+      setPendingStage(null);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const undoBulkStageMutation = trpc.deals.undoBulkStage.useMutation({
+    onSuccess: (res) => {
+      utils.deals.list.invalidate();
+      toast.success(`Reverted ${res.count} deal${res.count !== 1 ? "s" : ""} to previous stage`);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const handleBulkStageUpdate = (stage: string) => {
+    if (selectedRows.size === 0) return;
+    setPendingStage(stage);
+    bulkUpdateStageMutation.mutate({ dealIds: Array.from(selectedRows), stage: stage as any });
+  };
   const overrideMutation = trpc.deals.overrideEligibility.useMutation({
     onSuccess: () => {
       toast.success("Eligibility override applied");
@@ -324,6 +358,24 @@ export default function Deals() {
               <Button variant="outline" size="sm" className="border-violet-300 text-violet-700 hover:bg-violet-50" onClick={() => { setBulkKycOpen(true); setBulkKycResult(null); }}>
                 <UserCheck className="w-4 h-4 mr-1.5" /> Initiate KYC ({selectedRows.size})
               </Button>
+              <DropdownMenu open={stagePickerOpen} onOpenChange={setStagePickerOpen}>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="border-blue-300 text-blue-700 hover:bg-blue-50">
+                    <ChevronDown className="w-4 h-4 mr-1.5" /> Move to Stage ({selectedRows.size})
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  {STAGES.filter(s => !["withdrawn", "declined"].includes(s.key)).map(s => (
+                    <DropdownMenuItem
+                      key={s.key}
+                      onClick={() => handleBulkStageUpdate(s.key)}
+                      disabled={bulkUpdateStageMutation.isPending}
+                    >
+                      {s.label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </>
           )}
           <Button onClick={() => navigate("/deals/new")}>
@@ -453,6 +505,11 @@ export default function Deals() {
             className="pl-9"
           />
         </div>
+        <FilterPresetBar
+          page="deals"
+          currentFilters={dealFilters as Record<string, unknown>}
+          onApply={(f) => setDealFilters(f as typeof dealFilters)}
+        />
         <Select value={productFilter} onValueChange={v => { setProductFilter(v); setPage(1); }}>
           <SelectTrigger className="w-44"><SelectValue placeholder="Product type" /></SelectTrigger>
           <SelectContent>

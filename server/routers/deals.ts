@@ -1411,4 +1411,43 @@ export const dealsRouter = router({
       const filename = `deals-export-${new Date().toISOString().slice(0, 10)}.csv`;
       return { csv, filename, count: rows.length };
     }),
+
+  // Bulk move selected deals to a new pipeline stage
+  bulkUpdateStage: protectedProcedure
+    .input(z.object({
+      dealIds: z.array(z.number().int().positive()).min(1).max(500),
+      stage: z.enum(["application", "review", "processing", "underwriting", "approved", "conditional_approval", "clear_to_close", "closing", "funded", "withdrawn", "declined"]),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const db = await getDb();
+      // Fetch current stages for undo snapshot
+      const before = await db.select({ id: dealsTable.id, stage: dealsTable.stage })
+        .from(dealsTable)
+        .where(and(inArray(dealsTable.id, input.dealIds), eq(dealsTable.tenantId, tenantId)));
+      // Apply bulk update
+      await db.update(dealsTable)
+        .set({ stage: input.stage, updatedAt: new Date() })
+        .where(and(inArray(dealsTable.id, input.dealIds), eq(dealsTable.tenantId, tenantId)));
+      return { count: before.length, prevStages: before.map(r => ({ id: r.id, stage: r.stage })) };
+    }),
+
+  // Undo a bulk stage update (restore previous stages)
+  undoBulkStage: protectedProcedure
+    .input(z.object({
+      prevStages: z.array(z.object({ id: z.number().int().positive(), stage: z.string() })),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const db = await getDb();
+      // Restore each deal to its previous stage
+      for (const { id, stage } of input.prevStages) {
+        await db.update(dealsTable)
+          .set({ stage: stage as any, updatedAt: new Date() })
+          .where(and(eq(dealsTable.id, id), eq(dealsTable.tenantId, tenantId)));
+      }
+      return { count: input.prevStages.length };
+    }),
 });

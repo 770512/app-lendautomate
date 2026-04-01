@@ -5058,3 +5058,11 @@
 - [ ] UX-13: Cross-module link — View Deal on LoanDetail header
 - [ ] UX-14: Cross-module link — View Loan on DealDetail header when funded
 - [ ] UX-15: Bulk export on Deals — checkboxes + BulkActionBar + Export Selected CSV
+
+## UX Round 5 — Undo Toasts, Filter Presets, Deals Bulk Stage
+
+- [x] UX-16: Undo toast for Import History Re-run button — 5-second Sonner toast with Undo (restore previous failed counts)
+- [x] UX-17: Undo toast for lead soft-delete/archive action
+- [x] UX-18: Undo toast for deal condition remove action
+- [x] UX-19: Saved filter presets — schema (filter_presets table), backend procedures, UI on Loans and Deals pages
+- [x] UX-20: Deals bulk stage update — Move to Stage action in Deals bulk action bar with bulkUpdateDealStage backend procedure

@@ -29,6 +29,7 @@ import {
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { BulkActionBar } from "@/components/BulkActionBar";
+import { FilterPresetBar } from "@/components/FilterPresetBar";
 import { CheckSquare, UserCheck } from "lucide-react";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -404,6 +405,11 @@ export default function Loans() {
                 className="pl-9"
               />
             </div>
+            <FilterPresetBar
+              page="loans"
+              currentFilters={loanFilters as Record<string, unknown>}
+              onApply={(f) => setLoanFilters(f as typeof loanFilters)}
+            />
             <Select value={status} onValueChange={(v) => { setStatus(v); setOffset(0); }}>
               <SelectTrigger className="w-[180px]">
                 <SelectValue placeholder="Filter by status" />
