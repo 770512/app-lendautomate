@@ -21,7 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp, AlertTriangle, Sun, Moon, Bell, MessageSquare, RefreshCw, ArrowDown, ArrowUp, Layers } from "lucide-react"
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp, AlertTriangle, Sun, Moon, Bell, MessageSquare, RefreshCw, ArrowDown, ArrowUp, Layers, RotateCcw } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 
@@ -1207,8 +1207,42 @@ export default function TenantConfig() {
     onError: (e) => toast.error(e.message),
   });
   // UX-53 (Round 5L): Export run history
-  const { data: exportRunsData } = trpc.tenants.listExportRuns.useQuery({ tenantId, limit: 25 });
+  const { data: exportRunsData, refetch: refetchExportRuns } = trpc.tenants.listExportRuns.useQuery({ tenantId, limit: 25 });
   const exportRuns = exportRunsData?.runs ?? [];
+  // UX-55 (Round 5M): Retry failed export
+  const [retryingRunId, setRetryingRunId] = React.useState<number | null>(null);
+  const handleRetryExport = React.useCallback((run: typeof exportRuns[0]) => {
+    // Build the SSE URL with the same filter snapshot and trigger download
+    const params = new URLSearchParams();
+    if (run.filterEntityType) params.set("entityType", run.filterEntityType);
+    if (run.filterAction) params.set("action", run.filterAction);
+    if (run.filterSearch) params.set("search", run.filterSearch);
+    const sseUrl = `/api/audit-log-export-progress?${params.toString()}`;
+    setRetryingRunId(run.id);
+    toast.info("Retrying export…");
+    const es = new EventSource(sseUrl);
+    es.addEventListener("done", (e: MessageEvent) => {
+      const data = JSON.parse(e.data);
+      if (data.csv) {
+        const blob = new Blob([atob(data.csv)], { type: "text/csv" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `audit-log-retry-${run.id}-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        toast.success(`Retry complete — ${data.rowCount?.toLocaleString() ?? "?"} rows exported`);
+      }
+      es.close();
+      setRetryingRunId(null);
+      refetchExportRuns();
+    });
+    es.addEventListener("error", () => {
+      toast.error("Retry failed — please try again");
+      es.close();
+      setRetryingRunId(null);
+    });
+  }, [refetchExportRuns]);
   // Sprint 83: upload intake form logoo
   const uploadIntakeFormLogo = trpc.tenants.uploadIntakeFormLogo.useMutation({
     onSuccess: (data) => {
@@ -3589,6 +3623,7 @@ export default function TenantConfig() {
                           <th className="text-left py-2 pr-4 font-medium">Filter</th>
                           <th className="text-left py-2 pr-4 font-medium">Rows</th>
                           <th className="text-left py-2 pr-4 font-medium">Status</th>
+                          <th className="text-left py-2 pr-4 font-medium">Delivery</th>
                           <th className="text-left py-2 font-medium">Duration</th>
                         </tr>
                       </thead>
@@ -3623,7 +3658,30 @@ export default function TenantConfig() {
                                   {run.status === "success" ? "✓ Success" : run.status === "cancelled" ? "⊘ Cancelled" : "✗ Error"}
                                 </span>
                               </td>
-                              <td className="py-2 text-xs text-muted-foreground">{durationStr}</td>
+                              <td className="py-2 pr-4">
+                                {run.deliveryStatus === "delivered" ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-700">✓ Delivered</span>
+                                ) : run.deliveryStatus === "bounced" ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700">✗ Bounced</span>
+                                ) : run.status === "success" ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-500">⏳ Pending</span>
+                                ) : null}
+                              </td>
+                              <td className="py-2 text-xs text-muted-foreground">
+                                <div className="flex items-center gap-2">
+                                  <span>{durationStr}</span>
+                                  {(run.status === "error" || run.status === "cancelled") && (
+                                    <button
+                                      onClick={() => handleRetryExport(run)}
+                                      disabled={retryingRunId === run.id}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                                    >
+                                      {retryingRunId === run.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <RotateCcw className="w-3 h-3" />}
+                                      Retry
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
                             </tr>
                           );
                         })}

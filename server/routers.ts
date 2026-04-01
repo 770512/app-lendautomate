@@ -1453,6 +1453,8 @@ const auditRouter = router({
           rowCount: auditLogExportRuns.rowCount,
           status: auditLogExportRuns.status,
           errorMessage: auditLogExportRuns.errorMessage,
+          deliveryStatus: auditLogExportRuns.deliveryStatus,
+          resendEmailId: auditLogExportRuns.resendEmailId,
           startedAt: auditLogExportRuns.startedAt,
           completedAt: auditLogExportRuns.completedAt,
           userName: users.name,
@@ -1464,6 +1466,27 @@ const auditRouter = router({
         .orderBy(desc(auditLogExportRuns.startedAt))
         .limit(input.limit);
       return { runs };
+    }),
+
+  // UX-55 (Round 5M): Retry a failed export run — returns the filter snapshot so the
+  // frontend can re-trigger the SSE export with the same parameters
+  getExportRunById: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input, ctx }) => {
+      if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
+        throw new TRPCError({ code: "FORBIDDEN" });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [run] = await db
+        .select()
+        .from(auditLogExportRuns)
+        .where(eq(auditLogExportRuns.id, input.id))
+        .limit(1);
+      if (!run || run.tenantId !== ctx.user.tenantId) {
+        throw new TRPCError({ code: "NOT_FOUND" });
+      }
+      return run;
     }),
 });
 

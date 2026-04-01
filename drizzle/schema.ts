@@ -6692,6 +6692,9 @@ export const auditLogExportRuns = mysqlTable("audit_log_export_runs", {
   rowCount: int("rowCount").default(0).notNull(),
   status: mysqlEnum("status", ["success", "cancelled", "error"]).default("success").notNull(),
   errorMessage: text("errorMessage"),
+  // UX-54 (Round 5M): delivery status tracking via Resend webhook
+  deliveryStatus: mysqlEnum("deliveryStatus", ["pending", "delivered", "bounced"]).default("pending"),
+  resendEmailId: varchar("resendEmailId", { length: 128 }),
   startedAt: timestamp("startedAt").defaultNow().notNull(),
   completedAt: timestamp("completedAt"),
 }, (t) => [

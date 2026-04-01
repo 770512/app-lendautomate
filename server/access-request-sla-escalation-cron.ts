@@ -116,10 +116,14 @@ export function buildRequesterSlaEmailHtml(opts: {
   targetStage: string;
   slaDays: number;
   createdAt: Date;
+  /** UX-56: Deep link to the access request detail page. */
+  appUrl?: string;
 }): string {
-  const { requesterName, requestId, targetStage, slaDays, createdAt } = opts;
+  const { requesterName, requestId, targetStage, slaDays, createdAt, appUrl } = opts;
   const daysAgo = buildOverdueLabel(createdAt);
   const stageName = targetStage.replace(/_/g, " ");
+  const baseUrl = (appUrl ?? process.env.APP_URL ?? "https://app.lendautomate.com").replace(/\/$/, "");
+  const detailUrl = `${baseUrl}/access-requests/${requestId}`;
 
   return `<!DOCTYPE html>
 <html>
@@ -162,6 +166,12 @@ export function buildRequesterSlaEmailHtml(opts: {
               <td style="padding:12px 16px;font-size:13px;color:#d97706;font-weight:600;border-top:1px solid #e5e7eb;">${daysAgo}</td>
             </tr>
           </table>
+        </td></tr>
+        <tr><td style="padding:8px 24px 24px;">
+          <a href="${detailUrl}" style="display:inline-block;background:#7c3aed;color:#ffffff;padding:10px 20px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;">
+            View My Access Request
+          </a>
+          <p style="margin:8px 0 0;font-size:12px;color:#9ca3af;">Or copy this link: <a href="${detailUrl}" style="color:#7c3aed;">${detailUrl}</a></p>
         </td></tr>
         <tr><td style="padding:24px;border-top:1px solid #f3f4f6;color:#9ca3af;font-size:12px;">
           This is an automated notification from LendAutomate. Please do not reply to this email.

@@ -5132,3 +5132,9 @@
 - [x] UX-51: SLA breach email to requesting user — notify requester when their access request crosses the SLA threshold
 - [x] UX-52: Configurable escalation check hour — expose escalationCheckHour in tenant_settings, SLA cron reads per-tenant hour
 - [x] UX-53: Export run history — log each SSE export to audit_log_export_runs, surface in Export Settings page
+
+## UX Round 5M — Delivery Status, Export Retry, SLA Deep Link
+
+- [ ] UX-54: Delivery status tracking — add deliveryStatus column to audit_log_export_runs, wire Resend webhook to update it
+- [ ] UX-55: Retry failed exports — add Retry button to error rows in Export Run History table
+- [ ] UX-56: SLA breach deep link — include deep link to access request detail page in requester SLA breach email

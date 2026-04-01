@@ -21,7 +21,7 @@ import {
 } from "./_core/webhookHandler";
 import { recordEmailEvent } from "./db/emailDelivery";
 import { getDb } from "./db";
-import { integrationSettings, webhookEvents, eSignEnvelopes, creditReports, deals, escrowDigestLog, syndicationParticipants } from "../drizzle/schema";
+import { integrationSettings, webhookEvents, eSignEnvelopes, creditReports, deals, escrowDigestLog, syndicationParticipants, auditLogExportRuns } from "../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import { decryptValue, getIntegrationValue } from "./routers/integrations";
 import crypto from "crypto";
@@ -97,6 +97,26 @@ webhookRouter.post("/resend", async (req: Request, res: Response) => {
       eventType,
       metadata
     );
+
+    // UX-54 (Round 5M): Update deliveryStatus on audit_log_export_runs if this email
+    // matches a logged export run (resendEmailId stored at send time)
+    if (emailId && (event.type === "email.delivered" || event.type === "email.bounced")) {
+      try {
+        const db = await getDb();
+        if (db) {
+          const newStatus = event.type === "email.delivered" ? "delivered" : "bounced";
+          const updated = await db
+            .update(auditLogExportRuns)
+            .set({ deliveryStatus: newStatus })
+            .where(eq(auditLogExportRuns.resendEmailId, emailId));
+          if ((updated as any).affectedRows > 0) {
+            console.log(`[ExportRunDelivery] Updated deliveryStatus to '${newStatus}' for resendEmailId=${emailId}`);
+          }
+        }
+      } catch (dbErr) {
+        console.warn("[ExportRunDelivery] Could not update deliveryStatus:", dbErr);
+      }
+    }
 
     console.log(`Recorded Resend event: ${eventType} for ${recipientEmail}`);
     return res.status(200).json({ success: true });

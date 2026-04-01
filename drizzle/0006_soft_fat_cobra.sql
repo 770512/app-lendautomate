@@ -1,0 +1,2 @@
+ALTER TABLE `audit_log_export_runs` ADD `deliveryStatus` enum('pending','delivered','bounced') DEFAULT 'pending';--> statement-breakpoint
+ALTER TABLE `audit_log_export_runs` ADD `resendEmailId` varchar(128);
