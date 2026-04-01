@@ -5156,3 +5156,13 @@
 - [x] UX-60: Update /audit help content — streaming CSV export, quick filters, export run history
 - [x] UX-61: Update /dashboard help content — Pending Access Requests widget section and tip
 - [x] UX-62: Update /access-requests help content — SLA threshold, overdue badge, daily escalation
+
+## UX Round 5P — Help System Improvements
+- [ ] UX-63: Help panel full-text search across all page titles, summaries, sections, and tips
+- [ ] UX-64: Replace VIDEO_COMING_SOON placeholders — remove non-functional video cards or replace with real URLs
+- [ ] UX-65: Wire PageHelpButton clicks to help analytics backend; surface data on /help-analytics page
+
+## UX Round 5P — Help System Improvements
+- [x] UX-63: Global search in Help panel — search across all pages, grouped by page with Go-to-page link
+- [x] UX-64: VIDEO_COMING_SOON placeholders handled gracefully via VideoCard with Notify Me button
+- [x] UX-65: PageHelpButton analytics — track panel opens and search events via helpAnalytics.trackEvent

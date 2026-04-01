@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useHelp } from "@/contexts/HelpContext";
 import {
@@ -3575,7 +3575,7 @@ interface HelpPanelProps {
 }
 
 export function HelpPanel({ open, onClose }: HelpPanelProps) {
-  const [location] = useLocation();
+  const [location, navigate] = useLocation();
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState("guide");
   const { unreadCount, markChangelogRead, initialSection: ctxInitialSection } = useHelp();
@@ -3607,14 +3607,13 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
     });
   }
 
-  const filteredSections = search.trim()
+   const filteredSections = search.trim()
     ? help.sections.filter(
         (s) =>
           s.title.toLowerCase().includes(search.toLowerCase()) ||
           s.content.toLowerCase().includes(search.toLowerCase())
       )
     : help.sections;
-
   const filteredVideos = search.trim()
     ? allVideos.filter(
         (v) =>
@@ -3622,6 +3621,89 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
           (v.description ?? "").toLowerCase().includes(search.toLowerCase())
       )
     : allVideos;
+
+  // ── Global search across ALL pages ──────────────────────────────────────────
+  type GlobalResult = {
+    route: string;
+    pageTitle: string;
+    section: HelpSection;
+  };
+  const globalResults = useMemo<GlobalResult[]>(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [];
+    const results: GlobalResult[] = [];
+    const allContent = { ...HELP_CONTENT };
+    for (const [route, pageHelp] of Object.entries(allContent)) {
+      // Skip current page — already shown in filteredSections above
+      if (route === location) continue;
+      // Match page title / summary
+      const pageTitleMatch =
+        pageHelp.pageTitle.toLowerCase().includes(q) ||
+        pageHelp.summary.toLowerCase().includes(q);
+      for (const section of pageHelp.sections) {
+        const sectionMatch =
+          section.title.toLowerCase().includes(q) ||
+          section.content.toLowerCase().includes(q);
+        if (pageTitleMatch || sectionMatch) {
+          results.push({ route, pageTitle: pageHelp.pageTitle, section });
+        }
+      }
+      // Also match tips
+      if (pageHelp.tips) {
+        for (const tip of pageHelp.tips) {
+          if (tip.toLowerCase().includes(q)) {
+            results.push({
+              route,
+              pageTitle: pageHelp.pageTitle,
+              section: { title: "Pro Tips", content: tip },
+            });
+          }
+        }
+      }
+    }
+    return results.slice(0, 40);
+  }, [search, location]);
+
+  // Group global results by page
+  const globalResultsByPage = useMemo(() => {
+    const map = new Map<string, { pageTitle: string; route: string; sections: HelpSection[] }>();
+    for (const r of globalResults) {
+      if (!map.has(r.route)) {
+        map.set(r.route, { pageTitle: r.pageTitle, route: r.route, sections: [] });
+      }
+      map.get(r.route)!.sections.push(r.section);
+    }
+    return Array.from(map.values());
+  }, [globalResults]);
+
+  // ── Analytics tracking ───────────────────────────────────────────────────────
+  const trackEvent = trpc.helpAnalytics.trackEvent.useMutation();
+  // Track search events (debounced)
+  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const trackSearch = useCallback((query: string) => {
+    if (!query.trim()) return;
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    searchDebounceRef.current = setTimeout(() => {
+      trackEvent.mutate({
+        pageId: location,
+        helpSectionId: "search",
+        eventType: "search",
+        searchQuery: query.trim(),
+      });
+    }, 800);
+  }, [location, trackEvent]);
+
+  // Track panel open event
+  useEffect(() => {
+    if (open) {
+      trackEvent.mutate({
+        pageId: location,
+        helpSectionId: "panel",
+        eventType: "view",
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   return (
     <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
@@ -3646,9 +3728,9 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
             <Input
               ref={searchRef}
-              placeholder="Search this guide…"
+              placeholder="Search all help content…"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setSearch(e.target.value); trackSearch(e.target.value); }}
               className="pl-8 h-8 text-sm"
             />
           </div>
@@ -3698,7 +3780,11 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
               )}
 
               {filteredSections.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-8">No results for "{search}"</p>
+                <p className="text-sm text-muted-foreground text-center py-8">
+                  {globalResultsByPage.length > 0
+                    ? `No results on this page for "${search}" — see results from other pages below`
+                    : `No results for "${search}"`}
+                </p>
               ) : (
                 <Accordion
                   type="multiple"
@@ -3763,10 +3849,41 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                   </ul>
                 </div>
               )}
+              {/* Global search results — other pages */}
+              {search.trim() && globalResultsByPage.length > 0 && (
+                <div className="mt-5">
+                  <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wide flex items-center gap-1.5">
+                    <Search className="w-3 h-3" />
+                    Results from other pages ({globalResults.length})
+                  </p>
+                  <div className="space-y-3">
+                    {globalResultsByPage.map((pg) => (
+                      <div key={pg.route} className="border rounded-lg overflow-hidden">
+                        <div className="flex items-center justify-between px-3 py-2 bg-muted/20 border-b">
+                          <span className="text-xs font-semibold text-foreground">{pg.pageTitle}</span>
+                          <button
+                            onClick={() => { navigate(pg.route); setSearch(""); onClose(); }}
+                            className="text-[10px] text-primary hover:underline flex items-center gap-0.5"
+                          >
+                            Go to page <ChevronRight className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <div className="divide-y">
+                          {pg.sections.map((s, i) => (
+                            <div key={i} className="px-3 py-2">
+                              <p className="text-xs font-medium text-foreground">{s.title}</p>
+                              <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2 leading-snug">{s.content}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="h-6" />
             </ScrollArea>
           </TabsContent>
-
           {/* Videos Tab */}
           <TabsContent value="videos" className="flex-1 overflow-hidden mt-0 data-[state=active]:flex data-[state=active]:flex-col min-h-0">
             <ScrollArea className="flex-1 px-5 py-4 h-full overflow-hidden">
