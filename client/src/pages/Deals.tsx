@@ -201,16 +201,23 @@ export default function Deals() {
     onSuccess: (res) => {
       const prevStages = res.prevStages;
       const count = res.count;
+      const stageLabel = STAGES.find(s => s.key === pendingStage)?.label ?? pendingStage ?? "new stage";
       utils.deals.list.invalidate();
       setSelectedRows(new Set());
       setStagePickerOpen(false);
-      toast.success(`Moved ${count} deal${count !== 1 ? "s" : ""} to ${pendingStage}`, {
-        action: {
-          label: "Undo",
-          onClick: () => undoBulkStageMutation.mutate({ prevStages }),
-        },
-        duration: 5000,
-      });
+      toast.success(
+        `Moved ${count} deal${count !== 1 ? "s" : ""} to ${stageLabel}`,
+        {
+          description: count > 1
+            ? `${count} deals advanced to ${stageLabel}. Click Undo to restore each deal to its previous stage.`
+            : `1 deal advanced to ${stageLabel}. Click Undo to restore it.`,
+          action: {
+            label: "Undo",
+            onClick: () => undoBulkStageMutation.mutate({ prevStages }),
+          },
+          duration: 6000,
+        }
+      );
       setPendingStage(null);
     },
     onError: (err) => toast.error(err.message),

@@ -17,7 +17,7 @@ import {
   addDealNote, listDealNotes, updateDealNote, deleteDealNote,
   getDefaultDocumentChecklist, getDefaultConditions,
 } from "../deals.db";
-import { listProductDocTemplates, listProductCondTemplates, checkProductEligibilityViolations, seedProductFeeDefaultsIntoDeal, listUsers, stampTenantActivity } from "../db";
+import { listProductDocTemplates, listProductCondTemplates, checkProductEligibilityViolations, seedProductFeeDefaultsIntoDeal, listUsers, stampTenantActivity, getUserRoles } from "../db";
 import { notifyOwner } from "../_core/notification";
 import { sendEmail } from "../_core/email";
 import { brokers, dealBrokerAssignments, tenantSettings, tenants, kycVerifications } from "../../drizzle/schema";
@@ -1420,7 +1420,27 @@ export const dealsRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
+      const userId = (ctx.user as any).id;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+
+      // Stages that require LO or UW role to advance into
+      const RESTRICTED_STAGES = new Set(["approved", "conditional_approval", "clear_to_close", "closing", "funded"]);
+      if (RESTRICTED_STAGES.has(input.stage)) {
+        // Allow admin/super_admin to bypass the role check
+        const sysRole = (ctx.user as any).role as string;
+        if (sysRole !== "admin" && sysRole !== "super_admin") {
+          // Check tenant-level operational roles (LO / UW)
+          const userRoleRows = await getUserRoles(userId, tenantId);
+          const roleCodes = new Set(userRoleRows.map((r) => r.role.code));
+          if (!roleCodes.has("LO") && !roleCodes.has("UW")) {
+            throw new TRPCError({
+              code: "FORBIDDEN",
+              message: `Moving deals to '${input.stage}' requires a Loan Officer or Underwriter role`,
+            });
+          }
+        }
+      }
+
       const db = await getDb();
       // Fetch current stages for undo snapshot
       const before = await db.select({ id: dealsTable.id, stage: dealsTable.stage })

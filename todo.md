@@ -5066,3 +5066,9 @@
 - [x] UX-18: Undo toast for deal condition remove action
 - [x] UX-19: Saved filter presets — schema (filter_presets table), backend procedures, UI on Loans and Deals pages
 - [x] UX-20: Deals bulk stage update — Move to Stage action in Deals bulk action bar with bulkUpdateDealStage backend procedure
+
+## UX Round 5b — Preset Sharing, Role-Gated Stage, Enriched Undo Toast
+
+- [x] UX-21: Preset sharing — add isShared column to filter_presets, migration, backend save/list/toggle, UI share toggle and shared badge
+- [x] UX-22: Role-gated bulk stage — restrict Move to Stage past Underwriting to users with LO or UW role
+- [x] UX-23: Enriched undo toast — show deal count and target stage label in bulk stage undo toast message

@@ -6624,9 +6624,11 @@ export const filterPresets = mysqlTable("filter_presets", {
   page: varchar("page", { length: 64 }).notNull(), // e.g. "loans", "deals", "leads"
   name: varchar("name", { length: 128 }).notNull(),
   filters: text("filters").notNull(), // JSON blob of filter state
+  isShared: boolean("isShared").default(false).notNull(), // when true, visible to all tenant officers
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (t) => [
   index("idx_fp_tenantId_userId_page").on(t.tenantId, t.userId, t.page),
+  index("idx_fp_tenantId_page_shared").on(t.tenantId, t.page, t.isShared),
 ]);
 export type FilterPreset = typeof filterPresets.$inferSelect;
 export type InsertFilterPreset = typeof filterPresets.$inferInsert;
