@@ -456,6 +456,79 @@ export const filterPresetsRouter = router({
       };
     }),
 
+  /**
+   * Get individual usage events for a preset, optionally filtered by dayOfWeek or hourOfDay.
+   * Used by the heatmap drill-down sheet in TopPresetsLeaderboard.
+   */
+  getUsageDetail: protectedProcedure
+    .input(
+      z.object({
+        presetId: z.number().int().positive(),
+        dayOfWeek: z.number().int().min(0).max(6).optional(), // 0=Sunday
+        hourOfDay: z.number().int().min(0).max(23).optional(),
+        limit: z.number().int().min(1).max(100).default(50),
+        offset: z.number().int().min(0).default(0),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const db = await getDb();
+
+      // Verify the preset belongs to this tenant
+      const [preset] = await db
+        .select({ id: filterPresets.id, name: filterPresets.name })
+        .from(filterPresets)
+        .where(and(eq(filterPresets.id, input.presetId), eq(filterPresets.tenantId, tenantId)))
+        .limit(1);
+      if (!preset) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const conditions: ReturnType<typeof eq>[] = [
+        eq(filterPresetUses.presetId, input.presetId),
+      ];
+
+      if (input.dayOfWeek !== undefined) {
+        conditions.push(
+          sql`DAYOFWEEK(${filterPresetUses.usedAt}) - 1 = ${input.dayOfWeek}` as any
+        );
+      }
+      if (input.hourOfDay !== undefined) {
+        conditions.push(
+          sql`HOUR(${filterPresetUses.usedAt}) = ${input.hourOfDay}` as any
+        );
+      }
+
+      const rows = await db
+        .select({
+          id: filterPresetUses.id,
+          usedAt: filterPresetUses.usedAt,
+          page: filterPresetUses.page,
+          userId: filterPresetUses.userId,
+          userName: users.name,
+          userEmail: users.email,
+        })
+        .from(filterPresetUses)
+        .leftJoin(users, eq(filterPresetUses.userId, users.id))
+        .where(and(...conditions))
+        .orderBy(desc(filterPresetUses.usedAt))
+        .limit(input.limit)
+        .offset(input.offset);
+
+      const [{ total }] = await db
+        .select({ total: count() })
+        .from(filterPresetUses)
+        .where(and(...conditions));
+
+      return {
+        presetId: input.presetId,
+        presetName: preset.name,
+        rows,
+        total: Number(total),
+        limit: input.limit,
+        offset: input.offset,
+      };
+    }),
+
   /** Delete a preset (only the owner can delete). */
   delete: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))

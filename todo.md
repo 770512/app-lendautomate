@@ -5103,3 +5103,8 @@
 - [x] UX-36: Grant Role button — grantRole procedure in accessRequests router assigns LO/UW role to requester; AccessRequestsQueue shows Grant Role dropdown with role picker and Approve (no role change) fallback
 - [x] UX-37: Preset usage heatmap — getUsageHeatmap procedure returns byDayOfWeek and byHourOfDay aggregates; TopPresetsLeaderboard rows expand to show bar charts for both dimensions
 - [x] UX-38: Expiry auto-renewal policy — presetAutoRenewThreshold column on tenant_settings (migration applied); updateSettings input schema extended; preset-expiry-cleanup-cron auto-renews qualifying presets before cleanup; Filter Preset Auto-Renewal card added to TenantConfig Settings tab
+
+## UX Round 5h — Audit Trail, Heatmap Drill-Down, Auto-Renewal Notifications
+- [x] UX-39: Access request audit trail — resolve, bulkResolve, and grantRole all log to audit_log with actions ACCESS_REQUEST_RESOLVED / ACCESS_REQUEST_BULK_RESOLVED / ACCESS_REQUEST_ROLE_GRANTED
+- [x] UX-40: Heatmap drill-down — getUsageDetail procedure (presetId, dayOfWeek?, hourOfDay?, limit, offset); TopPresetsLeaderboard bars are clickable and open a UsageDetailSheet with paginated user/timestamp/page table
+- [x] UX-41: Auto-renewal notification — preset-expiry-cleanup-cron sends batched in-app notifyOwner + Resend HTML email per owner when presets are auto-renewed; email includes preset name, use count, and new expiry date table

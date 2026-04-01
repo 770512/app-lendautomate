@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
-import { getDb } from "../db";
+import { getDb, createAuditLog } from "../db";
 import { accessRequests, users, roles } from "../../drizzle/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { assignRoleToUser, getUserRoles } from "../db";
@@ -234,6 +234,24 @@ export const accessRequestsRouter = router({
         });
       }
 
+      // Write audit log entry (non-blocking)
+      void createAuditLog({
+        tenantId,
+        userId: user.id,
+        userEmail: user.email ?? undefined,
+        entityType: "access_request",
+        entityId: String(input.id),
+        action: input.resolution === "approved" ? "access_request_approved" : "access_request_dismissed",
+        before: { status: "pending", targetStage: existing.targetStage },
+        after: { status: input.resolution, resolvedById: user.id, adminNotes: input.adminNotes ?? null },
+        metadata: {
+          requesterId: existing.requesterId,
+          requesterName: existing.requesterName,
+          targetStage: existing.targetStage,
+          adminNotes: input.adminNotes ?? null,
+        },
+      });
+
       return { success: true, id: input.id, resolution: input.resolution };
     }),
 
@@ -308,6 +326,26 @@ export const accessRequestsRouter = router({
             adminNotes: input.adminNotes,
           });
         }
+      }
+
+      // Write bulk audit log entries (non-blocking)
+      for (const row of pendingRows) {
+        void createAuditLog({
+          tenantId,
+          userId: user.id,
+          userEmail: user.email ?? undefined,
+          entityType: "access_request",
+          entityId: String(row.id),
+          action: input.resolution === "approved" ? "access_request_approved" : "access_request_dismissed",
+          before: { status: "pending", targetStage: row.targetStage },
+          after: { status: input.resolution, resolvedById: user.id, adminNotes: input.adminNotes ?? null },
+          metadata: {
+            bulkOperation: true,
+            totalInBatch: pendingRows.length,
+            requesterName: row.requesterName,
+            targetStage: row.targetStage,
+          },
+        });
       }
 
       return { success: true, count: pendingRows.length, resolution: input.resolution };
@@ -410,6 +448,27 @@ export const accessRequestsRouter = router({
           adminNotes: `The ${targetRole.name} (${input.roleCode}) role has been granted to your account. You can now advance deals past the ${humaniseStage(existing.targetStage)} stage.`,
         });
       }
+
+      // Write audit log entry for role grant (non-blocking)
+      void createAuditLog({
+        tenantId,
+        userId: user.id,
+        userEmail: user.email ?? undefined,
+        entityType: "user_role",
+        entityId: String(existing.requesterId),
+        action: "role_granted_via_access_request",
+        before: { roles: [] },
+        after: { roleCode: input.roleCode, roleName: targetRole.name, alreadyHadRole: alreadyHasRole },
+        metadata: {
+          accessRequestId: input.requestId,
+          targetStage: existing.targetStage,
+          requesterName: existing.requesterName,
+          requesterEmail: existing.requesterEmail,
+          roleCode: input.roleCode,
+          roleName: targetRole.name,
+          alreadyHadRole: alreadyHasRole,
+        },
+      });
 
       return {
         success: true,
