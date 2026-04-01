@@ -42,7 +42,27 @@ import {
   ChevronDown,
   ChevronUp,
   Users,
+  Download,
 } from "lucide-react";
+
+/** Build and download a CSV string in the browser without any library. */
+function downloadCsv(rows: Array<{ userName?: string | null; userEmail?: string | null; page: string; usedAt: string | number | Date }>, filename: string) {
+  const header = ["User", "Email", "Page", "Applied At"];
+  const lines = rows.map((r) => [
+    r.userName ?? "",
+    r.userEmail ?? "",
+    r.page,
+    new Date(r.usedAt).toISOString(),
+  ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
+  const csv = [header.join(","), ...lines].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 const PAGE_LABELS: Record<string, string> = {
   loans: "Loans",
@@ -84,6 +104,34 @@ function UsageDetailSheet({
 }) {
   const [offset, setOffset] = useState(0);
   const limit = 20;
+  const [exporting, setExporting] = useState(false);
+
+  // Fetch ALL rows for CSV export (no pagination)
+  const utils = trpc.useUtils();
+
+  const handleExportCsv = async () => {
+    if (!state) return;
+    setExporting(true);
+    try {
+      // Fetch up to 10 000 rows for the export
+      const allData = await utils.filterPresets.getUsageDetail.fetch({
+        presetId: state.presetId,
+        dayOfWeek: state.dayOfWeek,
+        hourOfDay: state.hourOfDay,
+        limit: 10_000,
+        offset: 0,
+      });
+      const safeName = state.presetName.replace(/[^a-z0-9]/gi, "_").toLowerCase();
+      const suffix = state.dayOfWeek !== undefined
+        ? `_dow${state.dayOfWeek}`
+        : state.hourOfDay !== undefined
+        ? `_h${state.hourOfDay}`
+        : "";
+      downloadCsv(allData.rows, `preset_usage_${safeName}${suffix}.csv`);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const { data, isLoading } = trpc.filterPresets.getUsageDetail.useQuery(
     state
@@ -105,17 +153,33 @@ function UsageDetailSheet({
     <Sheet open={!!state} onOpenChange={(open) => { if (!open) onClose(); }}>
       <SheetContent side="right" className="w-full sm:max-w-xl overflow-y-auto">
         <SheetHeader className="mb-4">
-          <SheetTitle className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-blue-500" />
-            Usage Detail
-          </SheetTitle>
-          <SheetDescription>
-            {state ? (
-              <>
-                <strong>{state.presetName}</strong> — {state.label}
-              </>
-            ) : null}
-          </SheetDescription>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <SheetTitle className="flex items-center gap-2">
+                <Users className="h-4 w-4 text-blue-500" />
+                Usage Detail
+              </SheetTitle>
+              <SheetDescription className="mt-1">
+                {state ? (
+                  <>
+                    <strong>{state.presetName}</strong> — {state.label}
+                  </>
+                ) : null}
+              </SheetDescription>
+            </div>
+            {data && data.total > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handleExportCsv()}
+                disabled={exporting}
+                className="shrink-0 mt-0.5"
+              >
+                <Download className="h-3.5 w-3.5 mr-1" />
+                {exporting ? "Exporting…" : "Export CSV"}
+              </Button>
+            )}
+          </div>
         </SheetHeader>
 
         {isLoading ? (

@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Activity, RefreshCw, Loader2, Eye, Zap, Download } from "lucide-react";
+import { Activity, RefreshCw, Loader2, Eye, Zap, Download, ShieldCheck } from "lucide-react";
 import { PageSkeleton } from '@/components/PageSkeleton';
 
 const ACTION_COLORS: Record<string, string> = {
@@ -33,6 +33,13 @@ const QUICK_FILTERS = [
   { label: "Task Created", entityType: "deal_task", action: "created", color: "bg-green-100 text-green-800 border-green-300 hover:bg-green-200" },
   { label: "User Logins", entityType: "user", action: "login", color: "bg-teal-100 text-teal-800 border-teal-300 hover:bg-teal-200" },
   { label: "Role Changes", entityType: "user_role", action: "role_assigned", color: "bg-purple-100 text-purple-800 border-purple-300 hover:bg-purple-200" },
+];
+
+/** Access-request specific quick-filters — shown as a dedicated group */
+const ACCESS_REQUEST_FILTERS = [
+  { label: "Request Resolved", entityType: "access_request", action: "ACCESS_REQUEST_RESOLVED", color: "bg-blue-100 text-blue-800 border-blue-300 hover:bg-blue-200" },
+  { label: "Bulk Resolved", entityType: "access_request", action: "ACCESS_REQUEST_BULK_RESOLVED", color: "bg-indigo-100 text-indigo-800 border-indigo-300 hover:bg-indigo-200" },
+  { label: "Role Granted", entityType: "access_request", action: "ACCESS_REQUEST_ROLE_GRANTED", color: "bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200" },
 ];
 
 export default function AuditLog() {
@@ -113,6 +120,28 @@ export default function AuditLog() {
           <Zap className="w-3 h-3" /> Quick filters:
         </span>
         {QUICK_FILTERS.map((preset) => {
+          const isActive = entityType === preset.entityType && action === preset.action;
+          return (
+            <button
+              key={preset.label}
+              onClick={() => applyPreset(preset)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                isActive ? preset.color + " ring-2 ring-offset-1 ring-current" : "bg-muted text-muted-foreground border-border hover:bg-muted/80"
+              }`}
+            >
+              {preset.label}
+              {isActive && <span className="ml-1 opacity-60">✕</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Access Request audit filters */}
+      <div className="flex flex-wrap gap-2">
+        <span className="flex items-center gap-1 text-xs text-muted-foreground self-center">
+          <ShieldCheck className="w-3 h-3" /> Access requests:
+        </span>
+        {ACCESS_REQUEST_FILTERS.map((preset) => {
           const isActive = entityType === preset.entityType && action === preset.action;
           return (
             <button

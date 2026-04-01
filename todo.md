@@ -5108,3 +5108,9 @@
 - [x] UX-39: Access request audit trail — resolve, bulkResolve, and grantRole all log to audit_log with actions ACCESS_REQUEST_RESOLVED / ACCESS_REQUEST_BULK_RESOLVED / ACCESS_REQUEST_ROLE_GRANTED
 - [x] UX-40: Heatmap drill-down — getUsageDetail procedure (presetId, dayOfWeek?, hourOfDay?, limit, offset); TopPresetsLeaderboard bars are clickable and open a UsageDetailSheet with paginated user/timestamp/page table
 - [x] UX-41: Auto-renewal notification — preset-expiry-cleanup-cron sends batched in-app notifyOwner + Resend HTML email per owner when presets are auto-renewed; email includes preset name, use count, and new expiry date table
+
+## UX Round 5i — SLA Badge, CSV Export, Audit Log Filter
+
+- [x] UX-42: SLA badge — "Nd" pill on each pending row (amber + AlertTriangle icon for 3+ days); entire row gets amber/50 background when overdue; computed from createdAt timestamp
+- [x] UX-43: CSV export — Export CSV button in UsageDetailSheet fetches up to 10 000 rows via trpc.useUtils().fetch and downloads preset_usage_{name}_{filter}.csv; button only shown when data.total > 0
+- [x] UX-44: Audit log filter — dedicated "Access requests:" quick-filter row with ShieldCheck icon; three chips (Request Resolved / Bulk Resolved / Role Granted) each mapping to ACCESS_REQUEST_* action values; toggles on/off via applyPreset

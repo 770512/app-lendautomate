@@ -26,7 +26,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { CheckCircle, XCircle, Clock, RefreshCw, ShieldCheck, ChevronDown } from "lucide-react";
+import { CheckCircle, XCircle, Clock, RefreshCw, ShieldCheck, ChevronDown, AlertTriangle } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+
+/** Returns how many full days a request has been pending. */
+function pendingDays(createdAt: string | Date): number {
+  const ms = Date.now() - new Date(createdAt).getTime();
+  return Math.floor(ms / (1000 * 60 * 60 * 24));
+}
 
 const STATUS_BADGE: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   pending: { label: "Pending", variant: "default" },
@@ -97,6 +104,9 @@ export default function AccessRequestsQueue() {
   };
 
   const pendingRequests = requests.filter((r) => r.status === "pending");
+
+  /** Amber highlight threshold in days */
+  const SLA_DAYS = 3;
   const allPendingSelected =
     pendingRequests.length > 0 &&
     selectedIds.length === pendingRequests.length;
@@ -203,8 +213,17 @@ export default function AccessRequestsQueue() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {requests.map((req) => (
-                <TableRow key={req.id} className={selectedIds.includes(req.id) ? "bg-muted/30" : ""}>
+              {requests.map((req) => {
+                const days = pendingDays(req.createdAt);
+                const isOverdue = req.status === "pending" && days >= SLA_DAYS;
+                return (
+                <TableRow
+                  key={req.id}
+                  className={[
+                    selectedIds.includes(req.id) ? "bg-muted/30" : "",
+                    isOverdue ? "bg-amber-50/60 dark:bg-amber-950/20" : "",
+                  ].join(" ")}
+                >
                   {statusFilter === "pending" && (
                     <TableCell>
                       {req.status === "pending" && (
@@ -237,7 +256,37 @@ export default function AccessRequestsQueue() {
                     </Badge>
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">
-                    {new Date(req.createdAt).toLocaleDateString()}
+                    <div className="flex items-center gap-1.5">
+                      <span>{new Date(req.createdAt).toLocaleDateString()}</span>
+                      {req.status === "pending" && (
+                        <TooltipProvider delayDuration={200}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span
+                                className={[
+                                  "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold cursor-default",
+                                  days >= SLA_DAYS
+                                    ? "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400"
+                                    : "bg-muted text-muted-foreground",
+                                ].join(" ")}
+                              >
+                                {days >= SLA_DAYS && (
+                                  <AlertTriangle className="h-2.5 w-2.5" />
+                                )}
+                                {days === 0 ? "Today" : `${days}d`}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side="top">
+                              {days === 0
+                                ? "Submitted today"
+                                : days >= SLA_DAYS
+                                ? `Overdue — pending for ${days} day${days !== 1 ? "s" : ""}`
+                                : `Pending for ${days} day${days !== 1 ? "s" : ""}`}
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      )}
+                    </div>
                   </TableCell>
                   {statusFilter === "pending" && (
                     <TableCell className="text-right">
@@ -309,7 +358,8 @@ export default function AccessRequestsQueue() {
                     </TableCell>
                   )}
                 </TableRow>
-              ))}
+              );
+              })}
             </TableBody>
           </Table>
         </div>
