@@ -1,0 +1,1 @@
+ALTER TABLE `tenant_settings` ADD `presetAutoRenewThreshold` int DEFAULT 0 NOT NULL;

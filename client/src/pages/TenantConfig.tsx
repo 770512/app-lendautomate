@@ -3785,6 +3785,57 @@ export default function TenantConfig() {
 
           {/* ── AI Alert Thresholds ──────────────────────────────────────────────────── */}
           <AIAlertThresholdsCard tenantId={tenantId} />
+
+          {/* ── Preset Auto-Renewal Policy ────────────────────────────────────────────── */}
+          <Card className="border shadow-sm">
+            <CardHeader>
+              <CardTitle className="text-base">Filter Preset Auto-Renewal</CardTitle>
+              <CardDescription>
+                Automatically extend shared filter presets that are expiring within 24 hours,
+                provided they have been applied at least the configured number of times in the past 30 days.
+                Set to 0 to disable auto-renewal.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-1.5">
+                <Label>Minimum uses in last 30 days to auto-renew (0 = disabled)</Label>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="number"
+                    min={0}
+                    max={1000}
+                    defaultValue={settings?.presetAutoRenewThreshold ?? 0}
+                    onChange={(e) =>
+                      setSettingsForm((f) => ({
+                        ...f,
+                        presetAutoRenewThreshold: Math.max(0, Math.min(1000, parseInt(e.target.value) || 0)),
+                      }))
+                    }
+                    className="w-28 rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  />
+                  <span className="text-xs text-muted-foreground">
+                    {(settingsForm as any).presetAutoRenewThreshold === 0 ||
+                    (settingsForm as any).presetAutoRenewThreshold === undefined
+                      ? "Auto-renewal disabled"
+                      : `Presets used ≥ ${
+                          (settingsForm as any).presetAutoRenewThreshold
+                        } times will be auto-renewed`}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  The nightly cron runs at 02:00 UTC and extends qualifying presets by 30 days.
+                </p>
+              </div>
+              <Button onClick={saveSettings} disabled={updateSettings.isPending}>
+                {updateSettings.isPending ? (
+                  <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</>
+                ) : (
+                  <><Save className="w-4 h-4 mr-2" />Save Settings</>
+                )}
+              </Button>
+            </CardContent>
+          </Card>
+
           {/* ── Add-on Modules Section ──────────────────────────────────────────────── */}
           <AddOnModulesSection tenantId={tenantId} />
         </TabsContent>

@@ -19,7 +19,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { CheckCircle, XCircle, Clock, RefreshCw } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { CheckCircle, XCircle, Clock, RefreshCw, ShieldCheck, ChevronDown } from "lucide-react";
 
 const STATUS_BADGE: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   pending: { label: "Pending", variant: "default" },
@@ -31,6 +38,7 @@ export default function AccessRequestsQueue() {
   const { user } = useAuth();
   const [statusFilter, setStatusFilter] = useState<"pending" | "approved" | "dismissed" | "all">("pending");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const utils = trpc.useUtils();
 
   const { data: requests = [], isLoading, refetch } = trpc.accessRequests.list.useQuery(
     { status: statusFilter },
@@ -41,10 +49,11 @@ export default function AccessRequestsQueue() {
     onSuccess: (data) => {
       toast.success(
         data.resolution === "approved"
-          ? "Request approved — remember to assign the LO or UW role in IAM."
+          ? "Request approved — resolution email sent to requester."
           : "Request dismissed."
       );
       void refetch();
+      void utils.accessRequests.pendingCount.invalidate();
       setSelectedIds([]);
     },
     onError: (err) => toast.error(err.message),
@@ -56,7 +65,20 @@ export default function AccessRequestsQueue() {
         `${data.count} request${data.count !== 1 ? "s" : ""} ${data.resolution}.`
       );
       void refetch();
+      void utils.accessRequests.pendingCount.invalidate();
       setSelectedIds([]);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const grantRoleMutation = trpc.accessRequests.grantRole.useMutation({
+    onSuccess: (data) => {
+      const msg = data.alreadyHadRole
+        ? `${data.roleGranted} role already assigned — request marked approved.`
+        : `${data.roleGranted} role granted successfully. Approval email sent.`;
+      toast.success(msg);
+      void refetch();
+      void utils.accessRequests.pendingCount.invalidate();
     },
     onError: (err) => toast.error(err.message),
   });
@@ -78,6 +100,11 @@ export default function AccessRequestsQueue() {
   const allPendingSelected =
     pendingRequests.length > 0 &&
     selectedIds.length === pendingRequests.length;
+
+  const isBusy =
+    resolveMutation.isPending ||
+    bulkResolveMutation.isPending ||
+    grantRoleMutation.isPending;
 
   return (
     <div className="p-6 space-y-6 max-w-6xl mx-auto">
@@ -125,7 +152,7 @@ export default function AccessRequestsQueue() {
             onClick={() =>
               bulkResolveMutation.mutate({ ids: selectedIds, resolution: "approved" })
             }
-            disabled={bulkResolveMutation.isPending}
+            disabled={isBusy}
           >
             <CheckCircle className="h-4 w-4 mr-1" />
             Approve All
@@ -136,7 +163,7 @@ export default function AccessRequestsQueue() {
             onClick={() =>
               bulkResolveMutation.mutate({ ids: selectedIds, resolution: "dismissed" })
             }
-            disabled={bulkResolveMutation.isPending}
+            disabled={isBusy}
           >
             <XCircle className="h-4 w-4 mr-1" />
             Dismiss All
@@ -216,24 +243,63 @@ export default function AccessRequestsQueue() {
                     <TableCell className="text-right">
                       {req.status === "pending" && (
                         <div className="flex items-center justify-end gap-2">
-                          <Button
-                            size="sm"
-                            variant="default"
-                            onClick={() =>
-                              resolveMutation.mutate({ id: req.id, resolution: "approved" })
-                            }
-                            disabled={resolveMutation.isPending}
-                          >
-                            <CheckCircle className="h-3.5 w-3.5 mr-1" />
-                            Approve
-                          </Button>
+                          {/* Grant Role dropdown — primary action */}
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                size="sm"
+                                variant="default"
+                                disabled={isBusy}
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                              >
+                                <ShieldCheck className="h-3.5 w-3.5 mr-1" />
+                                Grant Role
+                                <ChevronDown className="h-3 w-3 ml-1" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-52">
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  grantRoleMutation.mutate({
+                                    requestId: req.id,
+                                    roleCode: "LO",
+                                  })
+                                }
+                              >
+                                <ShieldCheck className="h-4 w-4 mr-2 text-blue-500" />
+                                Grant Loan Officer (LO)
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  grantRoleMutation.mutate({
+                                    requestId: req.id,
+                                    roleCode: "UW",
+                                  })
+                                }
+                              >
+                                <ShieldCheck className="h-4 w-4 mr-2 text-purple-500" />
+                                Grant Underwriter (UW)
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  resolveMutation.mutate({ id: req.id, resolution: "approved" })
+                                }
+                              >
+                                <CheckCircle className="h-4 w-4 mr-2 text-green-500" />
+                                Approve (no role change)
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+
+                          {/* Dismiss button */}
                           <Button
                             size="sm"
                             variant="outline"
                             onClick={() =>
                               resolveMutation.mutate({ id: req.id, resolution: "dismissed" })
                             }
-                            disabled={resolveMutation.isPending}
+                            disabled={isBusy}
                           >
                             <XCircle className="h-3.5 w-3.5 mr-1" />
                             Dismiss

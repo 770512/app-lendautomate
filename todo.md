@@ -5089,12 +5089,17 @@
 
 ## UX Round 5f — Resolution Emails, Leaderboard Time-Range, Expiry Reminder Cron
 
-- [ ] BUGFIX: Fix useAuth import path in AccessRequestsQueue.tsx (build error)
-- [ ] UX-33: Access request resolution email — send requester email via Resend when admin resolves or dismisses
-- [ ] UX-34: Leaderboard time-range filter — Last 7/30/90 days selector on topPresets procedure and TopPresetsLeaderboard UI
-- [ ] UX-35: Preset expiry reminder cron — fires 3 days before shared preset expires, notifies owner via notifyOwner
+- [x] BUGFIX: Fix useAuth import path in AccessRequestsQueue.tsx (build error)
+- [x] UX-33: Access request resolution email — send requester email via Resend when admin resolves or dismisses
+- [x] UX-34: Leaderboard time-range filter — Last 7/30/90 days selector on topPresets procedure and TopPresetsLeaderboard UI
+- [x] UX-35: Preset expiry reminder cron — fires 3 days before shared preset expires, notifies owner via notifyOwner
 
 ## UX Round 5f — Resolution Email, Time-Range Filter, Expiry Reminder Cron
 - [x] UX-33: Access request resolution email — accessRequests.resolve/bulkResolve send requester an email via Resend with decision (approved/dismissed), admin notes, and target stage; graceful no-op if requesterEmail is missing
 - [x] UX-34: Leaderboard time-range filter — topPresets accepts days parameter (0/7/30/90); TopPresetsLeaderboard has time-range selector (All Time / Last 7/30/90 Days); cutoff date computed correctly; result includes timeRangeDays field
 - [x] UX-35: Preset expiry reminder cron — preset-expiry-reminder-cron.ts runs at 09:00 UTC daily; queries presets expiring within 3 days; groups by owner; sends notifyOwner + email with expiresInLabel (today/tomorrow/in N days); registered in _core/index.ts
+
+## UX Round 5g — Grant Role, Usage Heatmap, Auto-Renewal Policy
+- [x] UX-36: Grant Role button — grantRole procedure in accessRequests router assigns LO/UW role to requester; AccessRequestsQueue shows Grant Role dropdown with role picker and Approve (no role change) fallback
+- [x] UX-37: Preset usage heatmap — getUsageHeatmap procedure returns byDayOfWeek and byHourOfDay aggregates; TopPresetsLeaderboard rows expand to show bar charts for both dimensions
+- [x] UX-38: Expiry auto-renewal policy — presetAutoRenewThreshold column on tenant_settings (migration applied); updateSettings input schema extended; preset-expiry-cleanup-cron auto-renews qualifying presets before cleanup; Filter Preset Auto-Renewal card added to TenantConfig Settings tab

@@ -437,10 +437,13 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   // AI Scoring alert thresholds (configurable per-tenant)
   leadQualScoreAlertThreshold: int("leadQualScoreAlertThreshold").default(4).notNull(), // alert when lead qualScore < this
   loanRiskScoreAlertThreshold: int("loanRiskScoreAlertThreshold").default(7).notNull(), // alert when loan riskScore >= this
+   // Preset Auto-Renewal Policy (Round 5g)
+  // When a shared preset is 1 day from expiry, auto-renew it if it has been applied
+  // at least this many times in the past 30 days. Set to 0 to disable auto-renewal.
+  presetAutoRenewThreshold: int("presetAutoRenewThreshold").notNull().default(0),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
-
 export type TenantSettings = typeof tenantSettings.$inferSelect;
 export type InsertTenantSettings = typeof tenantSettings.$inferInsert;
 

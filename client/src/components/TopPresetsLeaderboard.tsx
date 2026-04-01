@@ -3,6 +3,7 @@
  *
  * Ranks shared filter presets by use count across the tenant.
  * Supports page filter (Loans / Deals / All) and time-range filter (7 / 30 / 90 days / All Time).
+ * Each row expands to show a day-of-week and hour-of-day usage heatmap.
  * Designed to be embedded in the Analytics or IAM page.
  */
 import { useState } from "react";
@@ -16,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Trophy, TrendingUp, RefreshCw, Share2, Clock, Calendar } from "lucide-react";
+import { Trophy, TrendingUp, RefreshCw, Share2, Clock, Calendar, ChevronDown, ChevronUp } from "lucide-react";
 
 const PAGE_LABELS: Record<string, string> = {
   loans: "Loans",
@@ -37,10 +38,117 @@ const RANK_COLORS = [
   "text-amber-600",    // 3rd
 ];
 
+// ─── Heatmap sub-component ───────────────────────────────────────────────────
+
+function HeatmapBar({
+  label,
+  count,
+  max,
+}: {
+  label: string;
+  count: number;
+  max: number;
+}) {
+  const pct = max > 0 ? (count / max) * 100 : 0;
+  const intensity =
+    pct === 0
+      ? "bg-muted/30"
+      : pct < 20
+      ? "bg-blue-200 dark:bg-blue-900"
+      : pct < 50
+      ? "bg-blue-400 dark:bg-blue-700"
+      : pct < 80
+      ? "bg-blue-600 dark:bg-blue-500"
+      : "bg-blue-700 dark:bg-blue-400";
+
+  return (
+    <div className="flex flex-col items-center gap-0.5">
+      <div
+        className={`w-6 rounded-sm ${intensity}`}
+        style={{ height: `${Math.max(4, Math.round((pct / 100) * 48))}px` }}
+        title={`${label}: ${count} use${count !== 1 ? "s" : ""}`}
+      />
+      <span className="text-[9px] text-muted-foreground leading-none">{label}</span>
+    </div>
+  );
+}
+
+function PresetHeatmap({ presetId, days }: { presetId: number; days: number }) {
+  const { data, isLoading } = trpc.filterPresets.getUsageHeatmap.useQuery(
+    { presetId, days: days === 0 ? 90 : days },
+    { staleTime: 120_000 }
+  );
+
+  if (isLoading) {
+    return (
+      <div className="h-16 flex items-center justify-center text-xs text-muted-foreground">
+        Loading heatmap…
+      </div>
+    );
+  }
+
+  if (!data || data.totalUses === 0) {
+    return (
+      <div className="h-12 flex items-center justify-center text-xs text-muted-foreground italic">
+        No usage data in this period.
+      </div>
+    );
+  }
+
+  const dowMax = Math.max(...data.byDayOfWeek.map((d) => d.count), 1);
+  const hourMax = Math.max(...data.byHourOfDay.map((h) => h.count), 1);
+
+  // Show every 3rd hour label to avoid crowding
+  const hourLabels = data.byHourOfDay.map((h, i) =>
+    i % 3 === 0 ? h.label : ""
+  );
+
+  return (
+    <div className="pt-3 pb-1 space-y-4">
+      {/* Day-of-week heatmap */}
+      <div>
+        <p className="text-[10px] font-medium text-muted-foreground mb-2 uppercase tracking-wide">
+          By Day of Week
+        </p>
+        <div className="flex items-end gap-2">
+          {data.byDayOfWeek.map((d) => (
+            <HeatmapBar key={d.label} label={d.label} count={d.count} max={dowMax} />
+          ))}
+        </div>
+      </div>
+
+      {/* Hour-of-day heatmap */}
+      <div>
+        <p className="text-[10px] font-medium text-muted-foreground mb-2 uppercase tracking-wide">
+          By Hour of Day
+        </p>
+        <div className="flex items-end gap-0.5 overflow-x-auto pb-1">
+          {data.byHourOfDay.map((h, i) => (
+            <HeatmapBar
+              key={h.label + i}
+              label={hourLabels[i]}
+              count={h.count}
+              max={hourMax}
+            />
+          ))}
+        </div>
+      </div>
+
+      <p className="text-[10px] text-muted-foreground">
+        {data.totalUses} total use{data.totalUses !== 1 ? "s" : ""} in the last{" "}
+        {days === 0 ? 90 : days} days
+      </p>
+    </div>
+  );
+}
+
+// ─── Main component ──────────────────────────────────────────────────────────
+
 export function TopPresetsLeaderboard() {
   const [pageFilter, setPageFilter] = useState<"loans" | "deals" | "all">("all");
   const [limit, setLimit] = useState(10);
   const [days, setDays] = useState<0 | 7 | 30 | 90>(0);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
 
   const { data: presets = [], isLoading, refetch } = trpc.filterPresets.topPresets.useQuery(
     { limit, page: pageFilter, days },
@@ -62,7 +170,10 @@ export function TopPresetsLeaderboard() {
           {/* Time-range selector */}
           <Select
             value={String(days)}
-            onValueChange={(v) => setDays(Number(v) as 0 | 7 | 30 | 90)}
+            onValueChange={(v) => {
+              setDays(Number(v) as 0 | 7 | 30 | 90);
+              setExpandedId(null);
+            }}
           >
             <SelectTrigger className="w-36 h-8 text-xs gap-1">
               <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
@@ -138,68 +249,98 @@ export function TopPresetsLeaderboard() {
         </div>
       ) : (
         <div className="space-y-2">
-          {presets.map((preset) => (
-            <div
-              key={preset.id}
-              className="flex items-center gap-3 px-4 py-3 rounded-lg border bg-card hover:bg-muted/30 transition-colors"
-            >
-              {/* Rank */}
-              <span
-                className={`w-6 text-center font-bold text-sm shrink-0 ${
-                  RANK_COLORS[preset.rank - 1] ?? "text-muted-foreground"
-                }`}
+          {presets.map((preset) => {
+            const isExpanded = expandedId === preset.id;
+            return (
+              <div
+                key={preset.id}
+                className="rounded-lg border bg-card overflow-hidden"
               >
-                {preset.rank <= 3 ? (
-                  <Trophy className="h-4 w-4 inline" />
-                ) : (
-                  `#${preset.rank}`
-                )}
-              </span>
-
-              {/* Name + metadata */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-medium text-sm text-foreground truncate">
-                    {preset.name}
+                {/* Row */}
+                <button
+                  type="button"
+                  className="w-full flex items-center gap-3 px-4 py-3 hover:bg-muted/30 transition-colors text-left"
+                  onClick={() => setExpandedId(isExpanded ? null : preset.id)}
+                >
+                  {/* Rank */}
+                  <span
+                    className={`w-6 text-center font-bold text-sm shrink-0 ${
+                      RANK_COLORS[preset.rank - 1] ?? "text-muted-foreground"
+                    }`}
+                  >
+                    {preset.rank <= 3 ? (
+                      <Trophy className="h-4 w-4 inline" />
+                    ) : (
+                      `#${preset.rank}`
+                    )}
                   </span>
-                  <Badge variant="outline" className="text-xs shrink-0">
-                    {PAGE_LABELS[preset.page] ?? preset.page}
-                  </Badge>
-                  {preset.isShared && (
-                    <Badge variant="secondary" className="text-xs shrink-0 gap-1">
-                      <Share2 className="h-3 w-3" />
-                      Shared
-                    </Badge>
-                  )}
-                  {preset.expiresAt && (
-                    <Badge
-                      variant={new Date(preset.expiresAt) < new Date() ? "destructive" : "outline"}
-                      className="text-xs shrink-0 gap-1"
-                    >
-                      <Clock className="h-3 w-3" />
-                      {new Date(preset.expiresAt) < new Date()
-                        ? "Expired"
-                        : `Exp ${new Date(preset.expiresAt).toLocaleDateString()}`}
-                    </Badge>
-                  )}
-                </div>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  by {preset.ownerName ?? preset.ownerEmail ?? "Unknown"}
-                </p>
-              </div>
 
-              {/* Use count */}
-              <div className="text-right shrink-0">
-                <span className="text-lg font-bold text-foreground">
-                  {preset.useCount}
-                </span>
-                <p className="text-xs text-muted-foreground">
-                  use{preset.useCount !== 1 ? "s" : ""}
-                  {days > 0 && <span className="ml-0.5 opacity-60">/{TIME_RANGE_LABELS[days].replace("Last ", "").replace(" Days", "d").replace("All Time", "")}</span>}
-                </p>
+                  {/* Name + metadata */}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-medium text-sm text-foreground truncate">
+                        {preset.name}
+                      </span>
+                      <Badge variant="outline" className="text-xs shrink-0">
+                        {PAGE_LABELS[preset.page] ?? preset.page}
+                      </Badge>
+                      {preset.isShared && (
+                        <Badge variant="secondary" className="text-xs shrink-0 gap-1">
+                          <Share2 className="h-3 w-3" />
+                          Shared
+                        </Badge>
+                      )}
+                      {preset.expiresAt && (
+                        <Badge
+                          variant={new Date(preset.expiresAt) < new Date() ? "destructive" : "outline"}
+                          className="text-xs shrink-0 gap-1"
+                        >
+                          <Clock className="h-3 w-3" />
+                          {new Date(preset.expiresAt) < new Date()
+                            ? "Expired"
+                            : `Exp ${new Date(preset.expiresAt).toLocaleDateString()}`}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      by {preset.ownerName ?? preset.ownerEmail ?? "Unknown"}
+                    </p>
+                  </div>
+
+                  {/* Use count */}
+                  <div className="text-right shrink-0">
+                    <span className="text-lg font-bold text-foreground">
+                      {preset.useCount}
+                    </span>
+                    <p className="text-xs text-muted-foreground">
+                      use{preset.useCount !== 1 ? "s" : ""}
+                      {days > 0 && (
+                        <span className="ml-0.5 opacity-60">
+                          /{TIME_RANGE_LABELS[days].replace("Last ", "").replace(" Days", "d").replace("All Time", "")}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+
+                  {/* Expand toggle */}
+                  <span className="shrink-0 text-muted-foreground">
+                    {isExpanded ? (
+                      <ChevronUp className="h-4 w-4" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4" />
+                    )}
+                  </span>
+                </button>
+
+                {/* Heatmap panel */}
+                {isExpanded && (
+                  <div className="border-t px-6 pb-4 bg-muted/10">
+                    <PresetHeatmap presetId={preset.id} days={days} />
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

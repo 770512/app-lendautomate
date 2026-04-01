@@ -9,8 +9,9 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { accessRequests, users } from "../../drizzle/schema";
+import { accessRequests, users, roles } from "../../drizzle/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
+import { assignRoleToUser, getUserRoles } from "../db";
 import { sendEmail } from "../_core/email";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -310,6 +311,112 @@ export const accessRequestsRouter = router({
       }
 
       return { success: true, count: pendingRows.length, resolution: input.resolution };
+    }),
+
+  /**
+   * Grant the LO or UW role directly to the requester from the access request queue.
+   * Resolves the request as approved and assigns the role in one operation.
+   */
+  grantRole: protectedProcedure
+    .input(
+      z.object({
+        requestId: z.number().int().positive(),
+        roleCode: z.enum(["LO", "UW"]),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const user = ctx.user as any;
+      const tenantId = user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+
+      const isAdmin =
+        user.role === "admin" ||
+        user.role === "super_admin" ||
+        user.systemRole === "admin";
+      if (!isAdmin) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only admins can grant roles.",
+        });
+      }
+
+      const db = await getDb();
+
+      // Fetch the access request with requester info
+      const [existing] = await db
+        .select({
+          id: accessRequests.id,
+          status: accessRequests.status,
+          targetStage: accessRequests.targetStage,
+          requesterId: accessRequests.requesterId,
+          requesterName: users.name,
+          requesterEmail: users.email,
+        })
+        .from(accessRequests)
+        .leftJoin(users, eq(accessRequests.requesterId, users.id))
+        .where(
+          and(
+            eq(accessRequests.id, input.requestId),
+            eq(accessRequests.tenantId, tenantId)
+          )
+        )
+        .limit(1);
+
+      if (!existing) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Access request not found." });
+      }
+
+      // Look up the role by code (system roles are shared across tenants)
+      const [targetRole] = await db
+        .select({ id: roles.id, name: roles.name, code: roles.code })
+        .from(roles)
+        .where(eq(roles.code, input.roleCode))
+        .limit(1);
+
+      if (!targetRole) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: `Role '${input.roleCode}' not found. Ensure system roles are seeded.`,
+        });
+      }
+
+      // Check if the user already has this role to avoid duplicates
+      const existingRoles = await getUserRoles(existing.requesterId, tenantId);
+      const alreadyHasRole = existingRoles.some((ur) => ur.role.code === input.roleCode);
+
+      if (!alreadyHasRole) {
+        await assignRoleToUser(existing.requesterId, targetRole.id, tenantId, "global");
+      }
+
+      // Mark the request as approved if still pending
+      if (existing.status === "pending") {
+        await db
+          .update(accessRequests)
+          .set({
+            status: "approved",
+            resolvedById: user.id,
+            resolvedAt: new Date(),
+          })
+          .where(eq(accessRequests.id, input.requestId));
+      }
+
+      // Send approval email (non-blocking)
+      if (existing.requesterEmail) {
+        void sendResolutionEmail({
+          requesterEmail: existing.requesterEmail,
+          requesterName: existing.requesterName ?? "Team Member",
+          stageName: humaniseStage(existing.targetStage),
+          resolution: "approved",
+          adminNotes: `The ${targetRole.name} (${input.roleCode}) role has been granted to your account. You can now advance deals past the ${humaniseStage(existing.targetStage)} stage.`,
+        });
+      }
+
+      return {
+        success: true,
+        requestId: input.requestId,
+        roleGranted: input.roleCode,
+        alreadyHadRole: alreadyHasRole,
+      };
     }),
 
   /**

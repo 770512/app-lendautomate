@@ -794,6 +794,9 @@ const tenantsRouter = router({
       // AI Scoring alert thresholds
       leadQualScoreAlertThreshold: z.number().int().min(1).max(10).optional(),
       loanRiskScoreAlertThreshold: z.number().int().min(1).max(10).optional(),
+      // Round 5g: Preset auto-renewal policy
+      // 0 = disabled; N = auto-renew shared presets expiring within 24h if used >= N times in past 30 days
+      presetAutoRenewThreshold: z.number().int().min(0).max(1000).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, suggestionDebounceMs, ...rest } = input;

@@ -378,6 +378,84 @@ export const filterPresetsRouter = router({
       }));
     }),
 
+  /**
+   * Usage heatmap: returns per-day-of-week and per-hour-of-day use counts
+   * for a specific preset over the last N days (default 90).
+   * Used by the TopPresetsLeaderboard to render a calendar-style heatmap.
+   */
+  getUsageHeatmap: protectedProcedure
+    .input(
+      z.object({
+        presetId: z.number().int().positive(),
+        days: z.number().int().min(7).max(365).default(90),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+
+      const db = await getDb();
+      const cutoff = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
+
+      // Verify the preset belongs to this tenant
+      const [preset] = await db
+        .select({ id: filterPresets.id })
+        .from(filterPresets)
+        .where(and(eq(filterPresets.id, input.presetId), eq(filterPresets.tenantId, tenantId)))
+        .limit(1);
+
+      if (!preset) throw new TRPCError({ code: "NOT_FOUND" });
+
+      // Aggregate by day-of-week (0=Sun … 6=Sat) using DAYOFWEEK (MySQL: 1=Sun, 7=Sat → subtract 1)
+      const byDow = await db
+        .select({
+          dow: sql<number>`DAYOFWEEK(${filterPresetUses.createdAt}) - 1`.as("dow"),
+          count: count(filterPresetUses.id).as("count"),
+        })
+        .from(filterPresetUses)
+        .where(
+          and(
+            eq(filterPresetUses.presetId, input.presetId),
+            gte(filterPresetUses.createdAt, cutoff)
+          )
+        )
+        .groupBy(sql`DAYOFWEEK(${filterPresetUses.createdAt})`);
+
+      // Aggregate by hour-of-day (0–23)
+      const byHour = await db
+        .select({
+          hour: sql<number>`HOUR(${filterPresetUses.createdAt})`.as("hour"),
+          count: count(filterPresetUses.id).as("count"),
+        })
+        .from(filterPresetUses)
+        .where(
+          and(
+            eq(filterPresetUses.presetId, input.presetId),
+            gte(filterPresetUses.createdAt, cutoff)
+          )
+        )
+        .groupBy(sql`HOUR(${filterPresetUses.createdAt})`);
+
+      // Build full 7-slot DOW array (0–6) and 24-slot hour array (0–23)
+      const dowMap = new Map(byDow.map((r) => [Number(r.dow), Number(r.count)]));
+      const hourMap = new Map(byHour.map((r) => [Number(r.hour), Number(r.count)]));
+
+      const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      const dowData = DAYS.map((label, i) => ({ label, count: dowMap.get(i) ?? 0 }));
+      const hourData = Array.from({ length: 24 }, (_, h) => ({
+        label: h === 0 ? "12am" : h < 12 ? `${h}am` : h === 12 ? "12pm" : `${h - 12}pm`,
+        count: hourMap.get(h) ?? 0,
+      }));
+
+      return {
+        presetId: input.presetId,
+        days: input.days,
+        totalUses: byDow.reduce((s, r) => s + Number(r.count), 0),
+        byDayOfWeek: dowData,
+        byHourOfDay: hourData,
+      };
+    }),
+
   /** Delete a preset (only the owner can delete). */
   delete: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
