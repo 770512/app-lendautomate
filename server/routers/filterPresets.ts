@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { filterPresets, filterPresetUses, userRoles } from "../../drizzle/schema";
-import { eq, and, or, sql, inArray, desc, count } from "drizzle-orm";
+import { eq, and, or, sql, inArray, desc, count, gte } from "drizzle-orm";
 import { users } from "../../drizzle/schema";
 
 /**
@@ -314,6 +314,11 @@ export const filterPresetsRouter = router({
       z.object({
         limit: z.number().int().min(1).max(50).default(10),
         page: z.enum(["loans", "deals", "all"]).default("all"),
+        /**
+         * Time-range window in days.
+         * 7 = last 7 days, 30 = last 30 days, 90 = last 90 days, 0 = all time.
+         */
+        days: z.number().int().min(0).max(365).default(0),
       })
     )
     .query(async ({ ctx, input }) => {
@@ -322,10 +327,21 @@ export const filterPresetsRouter = router({
 
       const db = await getDb();
 
-      const conditions = [eq(filterPresets.tenantId, tenantId)];
+      const presetConditions = [eq(filterPresets.tenantId, tenantId)];
       if (input.page !== "all") {
-        conditions.push(eq(filterPresets.page, input.page));
+        presetConditions.push(eq(filterPresets.page, input.page));
       }
+
+      // Build time-range filter on filter_preset_uses.createdAt
+      const usageConditions = input.days > 0
+        ? [gte(filterPresetUses.createdAt, new Date(Date.now() - input.days * 24 * 60 * 60 * 1000))]
+        : [];
+
+      // When a time-range is active we need to count only uses within the window.
+      // We achieve this with a conditional count: COUNT(CASE WHEN uses.created_at >= cutoff THEN 1 END)
+      const useCountExpr = input.days > 0
+        ? sql<number>`COUNT(CASE WHEN ${filterPresetUses.createdAt} >= ${new Date(Date.now() - input.days * 24 * 60 * 60 * 1000)} THEN 1 END)`.as("use_count")
+        : count(filterPresetUses.id);
 
       const rows = await db
         .select({
@@ -336,12 +352,12 @@ export const filterPresetsRouter = router({
           expiresAt: filterPresets.expiresAt,
           ownerName: users.name,
           ownerEmail: users.email,
-          useCount: count(filterPresetUses.id),
+          useCount: useCountExpr,
         })
         .from(filterPresets)
         .leftJoin(filterPresetUses, eq(filterPresets.id, filterPresetUses.presetId))
         .leftJoin(users, eq(filterPresets.userId, users.id))
-        .where(and(...conditions))
+        .where(and(...presetConditions))
         .groupBy(
           filterPresets.id,
           filterPresets.name,
@@ -351,10 +367,15 @@ export const filterPresetsRouter = router({
           users.name,
           users.email
         )
-        .orderBy(desc(count(filterPresetUses.id)))
+        .orderBy(desc(useCountExpr))
         .limit(input.limit);
 
-      return rows.map((r, i) => ({ ...r, rank: i + 1 }));
+      return rows.map((r, i) => ({
+        ...r,
+        useCount: Number(r.useCount),
+        rank: i + 1,
+        timeRangeDays: input.days,
+      }));
     }),
 
   /** Delete a preset (only the owner can delete). */

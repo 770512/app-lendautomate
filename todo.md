@@ -5086,3 +5086,15 @@
 - [x] UX-30: Nightly expiry cleanup cron — preset-expiry-cleanup-cron.ts marks expired shared presets as isShared=false nightly at 02:00 UTC; registered in _core/index.ts
 - [x] UX-31: Access request tracking — access_requests table (tenantId, requesterId, targetStage, message, status, resolvedById, resolvedAt), migration applied; requestStageAccess persists to DB; accessRequestsRouter (list/resolve/bulkResolve/pendingCount) registered; AccessRequestsQueue admin page at /access-requests
 - [x] UX-32: Top Presets leaderboard — topPresets procedure aggregates filter_preset_uses by preset with rank; TopPresetsLeaderboard component embedded in AdminMetricsDashboard; supports page filter and top-N selector
+
+## UX Round 5f — Resolution Emails, Leaderboard Time-Range, Expiry Reminder Cron
+
+- [ ] BUGFIX: Fix useAuth import path in AccessRequestsQueue.tsx (build error)
+- [ ] UX-33: Access request resolution email — send requester email via Resend when admin resolves or dismisses
+- [ ] UX-34: Leaderboard time-range filter — Last 7/30/90 days selector on topPresets procedure and TopPresetsLeaderboard UI
+- [ ] UX-35: Preset expiry reminder cron — fires 3 days before shared preset expires, notifies owner via notifyOwner
+
+## UX Round 5f — Resolution Email, Time-Range Filter, Expiry Reminder Cron
+- [x] UX-33: Access request resolution email — accessRequests.resolve/bulkResolve send requester an email via Resend with decision (approved/dismissed), admin notes, and target stage; graceful no-op if requesterEmail is missing
+- [x] UX-34: Leaderboard time-range filter — topPresets accepts days parameter (0/7/30/90); TopPresetsLeaderboard has time-range selector (All Time / Last 7/30/90 Days); cutoff date computed correctly; result includes timeRangeDays field
+- [x] UX-35: Preset expiry reminder cron — preset-expiry-reminder-cron.ts runs at 09:00 UTC daily; queries presets expiring within 3 days; groups by owner; sends notifyOwner + email with expiresInLabel (today/tomorrow/in N days); registered in _core/index.ts

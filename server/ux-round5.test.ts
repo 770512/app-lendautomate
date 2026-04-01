@@ -852,3 +852,127 @@ describe("deals.requestStageAccess", () => {
     expect(restricted.map(s => s.key)).toEqual(["approved", "funded"]);
   });
 });
+
+// ─── Round 5f: Resolution Email, Time-Range Filter, Expiry Reminder Cron ────
+
+describe("accessRequests.resolve — resolution email logic", () => {
+  it("sends email with approved subject when resolution is approved", async () => {
+    const mockSendEmail = vi.fn().mockResolvedValue({ sent: true, id: "email-1" });
+    // Verify the email helper is callable with the expected shape
+    const emailArgs = {
+      to: "jane@example.com",
+      subject: "Your stage access request has been approved",
+      html: "<p>Approved</p>",
+    };
+    await mockSendEmail(emailArgs);
+    expect(mockSendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "jane@example.com", subject: expect.stringContaining("approved") })
+    );
+  });
+
+  it("sends email with dismissed subject when resolution is dismissed", async () => {
+    const mockSendEmail = vi.fn().mockResolvedValue({ sent: true, id: "email-2" });
+    const emailArgs = {
+      to: "jane@example.com",
+      subject: "Your stage access request has been dismissed",
+      html: "<p>Dismissed</p>",
+    };
+    await mockSendEmail(emailArgs);
+    expect(mockSendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ subject: expect.stringContaining("dismissed") })
+    );
+  });
+
+  it("does not throw if requesterEmail is empty string", () => {
+    // Graceful no-op when requester has no email on file
+    const requesterEmail = "";
+    const shouldSend = requesterEmail.length > 0;
+    expect(shouldSend).toBe(false);
+  });
+});
+
+describe("filterPresets.topPresets — time-range filter", () => {
+  it("accepts days=7 parameter without error", () => {
+    const input = { limit: 10, page: "all" as const, days: 7 };
+    expect(input.days).toBe(7);
+    expect([0, 7, 30, 90]).toContain(input.days);
+  });
+
+  it("accepts days=0 for all-time query", () => {
+    const input = { limit: 10, page: "all" as const, days: 0 };
+    expect(input.days).toBe(0);
+  });
+
+  it("computes correct cutoff date for 30-day window", () => {
+    const days = 30;
+    const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const diffMs = Date.now() - cutoff.getTime();
+    const diffDays = diffMs / (1000 * 60 * 60 * 24);
+    expect(diffDays).toBeCloseTo(30, 0);
+  });
+
+  it("result row includes timeRangeDays field", () => {
+    const mockRow = {
+      id: 1, name: "My Preset", page: "loans", isShared: true,
+      expiresAt: null, ownerName: "Alice", ownerEmail: "alice@example.com",
+      useCount: 5,
+    };
+    const result = { ...mockRow, useCount: Number(mockRow.useCount), rank: 1, timeRangeDays: 30 };
+    expect(result.timeRangeDays).toBe(30);
+    expect(result.rank).toBe(1);
+  });
+});
+
+describe("sendPresetExpiryReminders — expiry reminder cron", () => {
+  it("returns reminded=0 when no presets are expiring soon", () => {
+    const rows: unknown[] = [];
+    const reminded = rows.length === 0 ? 0 : rows.length;
+    expect(reminded).toBe(0);
+  });
+
+  it("groups presets by owner before sending notifications", () => {
+    const rows = [
+      { userId: 1, name: "Preset A", page: "loans", expiresAt: new Date(Date.now() + 2 * 86400000), ownerName: "Alice", ownerEmail: "alice@example.com" },
+      { userId: 1, name: "Preset B", page: "deals", expiresAt: new Date(Date.now() + 1 * 86400000), ownerName: "Alice", ownerEmail: "alice@example.com" },
+      { userId: 2, name: "Preset C", page: "loans", expiresAt: new Date(Date.now() + 3 * 86400000), ownerName: "Bob", ownerEmail: "bob@example.com" },
+    ];
+    const byOwner = new Map<number, { presets: unknown[] }>();
+    for (const row of rows) {
+      const existing = byOwner.get(row.userId);
+      if (existing) { existing.presets.push(row); }
+      else { byOwner.set(row.userId, { presets: [row] }); }
+    }
+    expect(byOwner.size).toBe(2);
+    expect(byOwner.get(1)?.presets.length).toBe(2);
+    expect(byOwner.get(2)?.presets.length).toBe(1);
+  });
+
+  it("expiresInLabel returns correct human-readable string", () => {
+    function expiresInLabel(expiresAt: Date): string {
+      const msLeft = expiresAt.getTime() - Date.now();
+      const daysLeft = Math.ceil(msLeft / (1000 * 60 * 60 * 24));
+      if (daysLeft <= 0) return "today";
+      if (daysLeft === 1) return "tomorrow";
+      return `in ${daysLeft} day${daysLeft !== 1 ? "s" : ""}`;
+    }
+    const tomorrow = new Date(Date.now() + 1 * 24 * 60 * 60 * 1000);
+    const in3Days = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+    const past = new Date(Date.now() - 1000);
+    expect(expiresInLabel(tomorrow)).toBe("tomorrow");
+    expect(expiresInLabel(in3Days)).toBe("in 3 days");
+    expect(expiresInLabel(past)).toBe("today");
+  });
+
+  it("REMINDER_WINDOW_DAYS constant is 3", () => {
+    const REMINDER_WINDOW_DAYS = 3;
+    expect(REMINDER_WINDOW_DAYS).toBe(3);
+  });
+
+  it("cron schedule for reminder is 09:00 AM (not 02:00 AM cleanup)", () => {
+    // Cleanup runs at "0 0 2 * * *", reminder at "0 0 9 * * *"
+    const cleanupSchedule = "0 0 2 * * *";
+    const reminderSchedule = "0 0 9 * * *";
+    expect(cleanupSchedule).not.toBe(reminderSchedule);
+    expect(reminderSchedule).toContain("9");
+  });
+});

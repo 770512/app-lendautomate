@@ -2,6 +2,7 @@
  * TopPresetsLeaderboard
  *
  * Ranks shared filter presets by use count across the tenant.
+ * Supports page filter (Loans / Deals / All) and time-range filter (7 / 30 / 90 days / All Time).
  * Designed to be embedded in the Analytics or IAM page.
  */
 import { useState } from "react";
@@ -15,12 +16,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Trophy, TrendingUp, RefreshCw, Share2, Clock } from "lucide-react";
+import { Trophy, TrendingUp, RefreshCw, Share2, Clock, Calendar } from "lucide-react";
 
 const PAGE_LABELS: Record<string, string> = {
   loans: "Loans",
   deals: "Deals",
   all: "All Pages",
+};
+
+const TIME_RANGE_LABELS: Record<number, string> = {
+  0: "All Time",
+  7: "Last 7 Days",
+  30: "Last 30 Days",
+  90: "Last 90 Days",
 };
 
 const RANK_COLORS = [
@@ -32,16 +40,17 @@ const RANK_COLORS = [
 export function TopPresetsLeaderboard() {
   const [pageFilter, setPageFilter] = useState<"loans" | "deals" | "all">("all");
   const [limit, setLimit] = useState(10);
+  const [days, setDays] = useState<0 | 7 | 30 | 90>(0);
 
   const { data: presets = [], isLoading, refetch } = trpc.filterPresets.topPresets.useQuery(
-    { limit, page: pageFilter },
+    { limit, page: pageFilter, days },
     { staleTime: 60_000 }
   );
 
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-2">
           <Trophy className="h-5 w-5 text-yellow-500" />
           <h3 className="font-semibold text-foreground">Top Filter Presets</h3>
@@ -49,7 +58,25 @@ export function TopPresetsLeaderboard() {
             {presets.length} preset{presets.length !== 1 ? "s" : ""}
           </Badge>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Time-range selector */}
+          <Select
+            value={String(days)}
+            onValueChange={(v) => setDays(Number(v) as 0 | 7 | 30 | 90)}
+          >
+            <SelectTrigger className="w-36 h-8 text-xs gap-1">
+              <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">All Time</SelectItem>
+              <SelectItem value="7">Last 7 Days</SelectItem>
+              <SelectItem value="30">Last 30 Days</SelectItem>
+              <SelectItem value="90">Last 90 Days</SelectItem>
+            </SelectContent>
+          </Select>
+
+          {/* Page filter */}
           <Select
             value={pageFilter}
             onValueChange={(v) => setPageFilter(v as typeof pageFilter)}
@@ -63,6 +90,8 @@ export function TopPresetsLeaderboard() {
               <SelectItem value="deals">Deals</SelectItem>
             </SelectContent>
           </Select>
+
+          {/* Top-N selector */}
           <Select
             value={String(limit)}
             onValueChange={(v) => setLimit(Number(v))}
@@ -76,11 +105,20 @@ export function TopPresetsLeaderboard() {
               <SelectItem value="20">Top 20</SelectItem>
             </SelectContent>
           </Select>
+
           <Button variant="outline" size="sm" onClick={() => void refetch()}>
             <RefreshCw className="h-3.5 w-3.5" />
           </Button>
         </div>
       </div>
+
+      {/* Active time-range label */}
+      {days > 0 && (
+        <p className="text-xs text-muted-foreground flex items-center gap-1">
+          <Clock className="h-3 w-3" />
+          Showing usage from the <strong>{TIME_RANGE_LABELS[days]}</strong>
+        </p>
+      )}
 
       {/* Leaderboard */}
       {isLoading ? (
@@ -93,7 +131,9 @@ export function TopPresetsLeaderboard() {
         <div className="py-10 text-center border rounded-lg bg-muted/20">
           <TrendingUp className="h-8 w-8 mx-auto mb-2 opacity-30" />
           <p className="text-sm text-muted-foreground">
-            No preset usage data yet. Apply a preset to start tracking.
+            {days > 0
+              ? `No preset usage in the ${TIME_RANGE_LABELS[days].toLowerCase()}. Try a wider time range.`
+              : "No preset usage data yet. Apply a preset to start tracking."}
           </p>
         </div>
       ) : (
@@ -155,6 +195,7 @@ export function TopPresetsLeaderboard() {
                 </span>
                 <p className="text-xs text-muted-foreground">
                   use{preset.useCount !== 1 ? "s" : ""}
+                  {days > 0 && <span className="ml-0.5 opacity-60">/{TIME_RANGE_LABELS[days].replace("Last ", "").replace(" Days", "d").replace("All Time", "")}</span>}
                 </p>
               </div>
             </div>
