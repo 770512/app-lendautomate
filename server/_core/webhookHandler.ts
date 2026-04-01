@@ -29,21 +29,40 @@ export function verifyDropboxSignature(
 }
 
 /**
- * Verify Resend webhook signature
- * Resend uses HMAC-SHA256 signature verification
+ * Verify Resend webhook signature using svix.
+ *
+ * Resend delivers webhooks via svix, which signs each request with three
+ * headers: `svix-id`, `svix-timestamp`, and `svix-signature`. The signing
+ * secret is the value shown in the Resend dashboard → Webhooks → Signing Secret
+ * (format: `whsec_...`).
+ *
+ * @param payload   Raw request body as a string (must be the exact bytes received)
+ * @param headers   Request headers object (must include svix-id, svix-timestamp, svix-signature)
+ * @param secret    Webhook signing secret (whsec_... from Resend dashboard)
+ * @returns true if the signature is valid, false otherwise
  */
 export function verifyResendSignature(
   payload: string,
-  signature: string,
+  headers: Record<string, string | string[] | undefined>,
   secret: string
 ): boolean {
   try {
-    const hash = createHmac("sha256", secret)
-      .update(payload)
-      .digest("base64");
-    return hash === signature;
+    const { Webhook } = require("svix");
+    const wh = new Webhook(secret);
+    // Normalise header values: svix expects plain strings
+    const normHeaders: Record<string, string> = {};
+    for (const key of ["svix-id", "svix-timestamp", "svix-signature"]) {
+      const val = headers[key];
+      if (Array.isArray(val)) {
+        normHeaders[key] = val[0] ?? "";
+      } else {
+        normHeaders[key] = val ?? "";
+      }
+    }
+    wh.verify(payload, normHeaders);
+    return true;
   } catch (error) {
-    console.error("Error verifying Resend signature:", error);
+    console.error("[ResendWebhook] Signature verification failed:", error);
     return false;
   }
 }

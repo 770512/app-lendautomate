@@ -5138,3 +5138,7 @@
 - [ ] UX-54: Delivery status tracking — add deliveryStatus column to audit_log_export_runs, wire Resend webhook to update it
 - [ ] UX-55: Retry failed exports — add Retry button to error rows in Export Run History table
 - [ ] UX-56: SLA breach deep link — include deep link to access request detail page in requester SLA breach email
+
+## UX Round 5N — Resend Webhook Signature Verification
+
+- [x] UX-57: Resend webhook svix signature verification — replace HMAC-SHA256 with svix Webhook.verify(), add raw body middleware in index.ts, add RESEND_WEBHOOK_SECRET env var

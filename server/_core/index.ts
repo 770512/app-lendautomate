@@ -103,6 +103,16 @@ async function startServer() {
   // Initialize WebSocket server for real-time notifications
   const io = initializeWebSocket(server);
   console.log("[WebSocket] Server initialized");
+  // Resend webhook — capture raw body BEFORE json body parser so svix can verify the signature.
+  // express.raw() buffers the body as a Buffer; we store the UTF-8 string on req.rawBody
+  // and then parse it back to JSON so the rest of the handler can use req.body normally.
+  app.use("/api/webhooks/resend", express.raw({ type: "application/json" }), (req: any, _res: any, next: any) => {
+    if (Buffer.isBuffer(req.body)) {
+      req.rawBody = req.body.toString("utf8");
+      try { req.body = JSON.parse(req.rawBody); } catch { /* keep as Buffer */ }
+    }
+    next();
+  });
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));

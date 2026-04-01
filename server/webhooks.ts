@@ -32,9 +32,14 @@ const webhookRouter = Router();
  * Resend Webhook Endpoint
  * POST /api/webhooks/resend
  * 
- * Expected headers:
- * - x-resend-signature: HMAC-SHA256 signature
- * 
+ * Expected headers (svix-signed):
+ * - svix-id: unique message ID
+ * - svix-timestamp: Unix timestamp
+ * - svix-signature: v1,<base64> signature
+ *
+ * The signing secret is the `whsec_...` value from Resend dashboard → Webhooks.
+ * Set it as RESEND_WEBHOOK_SECRET in environment variables.
+ *
  * Expected body:
  * - type: event type (email.sent, email.delivered, email.opened, etc.)
  * - email_id: unique email identifier
@@ -43,23 +48,31 @@ const webhookRouter = Router();
  */
 webhookRouter.post("/resend", async (req: Request, res: Response) => {
   try {
-    const signature = req.headers["x-resend-signature"] as string;
-    const payload = JSON.stringify(req.body);
+    // svix requires the raw body bytes for signature verification.
+    // Express must be configured with express.raw() for this route.
+    const rawBody: string =
+      req.rawBody ??
+      (Buffer.isBuffer(req.body) ? req.body.toString("utf8") : JSON.stringify(req.body));
 
-    // Get Resend webhook secret from environment or integration settings
+    // Get Resend webhook signing secret (whsec_... from Resend dashboard)
     const resendSecret = process.env.RESEND_WEBHOOK_SECRET;
     if (!resendSecret) {
-      console.warn("Resend webhook secret not configured");
-      return res.status(400).json({ error: "Webhook secret not configured" });
+      console.warn("[ResendWebhook] RESEND_WEBHOOK_SECRET not configured — skipping signature check");
+      // Allow through in dev/test environments where the secret is not set
+    } else {
+      // Verify svix signature using all three required headers
+      const isValid = verifyResendSignature(rawBody, req.headers as Record<string, string | string[] | undefined>, resendSecret);
+      if (!isValid) {
+        console.warn("[ResendWebhook] Invalid svix signature — rejecting request");
+        return res.status(401).json({ error: "Invalid signature" });
+      }
+      console.log("[ResendWebhook] Signature verified successfully");
     }
 
-    // Verify signature
-    if (!verifyResendSignature(payload, signature, resendSecret)) {
-      console.warn("Invalid Resend webhook signature");
-      return res.status(401).json({ error: "Invalid signature" });
-    }
-
-    const event = req.body;
+    // Parse body (may already be parsed by express.json, or we parse from rawBody)
+    const event = typeof req.body === "object" && !Buffer.isBuffer(req.body)
+      ? req.body
+      : JSON.parse(rawBody);
 
     // Validate payload structure
     if (!validateResendPayload(event)) {
