@@ -63,8 +63,14 @@ export function registerAuditLogExportSSE(app: Express): void {
     // ── Parse query params ────────────────────────────────────────────────────
     const startDate = req.query.startDate ? new Date(String(req.query.startDate)) : undefined;
     const endDate = req.query.endDate ? new Date(String(req.query.endDate)) : undefined;
-    const typeFilter = req.query.typeFilter ? String(req.query.typeFilter) : undefined;
+    // typeFilter accepts either the legacy 'typeFilter' param or the newer 'entityType' param
+    const typeFilter = req.query.entityType
+      ? String(req.query.entityType)
+      : req.query.typeFilter
+      ? String(req.query.typeFilter)
+      : undefined;
     const searchQuery = req.query.searchQuery ? String(req.query.searchQuery) : undefined;
+    const actionFilter = req.query.action ? String(req.query.action) : undefined;
 
     // ── SSE headers ───────────────────────────────────────────────────────────
     res.setHeader("Content-Type", "text/event-stream");
@@ -116,6 +122,7 @@ export function registerAuditLogExportSSE(app: Express): void {
           typeFilter,
           searchQuery,
           0,           // cursor starts at 0; the function paginates internally
+          actionFilter,
         );
       } finally {
         clearInterval(heartbeat);

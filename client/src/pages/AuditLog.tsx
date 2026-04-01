@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useCallback } from "react";
 import { trpc } from "@/lib/trpc";
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -9,8 +9,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
-import { Activity, RefreshCw, Loader2, Eye, Zap, Download, ShieldCheck } from "lucide-react";
+import { Activity, RefreshCw, Loader2, Eye, Zap, Download, ShieldCheck, X } from "lucide-react";
 import { PageSkeleton } from '@/components/PageSkeleton';
 
 const ACTION_COLORS: Record<string, string> = {
@@ -42,36 +43,29 @@ const ACCESS_REQUEST_FILTERS = [
   { label: "Role Granted", entityType: "access_request", action: "ACCESS_REQUEST_ROLE_GRANTED", color: "bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200" },
 ];
 
+/** SSE export state */
+interface ExportState {
+  status: "idle" | "running" | "done" | "error";
+  percent: number | null;
+  message: string;
+  totalRows: number | null;
+}
+
 export default function AuditLog() {
   const { localUser } = useLocalAuth();
   const [page, setPage] = useState(1);
   const [entityType, setEntityType] = useState<string>("");
   const [action, setAction] = useState<string>("");
   const [selectedLog, setSelectedLog] = useState<Record<string, unknown> | null>(null);
+  const [exportState, setExportState] = useState<ExportState>({
+    status: "idle",
+    percent: null,
+    message: "",
+    totalRows: null,
+  });
+  const esRef = useRef<EventSource | null>(null);
 
   const tenantId = localUser?.tenantId ?? 1;
-
-  const exportCsv = trpc.audit.exportCsv.useMutation({
-    onSuccess: ({ csv, count }) => {
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      const ts = new Date().toISOString().slice(0, 10);
-      // Build a filter-aware filename so users know what was exported
-      const filterSlug = entityType
-        ? `${entityType}${action ? `-${action}` : ""}-`
-        : "";
-      a.href = url;
-      a.download = `audit-log-${filterSlug}${ts}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-      const filterDesc = entityType
-        ? ` (filtered: ${entityType}${action ? ` / ${action}` : ""})`
-        : "";
-      toast.success(`Exported ${count} audit event${count !== 1 ? "s" : ""}${filterDesc}`);
-    },
-    onError: () => toast.error("Export failed"),
-  });
 
   const { data, isLoading, refetch } = trpc.audit.list.useQuery({
     tenantId,
@@ -93,6 +87,117 @@ export default function AuditLog() {
     setPage(1);
   }
 
+  /**
+   * Stream the CSV export via the SSE endpoint.
+   * Uses EventSource for streaming progress, then triggers a browser download
+   * when the "done" event arrives with the base64-encoded CSV.
+   */
+  const startSseExport = useCallback(() => {
+    // Close any existing SSE connection
+    if (esRef.current) {
+      esRef.current.close();
+      esRef.current = null;
+    }
+
+    setExportState({ status: "running", percent: 0, message: "Starting export...", totalRows: null });
+
+    // Build the SSE URL with active filters
+    const params = new URLSearchParams();
+    if (entityType) params.set("entityType", entityType);
+    if (action) params.set("action", action);
+
+    const sseUrl = `/api/audit-log-export-progress${params.toString() ? `?${params.toString()}` : ""}`;
+    const es = new EventSource(sseUrl, { withCredentials: true });
+    esRef.current = es;
+
+    es.addEventListener("progress", (e) => {
+      try {
+        const d = JSON.parse(e.data) as { percent: number | null; processed: number | null; total: number | null; message: string };
+        setExportState((prev) => ({
+          ...prev,
+          status: "running",
+          percent: d.percent ?? prev.percent,
+          message: d.message ?? "Exporting...",
+        }));
+      } catch {
+        // ignore parse errors
+      }
+    });
+
+    es.addEventListener("done", (e) => {
+      try {
+        const d = JSON.parse(e.data) as { csv: string; totalRows: number };
+        es.close();
+        esRef.current = null;
+
+        // Decode base64 CSV and trigger download
+        const csvText = atob(d.csv);
+        const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        const ts = new Date().toISOString().slice(0, 10);
+        const filterSlug = entityType
+          ? `${entityType}${action ? `-${action}` : ""}-`
+          : "";
+        a.href = url;
+        a.download = `audit-log-${filterSlug}${ts}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+
+        setExportState({ status: "done", percent: 100, message: `Exported ${d.totalRows} row${d.totalRows !== 1 ? "s" : ""}`, totalRows: d.totalRows });
+
+        const filterDesc = entityType
+          ? ` (filtered: ${entityType}${action ? ` / ${action}` : ""})`
+          : "";
+        toast.success(`Exported ${d.totalRows} audit event${d.totalRows !== 1 ? "s" : ""}${filterDesc}`);
+
+        // Reset to idle after 3 seconds
+        setTimeout(() => setExportState({ status: "idle", percent: null, message: "", totalRows: null }), 3000);
+      } catch {
+        setExportState({ status: "error", percent: null, message: "Failed to decode export", totalRows: null });
+        toast.error("Export failed — could not decode CSV");
+      }
+    });
+
+    es.addEventListener("error", (e) => {
+      try {
+        const d = JSON.parse((e as MessageEvent).data ?? "{}") as { message?: string };
+        const msg = d.message ?? "Export failed";
+        setExportState({ status: "error", percent: null, message: msg, totalRows: null });
+        toast.error(msg);
+      } catch {
+        setExportState({ status: "error", percent: null, message: "Export failed", totalRows: null });
+        toast.error("Export failed");
+      }
+      es.close();
+      esRef.current = null;
+    });
+
+    // Handle connection errors (e.g. network drop, 401)
+    es.onerror = () => {
+      if (es.readyState === EventSource.CLOSED) {
+        // Only show error if we haven't already completed
+        setExportState((prev) => {
+          if (prev.status === "running") {
+            toast.error("Export connection lost");
+            return { status: "error", percent: null, message: "Connection lost", totalRows: null };
+          }
+          return prev;
+        });
+        esRef.current = null;
+      }
+    };
+  }, [entityType, action]);
+
+  const cancelExport = useCallback(() => {
+    if (esRef.current) {
+      esRef.current.close();
+      esRef.current = null;
+    }
+    setExportState({ status: "idle", percent: null, message: "", totalRows: null });
+    toast.info("Export cancelled");
+  }, []);
+
   const logs = data?.data ?? [];
   const total = data?.total ?? 0;
 
@@ -109,17 +214,52 @@ export default function AuditLog() {
           <Button variant="outline" size="sm" onClick={() => refetch()}>
             <RefreshCw className="w-4 h-4 mr-2" />Refresh
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={exportCsv.isPending}
-            onClick={() => exportCsv.mutate({ tenantId, entityType: entityType || undefined, action: action || undefined })}
-          >
-            {exportCsv.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
-            Download CSV
-          </Button>
+          {exportState.status === "running" ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={cancelExport}
+              className="text-destructive border-destructive/40 hover:bg-destructive/10"
+            >
+              <X className="w-4 h-4 mr-2" />
+              Cancel
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={exportState.status === "running"}
+              onClick={startSseExport}
+            >
+              <Download className="w-4 h-4 mr-2" />
+              Download CSV
+            </Button>
+          )}
         </div>
       </div>
+
+      {/* SSE Export progress bar */}
+      {(exportState.status === "running" || exportState.status === "done") && (
+        <Card className="border shadow-sm">
+          <CardContent className="p-4">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground flex items-center gap-2">
+                  {exportState.status === "running" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {exportState.message}
+                </span>
+                {exportState.percent !== null && (
+                  <span className="text-xs font-medium tabular-nums">{exportState.percent}%</span>
+                )}
+              </div>
+              <Progress
+                value={exportState.percent ?? 0}
+                className="h-1.5"
+              />
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Quick-filter presets */}
       <div className="flex flex-wrap gap-2">

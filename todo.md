@@ -5120,3 +5120,9 @@
 - [x] UX-45: SLA escalation cron — fire notifyOwner when access requests cross the 3-day pending threshold
 - [x] UX-46: Audit Log CSV filter — extend Download CSV to pass active entityType and action filters
 - [x] UX-47: Dashboard widget — add Pending Access Requests count card to Admin Dashboard
+
+## UX Round 5k — SLA Tenant Setting, Overdue Badge, Audit CSV Streaming
+
+- [x] UX-48: SLA threshold as tenant setting — expose access_request_sla_days in tenant_settings, update SLA cron to read per-tenant value
+- [x] UX-49: Overdue badge on Access Requests queue — red "Overdue" badge on rows pending beyond tenant SLA threshold
+- [x] UX-50: Audit Log CSV streaming — replace synchronous exportCsv mutation with SSE export endpoint for large exports

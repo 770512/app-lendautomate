@@ -441,6 +441,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   // When a shared preset is 1 day from expiry, auto-renew it if it has been applied
   // at least this many times in the past 30 days. Set to 0 to disable auto-renewal.
   presetAutoRenewThreshold: int("presetAutoRenewThreshold").notNull().default(0),
+  // UX-48 (Round 5k): Access Request SLA threshold — pending requests older than this many days trigger the daily escalation alert
+  accessRequestSlaDays: int("accessRequestSlaDays").notNull().default(3),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

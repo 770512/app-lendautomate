@@ -2,21 +2,21 @@
  * access-request-sla-escalation-cron.ts
  *
  * Daily cron that queries access_requests where status='pending' and the
- * request was created 3 or more days ago, then fires a notifyOwner alert
- * to the platform owner for each overdue request so admins can act promptly.
+ * request was created N or more days ago (N = tenant's accessRequestSlaDays setting,
+ * default 3), then fires a notifyOwner alert and emails all admin users of that tenant.
  *
- * Runs every day at 08:00 AM server time (after the preset cleanup cron).
+ * Runs every day at 08:00 AM server time.
  *
- * UX-45 — Round 5j
+ * UX-45 (Round 5j) — updated UX-48 (Round 5k) to use per-tenant SLA threshold.
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { accessRequests } from "../drizzle/schema";
-import { users } from "../drizzle/schema";
+import { accessRequests, users, tenantSettings } from "../drizzle/schema";
 import { and, eq, lte } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import { sendEmail } from "./_core/email";
 
+/** Global fallback — used when a tenant has no explicit setting. */
 export const ACCESS_REQUEST_SLA_DAYS = 3;
 
 /**
@@ -34,6 +34,7 @@ export function buildOverdueLabel(createdAt: Date): string {
  * Build the escalation email HTML for admins.
  */
 function buildEscalationEmailHtml(opts: {
+  slaDays: number;
   requests: Array<{
     id: number;
     targetStage: string;
@@ -42,7 +43,7 @@ function buildEscalationEmailHtml(opts: {
     message: string | null;
   }>;
 }): string {
-  const { requests } = opts;
+  const { slaDays, requests } = opts;
   const rows = requests
     .map(
       (r) =>
@@ -70,7 +71,7 @@ function buildEscalationEmailHtml(opts: {
         <!-- Body -->
         <tr><td style="padding:32px 24px 8px;color:#111827;font-size:16px;line-height:1.6;">
           The following access request${requests.length !== 1 ? "s have" : " has"} been pending for
-          <strong>${ACCESS_REQUEST_SLA_DAYS}+ days</strong> without a decision.
+          <strong>${slaDays}+ days</strong> without a decision.
           Please review and resolve them to keep the team unblocked.
         </td></tr>
         <!-- Request table -->
@@ -105,8 +106,21 @@ function buildEscalationEmailHtml(opts: {
 }
 
 /**
- * Find access requests that have been pending for ACCESS_REQUEST_SLA_DAYS or more
- * and notify admins via in-app notification and email.
+ * Fetch the per-tenant SLA threshold (falls back to ACCESS_REQUEST_SLA_DAYS if not set).
+ */
+async function getTenantSlaDays(db: Awaited<ReturnType<typeof getDb>>, tenantId: number): Promise<number> {
+  if (!db) return ACCESS_REQUEST_SLA_DAYS;
+  const rows = await db
+    .select({ accessRequestSlaDays: tenantSettings.accessRequestSlaDays })
+    .from(tenantSettings)
+    .where(eq(tenantSettings.tenantId, tenantId))
+    .limit(1);
+  return rows[0]?.accessRequestSlaDays ?? ACCESS_REQUEST_SLA_DAYS;
+}
+
+/**
+ * Find access requests that have been pending for the tenant's configured SLA threshold
+ * (or the global default) and notify admins via in-app notification and email.
  */
 export async function runAccessRequestSlaEscalation(): Promise<{ escalated: number }> {
   const db = await getDb();
@@ -115,9 +129,11 @@ export async function runAccessRequestSlaEscalation(): Promise<{ escalated: numb
     return { escalated: 0 };
   }
 
-  const cutoff = new Date(Date.now() - ACCESS_REQUEST_SLA_DAYS * 24 * 60 * 60 * 1000);
+  // Use the global default cutoff to fetch all potentially overdue requests.
+  // We then re-check per-tenant thresholds below.
+  const globalCutoff = new Date(Date.now() - ACCESS_REQUEST_SLA_DAYS * 24 * 60 * 60 * 1000);
 
-  // Fetch all pending requests older than the SLA threshold, with requester info
+  // Fetch all pending requests older than the global SLA threshold, with requester info
   const rows = await db
     .select({
       id: accessRequests.id,
@@ -133,7 +149,7 @@ export async function runAccessRequestSlaEscalation(): Promise<{ escalated: numb
     .where(
       and(
         eq(accessRequests.status, "pending"),
-        lte(accessRequests.createdAt, cutoff)
+        lte(accessRequests.createdAt, globalCutoff)
       )
     );
 
@@ -169,19 +185,26 @@ export async function runAccessRequestSlaEscalation(): Promise<{ escalated: numb
 
   let totalEscalated = 0;
 
-  for (const [tenantId, requests] of byTenant) {
+  for (const [tenantId, allRequests] of byTenant) {
+    // Fetch this tenant's configured SLA threshold
+    const slaDays = await getTenantSlaDays(db, tenantId);
+    const tenantCutoff = new Date(Date.now() - slaDays * 24 * 60 * 60 * 1000);
+
+    // Filter to only requests that exceed THIS tenant's threshold
+    const requests = allRequests.filter((r) => r.createdAt <= tenantCutoff);
+    if (requests.length === 0) continue;
+
     const count = requests.length;
     const stageList = requests.map((r) => r.targetStage.replace(/_/g, " ")).join(", ");
 
     // In-app notification to the platform owner
     await notifyOwner({
-      title: `SLA Alert: ${count} access request${count !== 1 ? "s" : ""} pending ${ACCESS_REQUEST_SLA_DAYS}+ days`,
-      content: `Tenant ${tenantId}: ${count} access request${count !== 1 ? "s" : ""} for stage${count !== 1 ? "s" : ""} [${stageList}] ${count !== 1 ? "have" : "has"} been pending for ${ACCESS_REQUEST_SLA_DAYS}+ days without resolution. Please review the Access Requests Queue.`,
+      title: `SLA Alert: ${count} access request${count !== 1 ? "s" : ""} pending ${slaDays}+ days`,
+      content: `Tenant ${tenantId}: ${count} access request${count !== 1 ? "s" : ""} for stage${count !== 1 ? "s" : ""} [${stageList}] ${count !== 1 ? "have" : "has"} been pending for ${slaDays}+ days without resolution. Please review the Access Requests Queue.`,
     });
 
     // Email all admin users of this tenant
     try {
-      const { tenants: tenantsTable } = await import("../drizzle/schema");
       const admins = await db
         .select({ email: users.email, name: users.name })
         .from(users)
@@ -192,13 +215,13 @@ export async function runAccessRequestSlaEscalation(): Promise<{ escalated: numb
           )
         );
 
-      const emailHtml = buildEscalationEmailHtml({ requests });
+      const emailHtml = buildEscalationEmailHtml({ slaDays, requests });
 
       for (const admin of admins) {
         if (!admin.email) continue;
         const result = await sendEmail({
           to: admin.email,
-          subject: `SLA Alert: ${count} access request${count !== 1 ? "s" : ""} pending ${ACCESS_REQUEST_SLA_DAYS}+ days`,
+          subject: `SLA Alert: ${count} access request${count !== 1 ? "s" : ""} pending ${slaDays}+ days`,
           html: emailHtml,
         });
         if (!result.sent) {
@@ -216,7 +239,7 @@ export async function runAccessRequestSlaEscalation(): Promise<{ escalated: numb
 
     totalEscalated += count;
     console.log(
-      `[AccessRequestSlaEscalationCron] Escalated ${count} overdue request(s) for tenant ${tenantId}.`
+      `[AccessRequestSlaEscalationCron] Escalated ${count} overdue request(s) for tenant ${tenantId} (SLA: ${slaDays} days).`
     );
   }
 

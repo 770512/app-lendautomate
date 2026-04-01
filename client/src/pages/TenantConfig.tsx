@@ -1086,7 +1086,7 @@ export default function TenantConfig() {
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
-  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5", paymentRequestSlaDays: "3", taskReminderHours: "24", screeningTaskReminderHours: "0", taskEscalationOverdueDays: "2", scheduleEscalationDigest: "off", hmdaCompletenessGoal: "95", hmdaFilingDeadline: "" });
+  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5", paymentRequestSlaDays: "3", accessRequestSlaDays: "3", taskReminderHours: "24", screeningTaskReminderHours: "0", taskEscalationOverdueDays: "2", scheduleEscalationDigest: "off", hmdaCompletenessGoal: "95", hmdaFilingDeadline: "" });
   const [supportSlaForm, setSupportSlaForm] = useState({ slaWarnHours: "24", slaEscalateHours: "72", supportAutoCloseDays: "7" });
   const supportSlaFormInitialised = useRef(false);
   const slaFormInitialised = useRef(false);
@@ -1165,6 +1165,7 @@ export default function TenantConfig() {
         scheduleEscalationDigest: (settings as any).scheduleEscalationDigest ?? "off",
         hmdaCompletenessGoal: (settings as any).hmdaCompletenessGoal != null ? String((settings as any).hmdaCompletenessGoal) : "95",
         hmdaFilingDeadline: (settings as any).hmdaFilingDeadline ?? "",
+        accessRequestSlaDays: (settings as any).accessRequestSlaDays != null ? String((settings as any).accessRequestSlaDays) : "3",
       });
     }
     if (settings && !feeReminderTemplateInitialised.current) {
@@ -1313,6 +1314,7 @@ export default function TenantConfig() {
       scheduleEscalationDigest: slaForm.scheduleEscalationDigest as "daily" | "weekly" | "off",
       hmdaCompletenessGoal: slaForm.hmdaCompletenessGoal !== "" ? Number(slaForm.hmdaCompletenessGoal) : undefined,
       hmdaFilingDeadline: slaForm.hmdaFilingDeadline || undefined,
+      accessRequestSlaDays: slaForm.accessRequestSlaDays !== "" ? Number(slaForm.accessRequestSlaDays) : undefined,
     });
   };
   const saveModificationExpirySettings = () => {
@@ -2912,6 +2914,32 @@ export default function TenantConfig() {
                     type="number" min={1} max={100} step={1} placeholder="e.g. 3" className="max-w-[160px]"
                     value={slaForm.ptpOverdueAlertThreshold}
                     onChange={e => setSlaForm(f => ({ ...f, ptpOverdueAlertThreshold: e.target.value }))}
+                  />
+                </div>
+                <div className="flex justify-end pt-1">
+                  <Button onClick={saveSlaSettings} disabled={updateSettings.isPending} size="sm">
+                    {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save</>}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+            {/* ── UX-48 (Round 5k): Access Request SLA ─────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-violet-500" />
+                  Access Request SLA
+                </CardTitle>
+                <CardDescription>Pending access requests older than this threshold trigger the daily SLA escalation alert and show an "Overdue" badge in the Access Requests queue.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="space-y-1.5">
+                  <Label>SLA Threshold (days)</Label>
+                  <p className="text-xs text-muted-foreground">Access requests with status "Pending" that are older than this many days will be flagged as overdue. Default is 3 days.</p>
+                  <Input
+                    type="number" min={1} max={90} step={1} placeholder="e.g. 3" className="max-w-[160px]"
+                    value={slaForm.accessRequestSlaDays}
+                    onChange={e => setSlaForm(f => ({ ...f, accessRequestSlaDays: e.target.value }))}
                   />
                 </div>
                 <div className="flex justify-end pt-1">

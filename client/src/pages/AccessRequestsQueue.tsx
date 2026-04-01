@@ -52,6 +52,14 @@ export default function AccessRequestsQueue() {
     { enabled: !!user }
   );
 
+  // Fetch the tenant's configured SLA threshold (falls back to 3 if not set)
+  const tenantId = (user as any)?.tenantId as number | undefined;
+  const { data: tenantSettings } = trpc.tenant.getSettings.useQuery(
+    { tenantId: tenantId! },
+    { enabled: !!tenantId }
+  );
+  const SLA_DAYS_TENANT: number = (tenantSettings as any)?.accessRequestSlaDays ?? 3;
+
   const resolveMutation = trpc.accessRequests.resolve.useMutation({
     onSuccess: (data) => {
       toast.success(
@@ -105,8 +113,8 @@ export default function AccessRequestsQueue() {
 
   const pendingRequests = requests.filter((r) => r.status === "pending");
 
-  /** Amber highlight threshold in days */
-  const SLA_DAYS = 3;
+  /** Per-tenant SLA threshold in days (from tenant settings, default 3) */
+  const SLA_DAYS = SLA_DAYS_TENANT;
   const allPendingSelected =
     pendingRequests.length > 0 &&
     selectedIds.length === pendingRequests.length;
@@ -216,6 +224,8 @@ export default function AccessRequestsQueue() {
               {requests.map((req) => {
                 const days = pendingDays(req.createdAt);
                 const isOverdue = req.status === "pending" && days >= SLA_DAYS;
+                // Compute a stricter "red" overdue threshold (same as SLA_DAYS for now)
+                const isRedOverdue = isOverdue;
                 return (
                 <TableRow
                   key={req.id}
@@ -251,9 +261,17 @@ export default function AccessRequestsQueue() {
                     </span>
                   </TableCell>
                   <TableCell>
-                    <Badge variant={STATUS_BADGE[req.status]?.variant ?? "outline"}>
-                      {STATUS_BADGE[req.status]?.label ?? req.status}
-                    </Badge>
+                    <div className="flex flex-col gap-1">
+                      <Badge variant={STATUS_BADGE[req.status]?.variant ?? "outline"}>
+                        {STATUS_BADGE[req.status]?.label ?? req.status}
+                      </Badge>
+                      {isRedOverdue && (
+                        <Badge variant="destructive" className="text-[10px] px-1.5 py-0 h-4 w-fit">
+                          <AlertTriangle className="h-2.5 w-2.5 mr-0.5" />
+                          Overdue
+                        </Badge>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">
                     <div className="flex items-center gap-1.5">
@@ -280,7 +298,7 @@ export default function AccessRequestsQueue() {
                               {days === 0
                                 ? "Submitted today"
                                 : days >= SLA_DAYS
-                                ? `Overdue — pending for ${days} day${days !== 1 ? "s" : ""}`
+                                ? `Overdue — pending for ${days} day${days !== 1 ? "s" : ""} (SLA: ${SLA_DAYS} days)`
                                 : `Pending for ${days} day${days !== 1 ? "s" : ""}`}
                             </TooltipContent>
                           </Tooltip>

@@ -473,6 +473,7 @@ export async function exportAuditLogsToCSV(
   typeFilter?: string,    // optional: filter by log type
   searchQuery?: string,  // optional: free-text search across userId/action/details
   cursor?: number,       // cursor-based pagination: start after this auditLog id
+  actionFilter?: string, // optional: filter by exact action value (e.g. ACCESS_REQUEST_RESOLVED)
 ): Promise<string> {
   try {
     const db = await getDb();
@@ -534,6 +535,9 @@ export async function exportAuditLogsToCSV(
 
         // Apply type filter
         if (typeFilter && logType !== typeFilter) continue;
+
+        // Apply action filter
+        if (actionFilter && logAction !== actionFilter) continue;
 
         // Apply search query filter (includes actorName and actorEmail)
         if (searchQuery) {
