@@ -12,6 +12,7 @@ import { Building2, Lock, FileText, Mail, KeyRound, Clock, Smartphone } from "lu
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
 import { toast } from "sonner";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 /** Format remaining seconds as MM:SS */
 function formatCountdown(seconds: number): string {
@@ -226,6 +227,7 @@ export default function BorrowerLogin() {
             </div>
           )}
           <h1 className="text-2xl font-bold text-white">{branding?.companyName ?? "Borrower Portal"}</h1>
+              <PageHelpButton />
           {branding?.welcomeMessage ? (
             <p className="text-slate-300 text-sm mt-1 max-w-sm mx-auto">{branding.welcomeMessage}</p>
           ) : (

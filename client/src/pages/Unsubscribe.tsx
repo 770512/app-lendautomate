@@ -4,6 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { CheckCircle, XCircle, Loader2, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 export default function Unsubscribe() {
   const search = useSearch();
@@ -48,7 +49,10 @@ export default function Unsubscribe() {
         {status === "success" && (
           <>
             <CheckCircle className="mx-auto h-12 w-12 text-green-500" />
-            <h1 className="text-2xl font-semibold text-foreground">Unsubscribed</h1>
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-2xl font-semibold text-foreground">Unsubscribed</h1>
+              <PageHelpButton />
+            </div>
             <p className="text-muted-foreground">{message}</p>
             <p className="text-sm text-muted-foreground">
               You will no longer receive weekly tutorial digest emails. You can re-enable them at any time from your account settings.

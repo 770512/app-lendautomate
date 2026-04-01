@@ -16,6 +16,7 @@ import { Building2, Lock, TrendingUp, Mail, KeyRound, Clock, Fingerprint, Smartp
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 /** Format remaining seconds as MM:SS */
 function formatCountdown(seconds: number): string {
@@ -250,6 +251,7 @@ export default function InvestorLogin() {
             )}
           </div>
           <h1 className="text-2xl font-bold text-white">{companyName}</h1>
+              <PageHelpButton />
           <p className="text-slate-400 text-sm">Investor Portal</p>
         </div>
 

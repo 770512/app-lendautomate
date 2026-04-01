@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 const STATUS_COLORS: Record<string, string> = {
   open: "bg-amber-100 text-amber-800 border-amber-200",
@@ -248,7 +249,10 @@ export default function BorrowerSupportInbox() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Support Inbox</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold text-foreground">Support Inbox</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-sm text-muted-foreground mt-0.5">Manage borrower support requests and callbacks</p>
         </div>
         <div className="flex gap-2">

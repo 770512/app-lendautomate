@@ -14,6 +14,7 @@ import { Building2, Lock, Mail, AlertCircle, Loader2 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { getLoginUrl } from "@/const";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 const loginSchema = z.object({
   email: z.string().email("Enter a valid email address"),
@@ -63,7 +64,8 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[oklch(0.18_0.04_240)] via-[oklch(0.22_0.05_240)] to-[oklch(0.28_0.07_240)] flex items-center justify-center p-4">{/* Background pattern */}
+    <div className="min-h-screen bg-gradient-to-br from-[oklch(0.18_0.04_240)] via-[oklch(0.22_0.05_240)] to-[oklch(0.28_0.07_240)] flex items-center justify-center p-4">
+      <div className="flex justify-end"><PageHelpButton /></div>{/* Background pattern */}
       <div className="absolute inset-0 opacity-5 pointer-events-none"
         style={{ backgroundImage: "radial-gradient(circle at 2px 2px, white 1px, transparent 0)", backgroundSize: "40px 40px" }} />
 

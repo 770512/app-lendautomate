@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Layers, Plus, TrendingUp, Users, PhoneCall, AlertTriangle, CheckCircle2, XCircle, Clock, Bell, Zap } from "lucide-react";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 interface TranchesPageProps {
   loanId: number;
@@ -186,6 +187,7 @@ export function TranchesPage({ loanId }: TranchesPageProps) {
 
   return (
     <div className="space-y-6">
+      <div className="flex justify-end"><PageHelpButton /></div>
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">

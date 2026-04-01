@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { CancellationBanner } from "@/components/CancellationBanner";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 const fmtNum = (v: number | string | null | undefined, dec = 2) =>
   new Intl.NumberFormat("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(Number(v ?? 0));
@@ -70,7 +71,10 @@ export default function InvestorPortal() {
     if ((error as any)?.data?.code === "UNAUTHORIZED") {
       return (
         <div className="p-6 text-center"><AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
-          <h2 className="text-xl font-bold mb-2">Session Expired</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xl font-bold mb-2">Session Expired</h2>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground mb-4">Your session has expired. Please log in again to continue.</p>
           <Link href="/login" className="text-primary underline">Go to login</Link>
         </div>

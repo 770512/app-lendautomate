@@ -5,6 +5,7 @@ import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, L
 import { Download, TrendingUp, Eye, MousePointer, Clock } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/_core/hooks/useAuth';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 export default function HelpAnalyticsDashboard() {
   const { user } = useAuth();
@@ -55,7 +56,10 @@ export default function HelpAnalyticsDashboard() {
     <div className="space-y-6 p-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Help Analytics Dashboard</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-3xl font-bold">Help Analytics Dashboard</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-gray-600 mt-1">Track help section engagement and identify improvement opportunities</p>
         </div>
         <Button onClick={handleExport} disabled={exportMutation.isPending} className="gap-2">

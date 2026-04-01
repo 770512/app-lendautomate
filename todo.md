@@ -5142,3 +5142,17 @@
 ## UX Round 5N — Resend Webhook Signature Verification
 
 - [x] UX-57: Resend webhook svix signature verification — replace HMAC-SHA256 with svix Webhook.verify(), add raw body middleware in index.ts, add RESEND_WEBHOOK_SECRET env var
+
+## UX Round 5O — Help Content Audit
+- [x] UX-58: Audit all pages for PageHelpButton — add to 75 pages that were missing it
+- [x] UX-59: Add HELP_CONTENT entries for 28 routes that had no help panel content
+- [x] UX-60: Update /audit help content — streaming CSV export, quick filters, export run history
+- [x] UX-61: Update /dashboard help content — Pending Access Requests widget section and tip
+- [x] UX-62: Update /access-requests help content — SLA threshold, overdue badge, daily escalation
+
+## UX Round 5O — Help Content Audit
+- [x] UX-58: Audit all pages for PageHelpButton — add to 75 pages that were missing it
+- [x] UX-59: Add HELP_CONTENT entries for 28 routes that had no help panel content
+- [x] UX-60: Update /audit help content — streaming CSV export, quick filters, export run history
+- [x] UX-61: Update /dashboard help content — Pending Access Requests widget section and tip
+- [x] UX-62: Update /access-requests help content — SLA threshold, overdue badge, daily escalation

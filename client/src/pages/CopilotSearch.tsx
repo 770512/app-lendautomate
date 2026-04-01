@@ -46,6 +46,7 @@ import {
 import { toast } from "sonner";
 import { CancellationBanner } from "@/components/CancellationBanner";
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 type ContextType = "loan" | "deal";
 
@@ -424,10 +425,13 @@ export default function CopilotSearch() {
       <CancellationBanner addonKey="copilotAccess" moduleName="AI Copilot Search" />
       {/* Header */}
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
           <Search className="w-6 h-6 text-violet-500" />
           Copilot Conversation Search
         </h1>
+          <PageHelpButton />
+        </div>
         <p className="text-sm text-muted-foreground mt-1">
           Search across all AI Copilot conversations in your tenant — your own and shared ones.
         </p>

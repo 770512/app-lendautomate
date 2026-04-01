@@ -54,6 +54,7 @@ import {
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 export default function EnvelopeTemplateLibrary() {
   const [, navigate] = useLocation();
@@ -100,10 +101,13 @@ export default function EnvelopeTemplateLibrary() {
             Back
           </Button>
           <div>
-            <h1 className="text-2xl font-bold flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-2xl font-bold flex items-center gap-2">
               <LayoutTemplate className="w-6 h-6 text-primary" />
               Envelope Templates
             </h1>
+              <PageHelpButton />
+            </div>
             <p className="text-sm text-muted-foreground mt-0.5">
               Reusable templates with pre-configured signer roles and signature fields.
             </p>

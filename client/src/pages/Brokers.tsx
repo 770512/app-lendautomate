@@ -23,6 +23,7 @@ import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 type BrokerForm = {
   firstName: string;
@@ -307,7 +308,10 @@ export default function Brokers() {
     <div className="p-6 space-y-6">{/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Brokers</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold text-foreground">Brokers</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-sm text-muted-foreground mt-0.5">Manage individual brokers and their license information</p>
         </div>
         <div className="flex gap-2">

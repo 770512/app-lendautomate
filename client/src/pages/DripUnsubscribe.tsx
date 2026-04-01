@@ -15,6 +15,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 type Status = "loading" | "success" | "already" | "invalid" | "error";
 
@@ -74,7 +75,10 @@ export default function DripUnsubscribe() {
                 <CheckCircle2 className="h-9 w-9 text-green-500" />
               </div>
               <div>
-                <h1 className="text-2xl font-semibold text-slate-900">You're unsubscribed</h1>
+                <div className="flex items-center justify-between gap-2">
+                  <h1 className="text-2xl font-semibold text-slate-900">You're unsubscribed</h1>
+                  <PageHelpButton />
+                </div>
                 {campaignName && (
                   <p className="mt-1 text-sm text-slate-500">
                     From campaign: <span className="font-medium text-slate-700">{campaignName}</span>

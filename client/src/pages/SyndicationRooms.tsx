@@ -17,6 +17,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+import { PageHelpButton } from "@/components/PageHelpButton";
   Share2, Plus, Search, Users, DollarSign, Calendar,
   ChevronRight, RefreshCw, Building2, Percent, AlertTriangle,
 } from "lucide-react";
@@ -348,10 +349,13 @@ export default function SyndicationRooms() {
       {/* Header */}
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold flex items-center gap-2">
             <Share2 className="w-6 h-6 text-primary" />
             Syndication Rooms
           </h1>
+            <PageHelpButton />
+          </div>
           <p className="text-sm text-muted-foreground mt-1">
             Co-lending workspaces — manage participation, agreements, and shared documents.
           </p>

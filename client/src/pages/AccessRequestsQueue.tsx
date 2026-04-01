@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { CheckCircle, XCircle, Clock, RefreshCw, ShieldCheck, ChevronDown, AlertTriangle } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 /** Returns how many full days a request has been pending. */
 function pendingDays(createdAt: string | Date): number {
@@ -129,7 +130,10 @@ export default function AccessRequestsQueue() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-foreground">Stage Access Requests</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-semibold text-foreground">Stage Access Requests</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-sm text-muted-foreground mt-1">
             Officers requesting permission to advance deals past restricted pipeline stages.
           </p>

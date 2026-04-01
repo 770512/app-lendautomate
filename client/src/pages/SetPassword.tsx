@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { CheckCircle, Eye, EyeOff, Loader2, Lock, AlertCircle } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 export default function SetPassword() {
   const helpTemplate = useHelpTemplate('auth');
@@ -151,6 +152,7 @@ export default function SetPassword() {
             <span className="text-white font-bold text-lg">LendAutomate</span>
           </div>
           <h1 className="text-2xl font-bold text-white">Set your password</h1>
+              <PageHelpButton />
           <p className="text-slate-400 mt-1">
             Welcome, <strong className="text-slate-300">{tokenInfo?.userName}</strong>! You're joining{" "}
             <strong className="text-slate-300">{tokenInfo?.tenantName}</strong>.

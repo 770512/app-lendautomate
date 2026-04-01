@@ -22,6 +22,7 @@ import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/ui/tabs";
 import {
+import { PageHelpButton } from "@/components/PageHelpButton";
   TrendingDown, Plus, CheckCircle2, Clock, AlertTriangle,
   ChevronRight, DollarSign, Users,
 } from "lucide-react";
@@ -51,6 +52,7 @@ export default function PartialPaydownsPage({ loanId, currentPrincipalBalance }:
 
   return (
     <div className="space-y-4">
+      <div className="flex justify-end"><PageHelpButton /></div>
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>

@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Plus, FileText, ArrowRight, Download, Loader2, TrendingUp, DollarSign, Package } from "lucide-react";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // ─── Status config ────────────────────────────────────────────────────────────
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
@@ -153,7 +154,10 @@ export default function NoteSales() {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Note Sale Pipeline</h1>
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-2xl font-bold text-foreground">Note Sale Pipeline</h1>
+              <PageHelpButton />
+            </div>
             <p className="text-sm text-muted-foreground mt-1">
               Manage secondary market note sale packages from due diligence through closing
             </p>

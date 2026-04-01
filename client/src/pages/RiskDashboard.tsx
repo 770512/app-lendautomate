@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, ShieldAlert, TrendingUp, Percent, MapPin, BarChart3, AlertTriangle, CheckCircle2, Activity } from "lucide-react";
 import {
+import { PageHelpButton } from "@/components/PageHelpButton";
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend,
 } from "recharts";
@@ -103,7 +104,10 @@ export default function RiskDashboard() {
           <ShieldAlert className="w-5 h-5 text-violet-600" />
         </div>
         <div>
-          <h1 className="text-xl font-bold">Portfolio Risk Dashboard</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-xl font-bold">Portfolio Risk Dashboard</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-sm text-muted-foreground">
             AI-extracted metrics across {summary?.totalScreened ?? 0} screened deals
             {noScreeningDeals > 0 && (

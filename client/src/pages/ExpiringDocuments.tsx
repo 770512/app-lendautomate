@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { FileWarning, Search, Download, ExternalLink } from "lucide-react";
 import { Link } from "wouter";
 import { toast } from "sonner";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 function fmtDate(ts: number | null | undefined) {
   if (!ts) return "—";
@@ -78,9 +79,12 @@ export default function ExpiringDocuments() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <FileWarning className="h-6 w-6 text-amber-500" /> Expiring Documents
           </h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground text-sm mt-1">
             Accepted borrower documents expiring within the selected window — chase renewals before they lapse.
           </p>

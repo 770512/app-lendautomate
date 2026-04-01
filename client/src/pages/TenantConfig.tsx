@@ -24,6 +24,7 @@ import { toast } from "sonner";
 import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp, AlertTriangle, Sun, Moon, Bell, MessageSquare, RefreshCw, ArrowDown, ArrowUp, Layers, RotateCcw } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // ── Sortable row components for dnd-kit ────────────────────────────────────
 type DocTemplate = { id: number; name: string; documentType: string; isRequired: boolean };
@@ -1408,7 +1409,10 @@ export default function TenantConfig() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Tenant Configuration</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold">Tenant Configuration</h1>
+          <PageHelpButton />
+        </div>
         <p className="text-muted-foreground text-sm mt-0.5">
           Configure branding, products, fees, and settings for{" "}
           <span className="font-medium text-foreground">{tenant?.name ?? "your organization"}</span>

@@ -58,6 +58,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import {
+import { PageHelpButton } from "@/components/PageHelpButton";
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/ui/tabs";
 
@@ -354,10 +355,13 @@ export default function PaymentVault() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold flex items-center gap-2">
             <ShieldCheck className="h-6 w-6 text-green-500" />
             Payment Vault
           </h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground text-sm mt-1">
             PCI-compliant tokenised payment methods. Raw card data never touches our servers.
           </p>

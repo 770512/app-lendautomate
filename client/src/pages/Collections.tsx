@@ -38,6 +38,7 @@ import { Users as TeamIcon, Tag, X, Sparkles, History } from 'lucide-react';
 import { CollectionsAgentTab } from './CollectionsAgentTab';
 import { Bot, Loader2, Shield } from 'lucide-react';
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -1099,7 +1100,10 @@ export default function Collections() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Collections</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold">Collections</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground text-sm">Manage delinquent loans, collection strategies, and promises to pay.</p>
         </div>
         <div className="flex items-center gap-2">

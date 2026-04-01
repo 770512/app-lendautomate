@@ -18,6 +18,7 @@ import {
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 function isValidHex(v: string) { return /^#[0-9a-fA-F]{6}$/.test(v); }
@@ -340,7 +341,10 @@ export default function BorrowerPortalBranding() {
       {/* Page header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Borrower Portal Branding</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold text-foreground">Borrower Portal Branding</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-sm text-muted-foreground mt-1">
             Customise the look and feel of the borrower-facing portal and login page.
           </p>

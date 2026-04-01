@@ -15,6 +15,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import NativeEnvelopesList from "./NativeEnvelopesList";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // ── Status chip definitions ────────────────────────────────────────────────────
 const STATUS_CHIPS = [
@@ -83,7 +84,10 @@ export default function NativeEnvelopes() {
       {/* ── Header ─────────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Native E-Sign</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-semibold tracking-tight">Native E-Sign</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-sm text-muted-foreground mt-0.5">
             Create and manage e-signature envelopes for your borrowers and partners.
           </p>

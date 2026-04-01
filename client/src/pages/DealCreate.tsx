@@ -21,6 +21,7 @@ import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { AIScoreDisplay } from "@/components/AIScoreDisplay";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 const STEPS = [
   { id: 1, title: "Borrower", description: "Borrower information", icon: User },
@@ -181,7 +182,10 @@ export default function DealCreate() {
   return (
     <div className="max-w-3xl mx-auto py-8 px-4">{/* Header */}
       <div className="mb-8">
-        <h1 className="text-2xl font-bold text-foreground">New Loan Application</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold text-foreground">New Loan Application</h1>
+          <PageHelpButton />
+        </div>
         <p className="text-muted-foreground mt-1">Create a new deal and origination workspace</p>
       </div>
 

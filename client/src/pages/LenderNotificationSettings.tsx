@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // Convert a base64url string to a Uint8Array for VAPID applicationServerKey
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
@@ -190,7 +191,10 @@ export default function LenderNotificationSettings() {
   return (
     <div className="max-w-2xl mx-auto py-8 px-4 space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Push Notifications</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold text-foreground">Push Notifications</h1>
+          <PageHelpButton />
+        </div>
         <p className="text-muted-foreground mt-1">
           Receive real-time alerts on this device for key platform events.
         </p>

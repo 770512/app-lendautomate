@@ -27,6 +27,7 @@ import { toast } from "sonner";
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 const FIELD_TYPES = [
   { value: "text",     label: "Short Text",  icon: Type },
@@ -378,7 +379,10 @@ export default function IntakeFormBuilder() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Intake Forms</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold">Intake Forms</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground text-sm mt-1">Manage borrower application intake forms.</p>
         </div>
         <Button onClick={() => setShowCreateForm(true)} className="gap-2">

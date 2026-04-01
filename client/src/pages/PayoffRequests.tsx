@@ -50,6 +50,7 @@ import {
 } from "@/components/ui/sheet"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 type PayoffStatus = "pending" | "quoted" | "accepted" | "cancelled" | "completed";
 
@@ -155,7 +156,10 @@ function generatePayoffLetterHtml(data: {
     </div>
   </div>
 
-  <h1>Payoff Statement</h1>
+  <div className="flex items-center justify-between gap-2">
+    <h1>Payoff Statement</h1>
+    <PageHelpButton />
+  </div>
   <p style="color:#555;margin-top:4px">Prepared for: <strong>${loan.borrowerFirstName} ${loan.borrowerLastName}</strong>${loan.borrowerEmail ? ` &lt;${loan.borrowerEmail}&gt;` : ""}</p>
 
   <div class="notice">

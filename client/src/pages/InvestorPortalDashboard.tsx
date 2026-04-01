@@ -18,6 +18,7 @@ import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 import {
+import { PageHelpButton } from "@/components/PageHelpButton";
   cachePortalData, getCachedPortalDataStale,
   cacheStatement, getCachedStatementStale,
   isOfflineCacheSupported, formatCacheAge,
@@ -715,9 +716,12 @@ export default function InvestorPortalDashboard() {
 
       {/* ── Welcome + tab bar ── */}
       <div className="px-6 pt-6 pb-0">
-        <h1 className="text-xl font-bold text-white">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-xl font-bold text-white">
           Welcome back{me?.name ? `, ${me.name.split(" ")[0]}` : ""}
         </h1>
+          <PageHelpButton />
+        </div>
         {branding?.welcomeMessage && (
           <p className="text-slate-400 text-sm mt-1">{branding.welcomeMessage}</p>
         )}

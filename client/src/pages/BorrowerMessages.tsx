@@ -14,6 +14,7 @@ import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 export default function BorrowerMessages() {
   const helpTemplate = useHelpTemplate('borrowers');
@@ -71,10 +72,13 @@ export default function BorrowerMessages() {
     <div className="p-6 max-w-7xl mx-auto space-y-6">{/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <Inbox className="h-6 w-6 text-teal-500" />
             Borrower Messages
           </h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground text-sm mt-1">
             All messages from borrowers across your loan portfolio
           </p>

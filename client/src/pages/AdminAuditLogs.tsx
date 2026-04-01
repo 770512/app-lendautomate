@@ -142,6 +142,7 @@ import {
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 /**
  * Audit log type options
@@ -371,7 +372,10 @@ export function AdminAuditLogs() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Audit Logs</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-3xl font-bold">Audit Logs</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-gray-600 mt-1">
             View and manage notification audit logs for compliance and debugging
           </p>

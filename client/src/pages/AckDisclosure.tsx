@@ -12,6 +12,7 @@ import { useParams } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 type AckState = "loading" | "success" | "already" | "error";
 
@@ -49,6 +50,7 @@ export function AckDisclosure() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
+      <div className="flex justify-end"><PageHelpButton /></div>
       <Card className="max-w-md w-full shadow-lg">
         <CardHeader className="text-center pb-2">
           <CardTitle className="text-xl font-semibold">

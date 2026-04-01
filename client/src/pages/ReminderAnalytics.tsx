@@ -10,6 +10,7 @@ import { Calendar as CalendarUI } from "@/components/ui/calendar";
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import type { DateRange } from "react-day-picker";
 import {
+import { PageHelpButton } from "@/components/PageHelpButton";
   TrendingUp, TrendingDown, RefreshCw, Download,
   Clock, CheckCircle2, BarChart2, Calendar,
   BellOff, BellRing, ChevronDown, List, X, MessageSquare,
@@ -200,7 +201,10 @@ export default function ReminderAnalytics() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Reminder Analytics</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold">Reminder Analytics</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground text-sm mt-1">
             E-signature reminder performance and trends
           </p>

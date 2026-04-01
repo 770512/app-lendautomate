@@ -13,6 +13,7 @@ import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 const CATEGORY_LABELS: Record<string, string> = {
   commitment_letter: "Commitment Letter",
@@ -45,7 +46,10 @@ const DEFAULT_TEMPLATES: Record<string, { name: string; description: string; bod
   commitment_letter: {
     name: "Standard Commitment Letter",
     description: "Issued after loan approval to confirm lending terms",
-    body: `<h2>LOAN COMMITMENT LETTER</h2>
+    body: `<div className="flex items-center justify-between gap-2">
+      <h2>LOAN COMMITMENT LETTER</h2>
+      <PageHelpButton />
+    </div>
 <p>Date: {{today}}</p>
 <p>Dear {{borrowerFullName}},</p>
 <p>{{lenderName}} ("Lender") is pleased to issue this Commitment Letter for a private mortgage loan on the following terms:</p>

@@ -30,6 +30,7 @@ import { useHelpTemplate } from "@/hooks/useHelpTemplate";
 import { HelpSection } from "@/components/HelpSection";
 import { Bar, BarChart, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { toast } from "sonner";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // ─── Formatters ───────────────────────────────────────────────────────────────
 function fmtCurrency(val: string | number | null | undefined) {
@@ -329,7 +330,10 @@ function OnboardingTour({ onComplete }: { onComplete: () => void }) {
         {/* Icon */}
         <div className="text-5xl text-center mb-4">{current.icon}</div>
         {/* Content */}
-        <h2 className="text-xl font-bold text-gray-900 text-center mb-3">{current.title}</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-xl font-bold text-gray-900 text-center mb-3">{current.title}</h2>
+          <PageHelpButton />
+        </div>
         <p className="text-gray-600 text-sm text-center leading-relaxed mb-8">{current.body}</p>
         {/* Actions */}
         <div className="flex gap-3">

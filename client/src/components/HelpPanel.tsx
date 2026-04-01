@@ -284,6 +284,11 @@ const HELP_CONTENT: Record<string, PageHelp> = {
           "The Pending Capital Calls card shows open capital calls across all funds that have not yet been fully funded by investors. Click the card to navigate to the Fund Management section and review each call.",
       },
       {
+        title: "Pending Access Requests",
+        content:
+          "The Pending Access Requests card (visible to Admin and Super Admin roles) shows the count of data-access requests awaiting your review. The card turns violet when there are pending requests and links directly to the Access Requests queue. Requests that have exceeded your tenant's SLA threshold are flagged as overdue in the queue.",
+      },
+      {
         title: "Portfolio Breakdown",
         content:
           "The donut chart on the right shows your loan portfolio split by status (active, paid off, defaulted, etc.). Hover over a segment to see the exact count and dollar amount. This updates in real time as loans change status.",
@@ -294,15 +299,15 @@ const HELP_CONTENT: Record<string, PageHelp> = {
           "The activity feed at the bottom shows the latest events across the platform — new deals created, stage changes, loan payments received, and investor subscriptions. Each entry links to the relevant record.",
       },
     ],
-    tips: [
+     tips: [
       "Bookmark /dashboard as your home page for the fastest daily overview.",
       "The Delinquent Loans KPI turns red when any loan is past due — click it immediately to review.",
       "AUM is calculated from funded loans only; pipeline deals are not included.",
       "Check Pending Submissions every morning — broker deals that wait too long may go to a competitor.",
       "Use LO Workload to ensure no single officer has more than 15–20 active deals at once.",
+      "If the Pending Access Requests card shows a non-zero count, review and action those requests before they breach your SLA threshold.",
     ],
   },
-
   "/leads": {
     pageTitle: "Leads",
     summary: "Manage your inbound borrower inquiries before they become formal deals.",
@@ -956,21 +961,33 @@ const HELP_CONTENT: Record<string, PageHelp> = {
 
   "/audit": {
     pageTitle: "Audit Log",
-    summary: "A complete, tamper-proof record of every action taken in the platform.",
+    summary: "A complete, tamper-proof record of every action taken in the platform — filter, search, and export with one click.",
     sections: [
       {
         title: "What Is Logged",
         content:
-          "Every create, update, and delete action is logged with the user who performed it, the timestamp, the affected record, and the before/after values.",
+          "Every create, update, and delete action is logged with the user who performed it, the timestamp, the affected record, and the before/after values. Access request events (submitted, approved, denied, resolved) are also logged under the 'access_request' entity type.",
       },
       {
         title: "Filtering",
         content:
-          "Filter by user, action type (create/update/delete), entity type (deal, loan, user, etc.), and date range. Use the search bar to find logs related to a specific record ID or user name.",
+          "Filter by user, action type (create/update/delete), entity type (deal, loan, user, access_request, etc.), and date range. Use the search bar to find logs related to a specific record ID or user name. Quick-filter chips at the top let you jump directly to Access Request events with one click.",
+      },
+      {
+        title: "Streaming CSV Export",
+        content:
+          "Click 'Download CSV' to export the currently filtered log. For large exports, the download uses a streaming SSE connection that shows a live progress bar and percentage. You can cancel the export at any time. The exported filename reflects the active filter (e.g., audit-log-access_request-2026-04-01.csv).",
+      },
+      {
+        title: "Export Run History",
+        content:
+          "Every CSV export is logged in Tenant Settings → Audit Log Export → Export Run History. The history table shows the exporter, active filters, row count, status (success/error/cancelled), and duration. Failed exports show a Retry button to re-run with the same filters.",
       },
     ],
     tips: [
       "If something looks wrong in a deal or loan, check the audit log first — it will show exactly who changed what and when.",
+      "Use the 'Access Requests' quick-filter chip to export only access request events for compliance reporting.",
+      "Large exports (10,000+ rows) use streaming — do not close the tab while the progress bar is running.",
     ],
   },
 
@@ -2299,6 +2316,805 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       "Borrowers can message your team directly from the portal — replies appear in the Borrower Messages page in the admin panel.",
     ],
   },
+
+  "/access-requests": {
+    pageTitle: "Access Requests",
+    summary: "Review and action data-access requests submitted by team members or external parties.",
+    sections: [
+      {
+        title: "What Is an Access Request?",
+        content:
+          "An access request is a formal ask by a user or external party to view or export sensitive loan, borrower, or investor data. Requests are routed to admins for approval or denial before any data is shared.",
+      },
+      {
+        title: "Reviewing a Request",
+        content:
+          "Each row shows the requester name, the data scope requested, the submission date, and the current status (Pending / Approved / Denied). Click a row to open the detail drawer, review the justification, and approve or deny with an optional note.",
+      },
+      {
+        title: "SLA Threshold",
+        content:
+          "Your tenant has a configurable SLA for access requests (default 3 days). Requests that remain pending beyond the SLA are flagged with a red 'Overdue' badge. Admins also receive a daily escalation email listing all overdue requests. Configure the SLA in Settings → Tenant Config → Access Request SLA.",
+      },
+      {
+        title: "Quick Filters",
+        content:
+          "Use the status filter chips (All, Pending, Approved, Denied) to narrow the list. The 'Overdue' chip shows only requests that have breached the SLA threshold.",
+      },
+      {
+        title: "Bulk Actions",
+        content:
+          "Select multiple requests using the checkboxes and use the bulk action bar to approve or deny them all at once. Bulk actions send a single notification email per requester.",
+      },
+    ],
+    tips: [
+      "The Dashboard shows a 'Pending Access Requests' count card — click it to jump directly here.",
+      "Approved requests are logged in the Audit Log under entity type 'access_request'.",
+      "Set a shorter SLA (e.g., 1 day) for tenants with strict data governance requirements.",
+    ],
+  },
+
+  "/tasks": {
+    pageTitle: "Tasks",
+    summary: "Create, assign, and track action items across your lending team.",
+    sections: [
+      {
+        title: "Creating a Task",
+        content:
+          "Click 'New Task' to create a task. Enter a title, description, assignee, due date, and priority (Low / Medium / High / Critical). Tasks can be linked to a specific deal or loan for context.",
+      },
+      {
+        title: "Task Statuses",
+        content:
+          "Tasks move through: Open → In Progress → Completed → Cancelled. Update the status from the task detail panel. Overdue tasks (past due date and not completed) are highlighted in red.",
+      },
+      {
+        title: "Priority Escalation",
+        content:
+          "A nightly cron automatically escalates tasks that are overdue by more than 2 days from Medium to High priority, and from High to Critical. This ensures nothing falls through the cracks.",
+      },
+      {
+        title: "Filtering and Search",
+        content:
+          "Filter tasks by Status, Priority, Assignee, and Due Date using the toolbar. Use the search bar to find tasks by title or description keyword.",
+      },
+      {
+        title: "Email Notifications",
+        content:
+          "Assignees receive an email when a task is assigned to them and a reminder 24 hours before the due date. You can unsubscribe from task reminders using the link in the reminder email.",
+      },
+    ],
+    tips: [
+      "Link tasks to deals or loans so the context is always one click away.",
+      "Use Critical priority for tasks that block a deal from closing.",
+      "Completed tasks are kept for 90 days before being archived.",
+    ],
+  },
+
+  "/hmda/export-history": {
+    pageTitle: "HMDA Export History",
+    summary: "Review all previous HMDA LAR export runs and download past submissions.",
+    sections: [
+      {
+        title: "Export Run Log",
+        content:
+          "Each row represents one HMDA LAR export run. The log shows the export date, the reporting year, the number of records included, the export format (CSV / LAR), and the user who triggered the export.",
+      },
+      {
+        title: "Downloading a Past Export",
+        content:
+          "Click the download icon on any row to re-download the exact file that was generated at that time. Files are stored in S3 and are available for re-download for 12 months.",
+      },
+      {
+        title: "Validation Status",
+        content:
+          "Each export shows a validation badge: Valid (all records passed FFIEC validation rules), Warnings (some records have non-critical issues), or Errors (one or more records have critical validation failures that must be fixed before submission).",
+      },
+    ],
+    tips: [
+      "Keep a local copy of each annual submission for your records.",
+      "If an export shows Errors, go to HMDA LAR, fix the flagged records, and re-export.",
+    ],
+  },
+
+  "/loans/loan-tape": {
+    pageTitle: "Loan Tape Export",
+    summary: "Export a standardised loan tape (spreadsheet) of your entire portfolio for investors or auditors.",
+    sections: [
+      {
+        title: "What Is a Loan Tape?",
+        content:
+          "A loan tape is a structured spreadsheet export of all loans in your portfolio. It is commonly requested by institutional investors, warehouse lenders, and auditors as part of due diligence.",
+      },
+      {
+        title: "Configuring the Export",
+        content:
+          "Select the loan statuses to include (Active, Paid Off, Defaulted, etc.), the date range, and the fields to export. You can save a field configuration as a preset for future use.",
+      },
+      {
+        title: "Export Formats",
+        content:
+          "Exports are available in CSV and Excel (XLSX) formats. The Excel export includes column headers, data validation, and auto-filter enabled for easy sorting.",
+      },
+    ],
+    tips: [
+      "Use the 'Active only' preset for the most common investor due diligence request.",
+      "Sensitive fields (SSN, DOB) are masked by default — enable them only if explicitly required.",
+    ],
+  },
+
+  "/note-sales": {
+    pageTitle: "Note Sales",
+    summary: "Manage the sale of mortgage notes to secondary market buyers.",
+    sections: [
+      {
+        title: "What Is a Note Sale?",
+        content:
+          "A note sale is the transfer of a mortgage note (and the underlying lien) from your portfolio to a third-party buyer. The buyer assumes the right to receive future payments from the borrower.",
+      },
+      {
+        title: "Creating a Note Sale",
+        content:
+          "Click 'New Note Sale' and select the loan to sell. Enter the buyer name, sale price, sale date, and any servicing retained terms. The system calculates the premium or discount relative to the outstanding principal balance.",
+      },
+      {
+        title: "Note Sale Statuses",
+        content:
+          "Pending: sale terms agreed but not yet closed. Closed: note has been transferred. Servicing Retained: note sold but your firm continues to service the loan. Servicing Released: both note and servicing transferred to the buyer.",
+      },
+      {
+        title: "Impact on Portfolio",
+        content:
+          "Once a note sale is marked Closed, the loan is removed from your AUM calculation and marked as 'Note Sold' in the loans list. The sale is recorded in the Audit Log.",
+      },
+    ],
+    tips: [
+      "Attach the executed note purchase agreement to the note sale record for a complete audit trail.",
+      "Servicing retained sales still appear in your loan list — filter by 'Note Sold' status to see them.",
+    ],
+  },
+
+  "/tranches": {
+    pageTitle: "Tranches",
+    summary: "Manage fund tranches and track investor allocations within each tranche.",
+    sections: [
+      {
+        title: "What Is a Tranche?",
+        content:
+          "A tranche is a slice of a fund offering with its own interest rate, maturity date, and minimum investment. Funds can have multiple tranches (e.g., Class A at 8% and Class B at 10%) to appeal to different investor risk appetites.",
+      },
+      {
+        title: "Creating a Tranche",
+        content:
+          "Navigate to a Fund, open the Tranches tab, and click 'Add Tranche'. Enter the tranche name, target raise amount, interest rate, term, and minimum investment. The tranche status starts as Open.",
+      },
+      {
+        title: "Investor Allocations",
+        content:
+          "Each tranche shows the total committed capital, the number of investors, and the fill percentage. Click a tranche to see the individual investor allocations and their subscription dates.",
+      },
+      {
+        title: "Closing a Tranche",
+        content:
+          "Once a tranche is fully subscribed or the offering period ends, mark it as Closed. Closed tranches no longer accept new subscriptions. Capital calls for closed tranches can still be issued.",
+      },
+    ],
+    tips: [
+      "Use multiple tranches to offer different risk/return profiles within a single fund.",
+      "Tranche fill percentage is shown on the Fund Detail page for a quick overview.",
+    ],
+  },
+
+  "/loans/partial-paydowns": {
+    pageTitle: "Partial Paydowns",
+    summary: "Record and track partial principal paydowns on active loans.",
+    sections: [
+      {
+        title: "What Is a Partial Paydown?",
+        content:
+          "A partial paydown is a lump-sum principal reduction that does not fully pay off the loan. It reduces the outstanding balance and may reduce future interest charges depending on the loan terms.",
+      },
+      {
+        title: "Recording a Partial Paydown",
+        content:
+          "Click 'New Partial Paydown', select the loan, enter the paydown amount and the effective date. The system updates the outstanding balance immediately and recalculates the next payment amount if the loan is amortizing.",
+      },
+      {
+        title: "Paydown History",
+        content:
+          "The table shows all partial paydowns across your portfolio with the loan number, borrower name, paydown amount, date, and the resulting balance after paydown.",
+      },
+    ],
+    tips: [
+      "For interest-only loans, partial paydowns reduce the principal balance but do not change the monthly payment.",
+      "Partial paydowns are recorded in the Audit Log for compliance tracking.",
+    ],
+  },
+
+  "/loans/expiring-documents": {
+    pageTitle: "Expiring Documents",
+    summary: "Track loan and borrower documents that are approaching or past their expiry date.",
+    sections: [
+      {
+        title: "Why Document Expiry Matters",
+        content:
+          "Many loan documents (insurance certificates, appraisals, environmental reports, title insurance) have expiry dates. Expired documents can create compliance gaps and may need to be refreshed before a loan modification or renewal.",
+      },
+      {
+        title: "Expiry Timeline",
+        content:
+          "Documents are flagged as: Expiring Soon (within 30 days), Expiring This Week (within 7 days), and Expired. Use the filter chips to focus on the most urgent items.",
+      },
+      {
+        title: "Renewing a Document",
+        content:
+          "Click a document row to open the loan or deal it belongs to. Upload the renewed document from the Documents tab and update the expiry date. The document will be removed from the expiring list once the new expiry date is set.",
+      },
+      {
+        title: "Automated Reminders",
+        content:
+          "The system sends automated email reminders to the assigned Loan Officer 30, 14, and 7 days before a document expires. Configure reminder settings in Settings → Notification Settings.",
+      },
+    ],
+    tips: [
+      "Sort by 'Expires In' to prioritise the most urgent documents.",
+      "Insurance certificates are the most commonly expired document — check them first.",
+    ],
+  },
+
+  "/risk-dashboard": {
+    pageTitle: "Risk Dashboard",
+    summary: "Monitor portfolio-level risk metrics including concentration, LTV distribution, and delinquency trends.",
+    sections: [
+      {
+        title: "Concentration Risk",
+        content:
+          "The concentration charts show how your portfolio is distributed across property types, geographic regions, and loan sizes. High concentration in a single category increases risk exposure. Use these charts to identify diversification opportunities.",
+      },
+      {
+        title: "LTV Distribution",
+        content:
+          "The LTV histogram shows the distribution of loan-to-value ratios across all active loans. Loans with LTV > 75% are highlighted as higher risk. The weighted average LTV is shown at the top of the panel.",
+      },
+      {
+        title: "Delinquency Trends",
+        content:
+          "The delinquency trend chart shows the number and dollar value of delinquent loans over the past 12 months. Use this to identify seasonal patterns or deteriorating portfolio quality.",
+      },
+      {
+        title: "Maturity Wall",
+        content:
+          "The maturity wall chart shows how many loans mature in each of the next 12 months. A large number of loans maturing in a single month may create refinancing or extension pressure.",
+      },
+    ],
+    tips: [
+      "Review the Risk Dashboard monthly as part of your portfolio management routine.",
+      "Export the risk report to PDF using the Export button for board presentations.",
+    ],
+  },
+
+  "/performance-analytics": {
+    pageTitle: "Performance Analytics",
+    summary: "Analyse origination velocity, funding timelines, and team performance metrics.",
+    sections: [
+      {
+        title: "Origination Velocity",
+        content:
+          "The origination velocity chart shows the number of deals created, approved, and funded per month. Use this to track pipeline growth and identify bottlenecks in the origination process.",
+      },
+      {
+        title: "Funding Timeline",
+        content:
+          "The average days from application to funding is shown for each product type. Compare this against your target SLA to identify which products are taking longer than expected.",
+      },
+      {
+        title: "LO Performance",
+        content:
+          "The LO performance table ranks Loan Officers by deals funded, total funded volume, and average deal size for the selected period. Use this for performance reviews and commission calculations.",
+      },
+      {
+        title: "Conversion Funnel",
+        content:
+          "The conversion funnel shows the percentage of leads that convert to deals, and deals that convert to funded loans. Low conversion rates at a specific stage indicate a process or product issue.",
+      },
+    ],
+    tips: [
+      "Use the date range picker to compare performance across different periods.",
+      "Export the performance report to share with management or investors.",
+    ],
+  },
+
+  "/admin/llm-monitoring": {
+    pageTitle: "LLM Monitoring",
+    summary: "Monitor AI model usage, latency, token consumption, and error rates across the platform.",
+    sections: [
+      {
+        title: "Usage Overview",
+        content:
+          "The usage panel shows total API calls, total tokens consumed (prompt + completion), and total estimated cost for the selected period. Costs are calculated based on the model's published per-token pricing.",
+      },
+      {
+        title: "Latency Metrics",
+        content:
+          "The latency chart shows the P50, P90, and P99 response times for LLM calls. High P99 latency indicates occasional slow responses that may be impacting user experience in AI-powered features.",
+      },
+      {
+        title: "Error Rate",
+        content:
+          "The error rate panel shows the percentage of LLM calls that returned an error (rate limit, timeout, or model error). A high error rate may indicate the need to implement retry logic or switch to a fallback model.",
+      },
+      {
+        title: "Feature Breakdown",
+        content:
+          "The feature breakdown table shows which platform features (Copilot Search, Credit Decisioning, Document Generation, etc.) are consuming the most tokens. Use this to optimise prompt engineering for high-volume features.",
+      },
+    ],
+    tips: [
+      "Monitor token usage weekly to avoid unexpected cost spikes.",
+      "Copilot Search typically consumes the most tokens — consider caching frequent queries.",
+    ],
+  },
+
+  "/admin/model-comparison": {
+    pageTitle: "Model Comparison",
+    summary: "Compare AI model performance across accuracy, latency, and cost for different use cases.",
+    sections: [
+      {
+        title: "Side-by-Side Comparison",
+        content:
+          "Select two or more models and a test prompt to run a side-by-side comparison. The results show the response from each model, the latency, the token count, and the estimated cost per call.",
+      },
+      {
+        title: "Accuracy Evaluation",
+        content:
+          "For structured output tasks (credit decisioning, document extraction), the accuracy panel shows the percentage of test cases where each model returned the correct structured output.",
+      },
+      {
+        title: "Cost vs. Quality Trade-off",
+        content:
+          "The scatter plot shows each model's accuracy score versus its cost per 1,000 tokens. Use this to find the optimal model for each use case — not every feature needs the most expensive model.",
+      },
+    ],
+    tips: [
+      "Run model comparisons when new model versions are released to see if upgrading improves quality.",
+      "For high-volume low-complexity tasks, a smaller cheaper model often performs just as well.",
+    ],
+  },
+
+  "/admin/alert-configuration": {
+    pageTitle: "Alert Configuration",
+    summary: "Configure system-wide alert thresholds and notification rules for operational monitoring.",
+    sections: [
+      {
+        title: "Alert Types",
+        content:
+          "Alerts are grouped into: Portfolio Alerts (delinquency rate, LTV thresholds), Operational Alerts (failed payments, expired documents), and System Alerts (API errors, webhook failures). Each type has configurable thresholds.",
+      },
+      {
+        title: "Setting Thresholds",
+        content:
+          "Click an alert rule to edit its threshold. For example, set the delinquency rate alert to trigger when more than 5% of loans are delinquent. Changes take effect immediately.",
+      },
+      {
+        title: "Notification Channels",
+        content:
+          "Each alert can be configured to send notifications via email, in-app notification, or both. Enter the recipient email addresses for each alert type.",
+      },
+      {
+        title: "Alert History",
+        content:
+          "The alert history table shows all alerts that have been triggered in the past 30 days, including the alert type, the threshold that was breached, and the time it was resolved.",
+      },
+    ],
+    tips: [
+      "Start with conservative thresholds and tighten them as you learn your portfolio's normal behaviour.",
+      "Critical alerts (e.g., payment processing failure) should always have email notifications enabled.",
+    ],
+  },
+
+  "/admin/alert-routing": {
+    pageTitle: "Alert Routing",
+    summary: "Define which team members receive which types of alerts based on their role.",
+    sections: [
+      {
+        title: "Routing Rules",
+        content:
+          "Each routing rule maps an alert type to one or more recipients. Recipients can be individual users, roles (e.g., all Admins), or external email addresses.",
+      },
+      {
+        title: "Escalation Chains",
+        content:
+          "For critical alerts, configure an escalation chain: if the primary recipient does not acknowledge the alert within a set time, the alert is automatically escalated to the next person in the chain.",
+      },
+      {
+        title: "Quiet Hours",
+        content:
+          "Set quiet hours for each routing rule to suppress non-critical notifications outside of business hours. Critical alerts always bypass quiet hours.",
+      },
+    ],
+    tips: [
+      "Route delinquency alerts to the Collections team, not the origination team.",
+      "Test routing rules by using the 'Send Test Alert' button after saving.",
+    ],
+  },
+
+  "/mentorship": {
+    pageTitle: "Mentorship Program",
+    summary: "Manage the internal mentorship programme that pairs experienced LOs with new team members.",
+    sections: [
+      {
+        title: "Creating a Mentorship Pair",
+        content:
+          "Click 'New Pair' to match a mentor (experienced LO) with a mentee (new team member). Set the programme duration, meeting frequency, and learning objectives.",
+      },
+      {
+        title: "Session Tracking",
+        content:
+          "Each pair has a session log where mentors record meeting notes, topics covered, and progress against objectives. Mentees can also add their own notes.",
+      },
+      {
+        title: "Programme Status",
+        content:
+          "Pairs move through: Active → Completed → Paused. Completed pairs are archived but their session logs are retained for HR records.",
+      },
+      {
+        title: "Reminders",
+        content:
+          "The system sends automated reminders to both mentor and mentee 24 hours before a scheduled session. Configure session schedules from the pair detail page.",
+      },
+    ],
+    tips: [
+      "Set clear, measurable objectives at the start of each mentorship pair.",
+      "Review session logs monthly to ensure the programme is on track.",
+    ],
+  },
+
+  "/bonus-payout": {
+    pageTitle: "Bonus Payout Automation",
+    summary: "Automate the calculation and approval of performance-based bonuses for your lending team.",
+    sections: [
+      {
+        title: "Bonus Rules",
+        content:
+          "Bonus rules define the conditions and amounts for automatic bonus calculation. Rules can be based on funded volume, number of deals closed, or custom KPIs. Configure rules in the Rules tab.",
+      },
+      {
+        title: "Payout Runs",
+        content:
+          "A payout run calculates bonuses for all eligible team members for a specified period (monthly, quarterly, etc.). Click 'New Payout Run' to trigger a calculation. Review the results before approving.",
+      },
+      {
+        title: "Approval Workflow",
+        content:
+          "Payout runs require admin approval before bonuses are marked as payable. Approved runs generate a payout report that can be exported to CSV for payroll processing.",
+      },
+      {
+        title: "Payout History",
+        content:
+          "The history tab shows all past payout runs with the period, total payout amount, number of recipients, and approval status.",
+      },
+    ],
+    tips: [
+      "Run a test payout calculation at the end of each month to catch rule configuration issues early.",
+      "Export the approved payout report to your payroll system for processing.",
+    ],
+  },
+
+  "/borrower-portal-analytics": {
+    pageTitle: "Borrower Portal Analytics",
+    summary: "Track borrower engagement with the self-service portal — logins, document uploads, and message activity.",
+    sections: [
+      {
+        title: "Login Activity",
+        content:
+          "The login activity chart shows daily active borrowers on the portal. A drop in logins may indicate borrowers are having trouble accessing the portal or have lost interest in self-service.",
+      },
+      {
+        title: "Document Upload Rate",
+        content:
+          "The document upload rate shows the percentage of outstanding document requests that borrowers have fulfilled via the portal. A low rate may indicate that borrowers need a reminder or that the upload interface is confusing.",
+      },
+      {
+        title: "Message Volume",
+        content:
+          "The message volume chart shows the number of messages sent by borrowers through the portal per day. High message volume may indicate that borrowers have questions that could be addressed with better portal content.",
+      },
+      {
+        title: "Portal Adoption by Loan",
+        content:
+          "The adoption table shows which loans have active portal users and which do not. Loans without portal activity may need a manual outreach to encourage borrowers to register.",
+      },
+    ],
+    tips: [
+      "Send a portal invitation email to all new borrowers at loan closing.",
+      "Monitor document upload rate weekly — it directly impacts how quickly deals can close.",
+    ],
+  },
+
+  "/borrower-support": {
+    pageTitle: "Borrower Support Inbox",
+    summary: "Manage and respond to support messages sent by borrowers through the self-service portal.",
+    sections: [
+      {
+        title: "Message Inbox",
+        content:
+          "All messages sent by borrowers through the portal appear here. Messages are grouped by loan and sorted by most recent. Unread messages are highlighted in bold.",
+      },
+      {
+        title: "Responding to a Message",
+        content:
+          "Click a message thread to open it. Type your reply in the text box and click Send. The borrower receives an email notification with your reply and can view the full thread in their portal.",
+      },
+      {
+        title: "Message Status",
+        content:
+          "Messages are marked as: Unread, Read, Replied, and Resolved. Mark a thread as Resolved once the borrower's issue has been addressed. Resolved threads are moved to the archive.",
+      },
+      {
+        title: "Assignment",
+        content:
+          "Assign a message thread to a specific team member using the Assign dropdown. The assignee receives an email notification and the thread appears in their personal queue.",
+      },
+    ],
+    tips: [
+      "Aim to respond to all borrower messages within 24 hours.",
+      "Use the Resolve button liberally — it keeps the inbox clean and makes unresolved issues easy to spot.",
+    ],
+  },
+
+  "/investor-replacements": {
+    pageTitle: "Investor Replacements",
+    summary: "Manage the replacement of investors in syndicated loans or fund positions.",
+    sections: [
+      {
+        title: "What Is an Investor Replacement?",
+        content:
+          "An investor replacement occurs when an existing investor in a syndicated loan or fund transfers their position to a new investor. This may happen due to a sale, estate transfer, or investor request.",
+      },
+      {
+        title: "Creating a Replacement",
+        content:
+          "Click 'New Replacement' and select the loan or fund, the outgoing investor, and the incoming investor. Enter the transfer amount and the effective date. The system updates the investor ledger automatically.",
+      },
+      {
+        title: "Approval Workflow",
+        content:
+          "Replacements require admin approval. Once approved, the outgoing investor's position is closed and the incoming investor's position is opened with the same terms.",
+      },
+      {
+        title: "Documentation",
+        content:
+          "Attach the executed assignment agreement to the replacement record. This document is required for the audit trail and may be requested by regulators.",
+      },
+    ],
+    tips: [
+      "Notify the borrower of any investor replacement as required by the loan agreement.",
+      "Verify the incoming investor's KYC documents before approving the replacement.",
+    ],
+  },
+
+  "/qb-field-mapping": {
+    pageTitle: "QuickBooks Field Mapping",
+    summary: "Map LendAutomate loan and payment fields to QuickBooks accounts and categories for automated sync.",
+    sections: [
+      {
+        title: "How Field Mapping Works",
+        content:
+          "Field mapping defines how data from LendAutomate is translated into QuickBooks entries. For example, you can map 'Loan Interest Received' to a specific QuickBooks income account.",
+      },
+      {
+        title: "Mapping a Field",
+        content:
+          "Click 'Add Mapping' and select the LendAutomate field (e.g., Principal Received, Interest Received, Fee Income) and the corresponding QuickBooks account. Save the mapping to apply it to future sync runs.",
+      },
+      {
+        title: "Sync Status",
+        content:
+          "The sync status panel shows the last successful sync time, the number of records synced, and any errors. Click 'Sync Now' to trigger an immediate sync.",
+      },
+      {
+        title: "Error Resolution",
+        content:
+          "If a sync fails, the error panel shows which records failed and why (e.g., missing account mapping, invalid amount). Fix the mapping or the underlying data and re-run the sync.",
+      },
+    ],
+    tips: [
+      "Test the mapping with a single payment before enabling full sync.",
+      "Consult your accountant before changing account mappings to avoid misclassified entries.",
+    ],
+  },
+
+  "/intake-form-builder": {
+    pageTitle: "Intake Form Builder",
+    summary: "Build and customise the public-facing loan intake forms that borrowers fill out to submit a loan inquiry.",
+    sections: [
+      {
+        title: "Form Fields",
+        content:
+          "Drag and drop fields from the field library onto the form canvas. Available field types include: text, number, dropdown, checkbox, date picker, file upload, and signature. Reorder fields by dragging them.",
+      },
+      {
+        title: "Field Validation",
+        content:
+          "Click a field to configure its validation rules: required/optional, min/max length, allowed file types (for uploads), and custom error messages.",
+      },
+      {
+        title: "Conditional Logic",
+        content:
+          "Use conditional logic to show or hide fields based on the borrower's answers. For example, show the 'Construction Budget' field only if the borrower selects 'Construction Loan' as the product type.",
+      },
+      {
+        title: "Publishing the Form",
+        content:
+          "Click 'Publish' to make the form live. The public URL is shown at the top of the builder. Share this URL with borrowers or embed it on your website. Submissions appear in the Leads list.",
+      },
+    ],
+    tips: [
+      "Keep intake forms short — ask only for the information needed to qualify the lead.",
+      "Use the Preview button to test the form as a borrower before publishing.",
+    ],
+  },
+
+  "/envelope-template-library": {
+    pageTitle: "Envelope Template Library",
+    summary: "Manage reusable e-signature envelope templates for common document packages.",
+    sections: [
+      {
+        title: "What Is an Envelope Template?",
+        content:
+          "An envelope template is a pre-configured set of documents and signer roles that can be reused across multiple deals. For example, a 'Commitment Letter Package' template might include the commitment letter, fee agreement, and borrower acknowledgement.",
+      },
+      {
+        title: "Creating a Template",
+        content:
+          "Click 'New Template', enter a name and description, upload the base documents, and configure the signer roles (e.g., Borrower, Co-Borrower, Guarantor). Set the signing order if required.",
+      },
+      {
+        title: "Using a Template",
+        content:
+          "When creating a new envelope from a deal, select 'Use Template' and choose from the library. The template documents are pre-loaded and the signer roles are pre-configured — just enter the signer email addresses.",
+      },
+      {
+        title: "Versioning",
+        content:
+          "When you update a template, the previous version is archived. Existing envelopes created from the old version are not affected. New envelopes always use the latest version.",
+      },
+    ],
+    tips: [
+      "Create templates for your most common document packages to save time on every deal.",
+      "Include a 'Borrower Acknowledgement' document in every template for compliance.",
+    ],
+  },
+
+  "/native-envelopes": {
+    pageTitle: "Native E-Sign Envelopes",
+    summary: "Manage all native (built-in) e-signature envelopes across your portfolio.",
+    sections: [
+      {
+        title: "Native vs. Third-Party E-Sign",
+        content:
+          "LendAutomate includes a built-in e-signature module (Native E-Sign) that does not require a DocuSign or HelloSign subscription. Native envelopes are created, sent, and tracked entirely within the platform.",
+      },
+      {
+        title: "Envelope Statuses",
+        content:
+          "Draft: envelope created but not yet sent. Sent: sent to signers and awaiting signatures. Partially Signed: some signers have signed but not all. Completed: all signers have signed. Voided: envelope cancelled.",
+      },
+      {
+        title: "Sending an Envelope",
+        content:
+          "Click 'New Envelope', upload the document, place signature fields, enter signer details, and click Send. Signers receive an email with a secure signing link.",
+      },
+      {
+        title: "Audit Trail",
+        content:
+          "Every envelope has a detailed audit trail showing when it was created, sent, viewed, and signed by each signer, including IP address and timestamp. Download the audit trail from the envelope detail page.",
+      },
+    ],
+    tips: [
+      "Use the Envelope Template Library to speed up creation of common document packages.",
+      "Completed envelopes are automatically attached to the associated deal or loan record.",
+    ],
+  },
+
+  "/help-analytics": {
+    pageTitle: "Help Analytics",
+    summary: "Track how users interact with the help system — which pages are accessed most, which sections are expanded, and which tutorial videos are requested.",
+    sections: [
+      {
+        title: "Page Help Views",
+        content:
+          "The page help views chart shows which pages users open the help panel on most frequently. High help views on a specific page may indicate that the page's UI is confusing and needs improvement.",
+      },
+      {
+        title: "Section Engagement",
+        content:
+          "The section engagement table shows which help sections are expanded most often. Use this to identify which topics users find most valuable and which may need more detailed content.",
+      },
+      {
+        title: "Tutorial Video Requests",
+        content:
+          "The tutorial request log shows which placeholder tutorial videos users have clicked 'Request this tutorial' on. Use this to prioritise which video walkthroughs to record first.",
+      },
+      {
+        title: "Search Queries",
+        content:
+          "The search query log shows what users type into the help panel search box. Queries with no results indicate gaps in the help content that should be addressed.",
+      },
+    ],
+    tips: [
+      "Review help analytics monthly to identify pages that need UI improvements or better documentation.",
+      "Prioritise recording tutorials for the pages with the most tutorial requests.",
+    ],
+  },
+
+  "/help-content-management": {
+    pageTitle: "Help Content Management",
+    summary: "Manage and update the contextual help content shown in the help panel across all pages.",
+    sections: [
+      {
+        title: "Content Structure",
+        content:
+          "Help content is organised by page route. Each page has a title, summary, sections (with title and content), tips, and optional video tutorials. Edit any of these from the CMS.",
+      },
+      {
+        title: "Editing a Section",
+        content:
+          "Click on a page route to expand its content. Click 'Edit' on any section to update the title or content. Changes are saved immediately and appear in the help panel the next time a user opens it.",
+      },
+      {
+        title: "Adding a New Section",
+        content:
+          "Click 'Add Section' at the bottom of a page's content to add a new help section. Enter the title and content. Sections are displayed in the order they are added.",
+      },
+      {
+        title: "Video Tutorials",
+        content:
+          "Add a video tutorial to any section by entering the YouTube or Loom embed URL. The video appears as a playable card within the section in the help panel.",
+      },
+    ],
+    tips: [
+      "Keep section content concise — 2-4 sentences per section is ideal.",
+      "Use the Help Analytics page to identify which sections need updating based on user engagement.",
+    ],
+  },
+
+  "/power-of-sale": {
+    pageTitle: "Power of Sale",
+    summary: "Manage power of sale proceedings for defaulted loans.",
+    sections: [
+      {
+        title: "What Is Power of Sale?",
+        content:
+          "Power of Sale (PoS) is a legal remedy available to mortgage lenders when a borrower defaults. It allows the lender to sell the mortgaged property without going through the court foreclosure process, subject to statutory notice requirements.",
+      },
+      {
+        title: "Initiating a PoS Proceeding",
+        content:
+          "Click 'New PoS Proceeding' and select the defaulted loan. Enter the notice date, the statutory notice period (varies by jurisdiction), and the assigned legal counsel. The system calculates the earliest sale date automatically.",
+      },
+      {
+        title: "PoS Stages",
+        content:
+          "Proceedings move through: Notice Issued → Notice Period → Sale Authorised → Property Listed → Sold / Redeemed. Update the stage as the proceeding progresses.",
+      },
+      {
+        title: "Redemption",
+        content:
+          "A borrower can redeem the property by paying the full outstanding balance plus costs at any time before the sale is completed. Mark the proceeding as Redeemed and record the redemption payment.",
+      },
+      {
+        title: "Sale Proceeds",
+        content:
+          "After a sale, record the gross sale proceeds, deduct legal costs and outstanding loan balance, and record the net proceeds. Any surplus must be returned to the borrower.",
+      },
+    ],
+    tips: [
+      "Always consult legal counsel before initiating a PoS proceeding — notice requirements vary by province/state.",
+      "Document every step of the proceeding with timestamps for the audit trail.",
+    ],
+  },
+
 };
 
 const DEFAULT_HELP: PageHelp = {

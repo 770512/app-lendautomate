@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { AlertCircle, CheckCircle2, TrendingUp, TrendingDown, Download, RefreshCw } from "lucide-react";
 import { PageSkeleton } from '@/components/PageSkeleton';
 import { TopPresetsLeaderboard } from '@/components/TopPresetsLeaderboard';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 export function AdminMetricsDashboard() {
   const [refreshInterval, setRefreshInterval] = useState<5 | 30 | 60 | 300>(30); // seconds
@@ -80,7 +81,10 @@ export function AdminMetricsDashboard() {
       {/* Header */}
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-3xl font-bold">Notification Metrics Dashboard</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-3xl font-bold">Notification Metrics Dashboard</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-gray-600 mt-2">Real-time notification delivery and system health monitoring</p>
         </div>
         <div className="flex gap-2">

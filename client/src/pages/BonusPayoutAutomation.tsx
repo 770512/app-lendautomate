@@ -13,6 +13,7 @@ import { trpc } from '@/lib/trpc';
 import { useLocalAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -259,7 +260,10 @@ export function BonusPayoutAutomation() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Bonus Payout Automation</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-3xl font-bold">Bonus Payout Automation</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground mt-1">
             Automated payroll processing with tax calculations and W-2 reporting
           </p>

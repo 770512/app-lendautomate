@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Zap, DollarSign, Clock, CheckCircle, AlertTriangle, TrendingUp, Activity } from "lucide-react";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 export function LLMMonitoringDashboard() {
   const [timeRange, setTimeRange] = useState(60);
@@ -52,7 +53,10 @@ export function LLMMonitoringDashboard() {
       {/* Header */}
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-3xl font-bold">LLM Monitoring Dashboard</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-3xl font-bold">LLM Monitoring Dashboard</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground mt-1">Real-time monitoring of Groq and Forge LLM provider usage</p>
         </div>
         <div className="flex gap-2">

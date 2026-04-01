@@ -58,6 +58,7 @@ import {
   Ban,
 } from "lucide-react";
 import { toast } from "sonner";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 const PAGE_SIZE = 25;
 
@@ -259,7 +260,10 @@ export default function NativeEnvelopesList({ statusFilter: initialStatusFilter 
             <PenLine className="w-5 h-5 text-primary" />
           </div>
           <div>
-            <h1 className="text-xl font-bold">Native e-Sign</h1>
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-xl font-bold">Native e-Sign</h1>
+              <PageHelpButton />
+            </div>
             <p className="text-sm text-muted-foreground">In-app document signing</p>
           </div>
         </div>

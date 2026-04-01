@@ -8,6 +8,7 @@ import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Loader2, CheckCircle, XCircle, Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 export default function TasksResubscribe() {
   const [, navigate] = useLocation();
@@ -48,7 +49,10 @@ export default function TasksResubscribe() {
         {status === "success" && (
           <>
             <CheckCircle className="w-12 h-12 text-green-500 mx-auto" />
-            <h1 className="text-xl font-bold">Re-subscribed!</h1>
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-xl font-bold">Re-subscribed!</h1>
+              <PageHelpButton />
+            </div>
             <p className="text-muted-foreground text-sm">
               You will receive the nightly escalation digest again. You can change your preference at any time in
               <strong> Tenant Settings → Task Reminders</strong>.

@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle, MailX, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 type Status = "success" | "already" | "unknown";
 
@@ -53,6 +54,7 @@ export default function AgentCostReportUnsubscribed() {
             ? "Already unsubscribed"
             : "Unsubscribe"}
         </h1>
+              <PageHelpButton />
 
         {/* Body */}
         <p className="text-slate-400 text-sm leading-relaxed mb-6">

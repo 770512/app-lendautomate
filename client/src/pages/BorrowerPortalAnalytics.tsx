@@ -14,6 +14,7 @@ import {
   LineChart, Line, Legend,
 } from "recharts";
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 function StatCard({
   label, value, sub, icon, trend, trendLabel,
@@ -194,9 +195,12 @@ export default function BorrowerPortalAnalytics() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold text-white flex items-center gap-2">
             <BarChart2 className="h-6 w-6 text-teal-400" /> Borrower Portal Analytics
           </h1>
+            <PageHelpButton />
+          </div>
           <p className="text-slate-400 text-sm mt-0.5">Engagement metrics across all active borrower portal sessions</p>
         </div>
         <div className="flex items-center gap-2">

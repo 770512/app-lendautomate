@@ -15,6 +15,7 @@ import { useLocalAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 const METRIC_TYPES = [
   { value: 'approval_speed', label: 'Approval Speed' },
@@ -170,7 +171,10 @@ export function PerformanceAnalyticsDashboard() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Performance Analytics Dashboard</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-3xl font-bold">Performance Analytics Dashboard</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground mt-1">
             Predictive analytics and coaching recommendations for{' '}
             <span className="font-medium">{officer?.name ?? 'your'}</span> approval performance

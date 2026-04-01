@@ -27,6 +27,7 @@ import {
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // ── Priority badge colours ────────────────────────────────────────────────────
 const PRIORITY_COLORS: Record<string, string> = {
@@ -693,7 +694,10 @@ export default function Tasks() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Tasks</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold">Tasks</h1>
+          <PageHelpButton />
+        </div>
         <p className="text-muted-foreground text-sm mt-0.5">Manage your open tasks and review escalation history</p>
       </div>
 

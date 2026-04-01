@@ -39,6 +39,7 @@ import {
   Zap, Clock, ArrowRight, StopCircle, Archive,
 } from "lucide-react";
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -341,7 +342,10 @@ function CampaignDetail({ campaignId, onBack }: { campaignId: number; onBack: ()
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" onClick={onBack}>← Back</Button>
           <div>
-            <h2 className="text-xl font-bold">{campaign.name}</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xl font-bold">{campaign.name}</h2>
+              <PageHelpButton />
+            </div>
             <p className="text-sm text-muted-foreground">{TRIGGER_LABELS[campaign.triggerType] ?? campaign.triggerType}</p>
           </div>
           <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${STATUS_COLORS[campaign.status]}`}>

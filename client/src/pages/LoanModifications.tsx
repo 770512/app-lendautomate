@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/table";
 import { FileText, Plus, Eye, CheckCircle, XCircle, AlertCircle, Clock, Download, CheckSquare, AlertTriangle, Timer, ChevronUp, ChevronDown, ChevronsUpDown, MoreHorizontal } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 
 // ─── Modification record type (mirrors DB row) ────────────────────────────────
@@ -913,7 +914,10 @@ export default function LoanModifications() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Loan Modifications</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold tracking-tight">Loan Modifications</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground text-sm mt-1">
             Manage rate changes, term extensions, principal adjustments, and forbearance agreements.
           </p>

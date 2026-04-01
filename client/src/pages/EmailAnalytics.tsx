@@ -12,6 +12,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsi
 import { Mail, TrendingUp, AlertCircle, CheckCircle, Eye, Click, Download } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 export default function EmailAnalytics() {
   const helpTemplate = useHelpTemplate('analytics');
@@ -160,7 +161,10 @@ export default function EmailAnalytics() {
   return (
     <div className="space-y-8 p-8">{/* Header */}
       <div>
-        <h1 className="text-3xl font-bold">Email Analytics Dashboard</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-3xl font-bold">Email Analytics Dashboard</h1>
+          <PageHelpButton />
+        </div>
         <p className="text-gray-600 mt-2">Track email campaign performance, delivery metrics, and engagement</p>
       </div>
 

@@ -24,6 +24,7 @@ import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
 import { FloatingCopilot } from '@/components/FloatingCopilot';
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 function fmt(val: number | string | null | undefined) {
   const n = parseFloat(String(val ?? "0"));
@@ -187,10 +188,13 @@ export default function DelinquentLoans() {
           </Button>
         </Link>
         <div className="flex-1">
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <AlertTriangle className="h-6 w-6 text-red-500" />
             Delinquent Loans
           </h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground text-sm mt-0.5">
             Overdue schedule items requiring immediate attention
           </p>

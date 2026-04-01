@@ -28,6 +28,7 @@ import {
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 export function NotificationHistory() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -99,7 +100,10 @@ export function NotificationHistory() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold">Notification History</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-3xl font-bold">Notification History</h1>
+          <PageHelpButton />
+        </div>
         <p className="text-muted-foreground mt-2">
           Search and manage your notification archive
         </p>

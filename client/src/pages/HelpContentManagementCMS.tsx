@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Edit2, Trash2, Plus, Save, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/_core/hooks/useAuth';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 interface HelpContent {
   id: number;
@@ -98,7 +99,10 @@ export default function HelpContentManagementCMS() {
     <div className="space-y-6 p-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Help Content Management</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-3xl font-bold">Help Content Management</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-gray-600 mt-1">Create and manage help content for all pages without code changes</p>
         </div>
         <Dialog open={showDialog} onOpenChange={setShowDialog}>

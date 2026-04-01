@@ -4,6 +4,7 @@ import { AlertCircle, Home } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { useLocation } from "wouter";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 export default function NotFound() {
   const helpTemplate = useHelpTemplate('default');
@@ -23,7 +24,10 @@ export default function NotFound() {
             </div>
           </div>
 
-          <h1 className="text-4xl font-bold text-slate-900 mb-2">404</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-4xl font-bold text-slate-900 mb-2">404</h1>
+            <PageHelpButton />
+          </div>
 
           <h2 className="text-xl font-semibold text-slate-700 mb-4">
             Page Not Found

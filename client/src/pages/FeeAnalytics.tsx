@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
+import { PageHelpButton } from "@/components/PageHelpButton";
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip as RechartsTooltip,
   ResponsiveContainer, Legend, Cell, PieChart, Pie,
@@ -1109,7 +1110,10 @@ export default function FeeAnalytics() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Fee Analytics</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold">Fee Analytics</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground text-sm mt-1">
             Track fee collection, outstanding balances, and waiver rates
           </p>

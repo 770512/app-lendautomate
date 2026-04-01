@@ -22,6 +22,7 @@ import { HelpSection } from '@/components/HelpSection';;
 import { useLocation } from "wouter";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from "recharts";
 import { toast } from "sonner";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 const STATUS_COLORS: Record<string, string> = {
   draft: "bg-slate-100 text-slate-600",
@@ -1289,7 +1290,10 @@ export default function BrokerPortalApp() {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-lg font-semibold text-slate-900">Saved Drafts</h2>
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-lg font-semibold text-slate-900">Saved Drafts</h2>
+                    <PageHelpButton />
+                  </div>
                   <p className="text-sm text-slate-500">Resume or delete in-progress deal submissions</p>
                 </div>
                 <Button size="sm" onClick={() => setSubmitOpen(true)}>

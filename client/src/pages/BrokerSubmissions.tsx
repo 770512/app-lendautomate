@@ -14,6 +14,7 @@ import { HelpSection } from '@/components/HelpSection';;
 import { Link } from "wouter";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   draft:        { label: "Draft",        color: "bg-gray-100 text-gray-700" },
@@ -226,7 +227,10 @@ export default function BrokerSubmissions() {
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Broker Submissions</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold text-foreground">Broker Submissions</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-sm text-muted-foreground mt-0.5">
             Review and process deal submissions from the broker portal
           </p>

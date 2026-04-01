@@ -45,6 +45,7 @@ import {
   Tooltip as ChartTooltip, Filler,
 } from "chart.js";
 import { Line } from "react-chartjs-2";
+import { PageHelpButton } from "@/components/PageHelpButton";
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, ChartTooltip, Filler);
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -1446,7 +1447,10 @@ export default function HmdaLar() {
         <div className="flex items-center gap-3">
           <ClipboardList className="h-7 w-7 text-primary" />
           <div>
-            <h1 className="text-2xl font-bold">HMDA / LAR Data Collection</h1>
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-2xl font-bold">HMDA / LAR Data Collection</h1>
+              <PageHelpButton />
+            </div>
             <p className="text-sm text-muted-foreground">
               Regulation C — Loan Application Register (2024 CFPB Requirements)
             </p>

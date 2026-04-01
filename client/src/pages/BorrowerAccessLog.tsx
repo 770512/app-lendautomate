@@ -16,6 +16,7 @@ import { Search, Mail, MessageSquare, ChevronLeft, ChevronRight, Shield, Downloa
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 const PAGE_SIZE = 25;
 
@@ -94,7 +95,10 @@ export default function BorrowerAccessLog() {
           <Shield className="w-5 h-5 text-primary" />
         </div>
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Borrower Access Log</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold text-foreground">Borrower Access Log</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-sm text-muted-foreground">Compliance audit trail of all borrower portal logins</p>
         </div>
       </div>

@@ -22,6 +22,7 @@ import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/ui/tabs";
 import {
+import { PageHelpButton } from "@/components/PageHelpButton";
   ArrowRightLeft, Plus, CheckCircle2, Clock, XCircle, FileText,
   ChevronRight, AlertTriangle,
 } from "lucide-react";
@@ -76,10 +77,13 @@ export default function InvestorReplacements() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold flex items-center gap-2">
             <ArrowRightLeft className="w-6 h-6 text-primary" />
             Investor Replacements
           </h1>
+            <PageHelpButton />
+          </div>
           <p className="text-sm text-muted-foreground mt-1">
             Manage mid-deal investor transfers and assignment agreements
           </p>

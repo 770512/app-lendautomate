@@ -20,6 +20,7 @@ import {
   DollarSign, AlertTriangle, BarChart2, Filter,
 } from "lucide-react";
 import { toast } from "sonner";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 const LOAN_STATUSES = ["active", "delinquent", "default", "paid_off", "foreclosure", "charged_off"];
 const PRODUCT_TYPES = ["bridge", "construction", "fix_and_flip", "rental", "commercial", "land"];
@@ -123,10 +124,13 @@ export default function LoanTapeExport() {
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold flex items-center gap-2">
             <FileSpreadsheet className="w-6 h-6 text-blue-600" />
             Loan Tape Export
           </h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground text-sm mt-1">
             MISMO-aligned CSV export for secondary market buyers and warehouse lenders.
           </p>

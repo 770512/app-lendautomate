@@ -9,6 +9,7 @@ import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { useLocation } from "wouter";
 import { toast } from "sonner";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 export default function BrokerPortalLogin() {
   const helpTemplate = useHelpTemplate('brokers');
@@ -112,6 +113,7 @@ export default function BrokerPortalLogin() {
             <Briefcase className="h-7 w-7 text-white" />
           </div>
           <h1 className="text-2xl font-bold text-white">Broker Portal</h1>
+              <PageHelpButton />
           <p className="text-slate-400 text-sm mt-1">Submit deals and track your commissions</p>
         </div>
 

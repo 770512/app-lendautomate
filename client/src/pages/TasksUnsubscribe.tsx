@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { CheckCircle, XCircle, Loader2, BellOff } from "lucide-react";
 import { useLocation } from "wouter";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 export default function TasksUnsubscribe() {
   const search = useSearch();
@@ -59,7 +60,10 @@ export default function TasksUnsubscribe() {
                 <CheckCircle className="w-8 h-8 text-green-600" />
               </div>
               <div>
-                <h1 className="text-xl font-semibold">Unsubscribed successfully</h1>
+                <div className="flex items-center justify-between gap-2">
+                  <h1 className="text-xl font-semibold">Unsubscribed successfully</h1>
+                  <PageHelpButton />
+                </div>
                 <p className="text-muted-foreground text-sm mt-1">
                   You will no longer receive escalation digest emails. You can re-enable them at any
                   time in <strong>Tenant Settings → Task Reminders &amp; Escalation</strong>.

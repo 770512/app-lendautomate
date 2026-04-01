@@ -16,6 +16,7 @@ import { HelpSection } from '@/components/HelpSection';;
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { NotificationSoundPreferences } from "@/components/NotificationSoundPreferences";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 export default function NotificationSettings() {
   const helpTemplate = useHelpTemplate('notifications');
@@ -94,7 +95,10 @@ export default function NotificationSettings() {
     <div className="space-y-6 max-w-4xl">
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Notification Settings</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-3xl font-bold tracking-tight">Notification Settings</h1>
+          <PageHelpButton />
+        </div>
         <p className="text-muted-foreground mt-2">
           Manage how and when you receive notifications from Lend Automate
         </p>

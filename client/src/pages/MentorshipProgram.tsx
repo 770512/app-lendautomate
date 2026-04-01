@@ -12,6 +12,7 @@ import { Users, Calendar, Star, TrendingUp, Award, Plus, Download, RefreshCw, Al
 import { trpc } from '@/lib/trpc';
 import { useLocalAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 function statusColor(status: string) {
   const map: Record<string, string> = {
@@ -132,7 +133,10 @@ export function MentorshipProgram() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Peer Learning & Mentorship Program</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-3xl font-bold">Peer Learning & Mentorship Program</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground mt-1">
             Structured mentorship matching with session tracking and knowledge transfer metrics
           </p>

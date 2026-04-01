@@ -29,6 +29,7 @@ import {
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 function fmt(val: number | null | undefined) {
   const n = Number(val ?? 0);
@@ -324,7 +325,10 @@ export default function MaturingSoon() {
           </Button>
         </Link>
         <div className="flex-1">
-          <h1 className="text-2xl font-bold">Maturing Soon</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold">Maturing Soon</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground text-sm mt-0.5">
             Loans reaching maturity within the next 30 days — {alerts.length} loan{alerts.length !== 1 ? "s" : ""} require attention
           </p>

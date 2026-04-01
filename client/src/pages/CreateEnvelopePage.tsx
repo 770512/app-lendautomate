@@ -30,6 +30,7 @@ import {
   PenLine,
 } from "lucide-react";
 import { toast } from "sonner";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -245,7 +246,10 @@ export default function CreateEnvelopePage() {
     <div className="max-w-2xl mx-auto px-4 py-8">
       {/* Header */}
       <div className="mb-8">
-        <h1 className="text-2xl font-bold text-foreground">New Envelope</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold text-foreground">New Envelope</h1>
+          <PageHelpButton />
+        </div>
         <p className="text-sm text-muted-foreground mt-1">
           Create a native e-signature envelope in four steps.
         </p>

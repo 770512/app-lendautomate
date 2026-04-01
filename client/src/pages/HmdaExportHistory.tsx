@@ -31,6 +31,7 @@ import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
 } from "@/components/ui/tooltip";
 import DashboardLayout from "@/components/DashboardLayout";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 const CURRENT_YEAR = new Date().getFullYear();
 const YEAR_OPTIONS = [CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2, CURRENT_YEAR - 3];
@@ -178,10 +179,13 @@ export default function HmdaExportHistory() {
         {/* Header */}
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
-            <h1 className="text-2xl font-bold flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-2xl font-bold flex items-center gap-2">
               <History className="h-6 w-6 text-primary" />
               HMDA Export History
             </h1>
+              <PageHelpButton />
+            </div>
             <p className="text-sm text-muted-foreground mt-1">
               Audit trail of every Annual Filing export — timestamp, user, record count, format, and notes.
             </p>

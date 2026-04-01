@@ -52,6 +52,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { PlusCircle, Pencil, Trash2, ShieldCheck, Download, Upload, X, Star } from "lucide-react";
 import { nanoid } from "nanoid";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type RuleOperator = "lt" | "lte" | "gt" | "gte" | "eq" | "neq" | "in" | "not_in";
@@ -875,7 +876,10 @@ export default function PolicyBuilder() {
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-6 w-6 text-primary" />
           <div>
-            <h1 className="text-2xl font-bold">Policy Builder</h1>
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-2xl font-bold">Policy Builder</h1>
+              <PageHelpButton />
+            </div>
             <p className="text-sm text-muted-foreground">Define underwriting rules that evaluate deals automatically</p>
           </div>
         </div>

@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Save, RotateCcw, ArrowLeft, RefreshCw, ChevronDown } from "lucide-react";
 import { Link } from "wouter";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // Sprint 281: human-readable labels for LendAutomate field names
 const FIELD_LABELS: Record<string, string> = {
@@ -103,6 +104,7 @@ function AccountAutocomplete({
 
   return (
     <div ref={containerRef} className="relative">
+      <div className="flex justify-end"><PageHelpButton /></div>
       <div className="flex items-center gap-1">
         <Input
           value={search}

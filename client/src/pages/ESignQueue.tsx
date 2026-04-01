@@ -82,6 +82,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 type StatusFilter = "all" | "sent" | "delivered" | "completed" | "declined" | "voided";
 type AgeFilter = "all" | "overdue" | "mid" | "fresh";
@@ -630,7 +631,10 @@ export default function ESignQueue() {
               <FileSignature className="w-5 h-5 text-violet-600" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight">E-Sign Queue</h1>
+              <div className="flex items-center justify-between gap-2">
+                <h1 className="text-2xl font-bold tracking-tight">E-Sign Queue</h1>
+                <PageHelpButton />
+              </div>
               <p className="text-sm text-muted-foreground">All signature envelopes across deals</p>
             </div>
           </div>

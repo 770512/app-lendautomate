@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from 'sonner';
 import {
+import { PageHelpButton } from "@/components/PageHelpButton";
   Plus, Search, Trash2, Edit2, Share2, Star, Copy, X, Check,
   Loader2, Filter, ChevronRight, AlertCircle, Zap
 } from 'lucide-react';
@@ -185,7 +186,10 @@ export default function PromptLibrary() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Prompt Library</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-3xl font-bold">Prompt Library</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-muted-foreground mt-1">Create and manage custom AI prompts for your team</p>
         </div>
         <Dialog open={showCreateDialog} onOpenChange={(open) => {

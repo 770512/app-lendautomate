@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 const STATUS_COLORS: Record<string, string> = {
   PENDING: "bg-amber-100 text-amber-700",
@@ -70,7 +71,10 @@ export default function CommissionLedger() {
     <div className="p-6 space-y-6">{/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Commission Ledger</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold text-foreground">Commission Ledger</h1>
+            <PageHelpButton />
+          </div>
           <p className="text-sm text-muted-foreground mt-0.5">Track and manage broker commissions across all deals</p>
         </div>
       </div>
