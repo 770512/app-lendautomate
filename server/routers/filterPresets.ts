@@ -2,8 +2,8 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { filterPresets, userRoles } from "../../drizzle/schema";
-import { eq, and, or } from "drizzle-orm";
+import { filterPresets, filterPresetUses, userRoles } from "../../drizzle/schema";
+import { eq, and, or, sql, inArray } from "drizzle-orm";
 
 /**
  * Sharing semantics:
@@ -11,15 +11,18 @@ import { eq, and, or } from "drizzle-orm";
  *   isShared = true, sharedWithTeamIds = null     → broadcast to all tenant officers
  *   isShared = true, sharedWithTeamIds = "[\"uw\",\"lo\"]" → visible only to members of those teams
  *
+ * Expiry semantics:
+ *   expiresAt = null   → no expiry (preset lives indefinitely)
+ *   expiresAt = <date> → preset is hidden from shared views after this date (owner still sees it)
+ *
  * Team membership is determined by user_roles.scopeType = 'team' and scopeId matching.
- * Since there is no dedicated teams table, scopeId strings from user_roles are used as
- * team identifiers (e.g. "underwriting", "origination", "east-coast").
  */
 
 export const filterPresetsRouter = router({
   /**
    * List presets for the current user on a given page.
    * Returns own presets + any shared presets the user is entitled to see.
+   * Expired shared presets are hidden from non-owners.
    */
   list: protectedProcedure
     .input(z.object({ page: z.string().min(1).max(64) }))
@@ -54,10 +57,31 @@ export const filterPresetsRouter = router({
         userRoleRows.map((r) => r.scopeId).filter((s): s is string => !!s)
       );
 
+      // Fetch usage counts for all returned presets
+      const presetIds = rows.map((r) => r.id);
+      let usageCounts: Record<number, number> = {};
+      if (presetIds.length > 0) {
+        const usageRows = await db
+          .select({
+            presetId: filterPresetUses.presetId,
+            count: sql<number>`COUNT(*)`.as("count"),
+          })
+          .from(filterPresetUses)
+          .where(inArray(filterPresetUses.presetId, presetIds))
+          .groupBy(filterPresetUses.presetId);
+        for (const row of usageRows) {
+          usageCounts[row.presetId] = Number(row.count);
+        }
+      }
+
+      const now = new Date();
+
       return rows
         .filter((r) => {
-          if (r.userId === userId) return true; // always include own
+          if (r.userId === userId) return true; // always include own (even expired)
           if (!r.isShared) return false;
+          // Hide expired shared presets from non-owners
+          if (r.expiresAt && r.expiresAt < now) return false;
           if (r.sharedWithTeamIds === null) return true; // broadcast to all tenant
           try {
             const teamIds: string[] = JSON.parse(r.sharedWithTeamIds);
@@ -74,7 +98,10 @@ export const filterPresetsRouter = router({
           sharedWithTeamIds: r.sharedWithTeamIds
             ? (JSON.parse(r.sharedWithTeamIds) as string[])
             : null,
+          expiresAt: r.expiresAt ?? null,
+          isExpired: r.expiresAt ? r.expiresAt < now : false,
           ownedByMe: r.userId === userId,
+          useCount: usageCounts[r.id] ?? 0,
           createdAt: r.createdAt,
         }));
     }),
@@ -89,6 +116,8 @@ export const filterPresetsRouter = router({
         isShared: z.boolean().default(false),
         /** null = broadcast to all tenant; string[] = restrict to specific team scopeIds */
         sharedWithTeamIds: z.array(z.string()).nullable().default(null),
+        /** Optional expiry date for shared presets (ISO string or null) */
+        expiresAt: z.string().datetime().nullable().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -106,12 +135,14 @@ export const filterPresetsRouter = router({
         sharedWithTeamIds: input.sharedWithTeamIds
           ? JSON.stringify(input.sharedWithTeamIds)
           : null,
+        expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
       });
       return {
         id: (result as any).insertId,
         name: input.name,
         isShared: input.isShared,
         sharedWithTeamIds: input.sharedWithTeamIds,
+        expiresAt: input.expiresAt ?? null,
       };
     }),
 
@@ -137,6 +168,36 @@ export const filterPresetsRouter = router({
     }),
 
   /**
+   * Renew a preset's expiry (extend or clear it).
+   * Only the owner can renew.
+   */
+  renew: protectedProcedure
+    .input(
+      z.object({
+        id: z.number().int().positive(),
+        /** New expiry date (ISO string) or null to remove expiry */
+        expiresAt: z.string().datetime().nullable(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      const userId = (ctx.user as any).id;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const db = await getDb();
+      await db
+        .update(filterPresets)
+        .set({ expiresAt: input.expiresAt ? new Date(input.expiresAt) : null })
+        .where(
+          and(
+            eq(filterPresets.id, input.id),
+            eq(filterPresets.tenantId, tenantId),
+            eq(filterPresets.userId, userId)
+          )
+        );
+      return { success: true, expiresAt: input.expiresAt };
+    }),
+
+  /**
    * Toggle the isShared flag and optionally set sharedWithTeamIds.
    * Only the owner can share/unshare their own preset.
    * Returns the previous state so the caller can issue an undo.
@@ -148,6 +209,8 @@ export const filterPresetsRouter = router({
         isShared: z.boolean(),
         /** null = broadcast to all tenant; string[] = restrict to specific teams */
         sharedWithTeamIds: z.array(z.string()).nullable().default(null),
+        /** Optional expiry when sharing */
+        expiresAt: z.string().datetime().nullable().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -163,6 +226,7 @@ export const filterPresetsRouter = router({
           userId: filterPresets.userId,
           isShared: filterPresets.isShared,
           sharedWithTeamIds: filterPresets.sharedWithTeamIds,
+          expiresAt: filterPresets.expiresAt,
         })
         .from(filterPresets)
         .where(
@@ -180,14 +244,17 @@ export const filterPresetsRouter = router({
       const prevSharedWithTeamIds = existing.sharedWithTeamIds
         ? (JSON.parse(existing.sharedWithTeamIds) as string[])
         : null;
+      const prevExpiresAt = existing.expiresAt ?? null;
 
       await db
         .update(filterPresets)
         .set({
           isShared: input.isShared,
-          // Clear team scope when unsharing; set it when sharing
           sharedWithTeamIds: input.isShared
             ? (input.sharedWithTeamIds ? JSON.stringify(input.sharedWithTeamIds) : null)
+            : null,
+          expiresAt: input.isShared
+            ? (input.expiresAt ? new Date(input.expiresAt) : null)
             : null,
         })
         .where(eq(filterPresets.id, input.id));
@@ -196,9 +263,45 @@ export const filterPresetsRouter = router({
         success: true,
         isShared: input.isShared,
         sharedWithTeamIds: input.sharedWithTeamIds,
+        expiresAt: input.expiresAt ?? null,
         /** Previous state — pass back to toggleShare to undo */
-        prev: { isShared: prevIsShared, sharedWithTeamIds: prevSharedWithTeamIds },
+        prev: {
+          isShared: prevIsShared,
+          sharedWithTeamIds: prevSharedWithTeamIds,
+          expiresAt: prevExpiresAt ? prevExpiresAt.toISOString() : null,
+        },
       };
+    }),
+
+  /**
+   * Log a preset application event (called whenever a preset is applied).
+   * Used to compute "Used N times" badge.
+   */
+  logUse: protectedProcedure
+    .input(z.object({ presetId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      const userId = (ctx.user as any).id;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const db = await getDb();
+      // Verify the preset exists and belongs to this tenant
+      const [existing] = await db
+        .select()
+        .from(filterPresets)
+        .where(
+          and(
+            eq(filterPresets.id, input.presetId),
+            eq(filterPresets.tenantId, tenantId)
+          )
+        )
+        .limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Preset not found" });
+      await db.insert(filterPresetUses).values({
+        presetId: input.presetId,
+        userId,
+        tenantId,
+      });
+      return { success: true };
     }),
 
   /** Delete a preset (only the owner can delete). */

@@ -6626,6 +6626,7 @@ export const filterPresets = mysqlTable("filter_presets", {
   filters: text("filters").notNull(), // JSON blob of filter state
   isShared: boolean("isShared").default(false).notNull(), // when true, visible to all tenant officers
   sharedWithTeamIds: text("sharedWithTeamIds").default(null), // JSON array of team IDs; null = all tenant, [] = no teams
+  expiresAt: timestamp("expiresAt").default(null), // optional expiry for shared presets
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (t) => [
   index("idx_fp_tenantId_userId_page").on(t.tenantId, t.userId, t.page),
@@ -6633,3 +6634,19 @@ export const filterPresets = mysqlTable("filter_presets", {
 ]);
 export type FilterPreset = typeof filterPresets.$inferSelect;
 export type InsertFilterPreset = typeof filterPresets.$inferInsert;
+
+// ─────────────────────────────────────────────
+// FILTER PRESET USES
+// ─────────────────────────────────────────────
+export const filterPresetUses = mysqlTable("filter_preset_uses", {
+  id: int("id").primaryKey().autoincrement(),
+  presetId: int("presetId").notNull().references(() => filterPresets.id, { onDelete: "cascade" }),
+  userId: int("userId").notNull().references(() => users.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  usedAt: timestamp("usedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_fpu_presetId").on(t.presetId),
+  index("idx_fpu_tenantId_userId").on(t.tenantId, t.userId),
+]);
+export type FilterPresetUse = typeof filterPresetUses.$inferSelect;
+export type InsertFilterPresetUse = typeof filterPresetUses.$inferInsert;

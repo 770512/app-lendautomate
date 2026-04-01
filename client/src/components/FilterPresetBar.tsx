@@ -1,18 +1,13 @@
 /**
  * FilterPresetBar — Save, recall, and share named filter combinations.
  *
- * Sharing modes:
- *   - Private: only the owner sees the preset
- *   - Shared with all: all officers on the tenant can see it
- *   - Shared with specific teams: only members of selected teams see it
- *     (teams are identified by user_roles.scopeId strings, e.g. "lo", "uw")
- *
- * Usage:
- *   <FilterPresetBar
- *     page="loans"
- *     currentFilters={loanFilters}
- *     onApply={(filters) => setLoanFilters(filters)}
- *   />
+ * Features:
+ *   - Save current filters as a named preset
+ *   - Apply presets with one click
+ *   - Share presets with all officers or specific teams
+ *   - Expiry: shared presets can have an optional expiresAt date; expired ones show a warning badge
+ *   - Usage analytics: "Used N times" badge on each preset row
+ *   - Undo toast for share/unshare actions
  */
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
@@ -53,6 +48,9 @@ import {
   Lock,
   Users,
   Globe,
+  Clock,
+  RefreshCw,
+  BarChart2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -73,6 +71,32 @@ const KNOWN_TEAMS = [
 
 type ShareScope = "all" | "teams";
 
+// Default expiry options (days from now)
+const EXPIRY_OPTIONS = [
+  { label: "7 days", days: 7 },
+  { label: "30 days", days: 30 },
+  { label: "90 days", days: 90 },
+  { label: "No expiry", days: null },
+];
+
+function daysFromNow(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString();
+}
+
+function formatExpiry(expiresAt: Date | string | null): string {
+  if (!expiresAt) return "";
+  const d = new Date(expiresAt);
+  const now = new Date();
+  const diffMs = d.getTime() - now.getTime();
+  const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  if (diffDays < 0) return "Expired";
+  if (diffDays === 0) return "Expires today";
+  if (diffDays === 1) return "Expires tomorrow";
+  return `Expires in ${diffDays}d`;
+}
+
 export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetBarProps) {
   const utils = trpc.useUtils();
 
@@ -82,23 +106,35 @@ export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetB
   const [saveAsShared, setSaveAsShared] = useState(false);
   const [saveShareScope, setSaveShareScope] = useState<ShareScope>("all");
   const [saveTeamIds, setSaveTeamIds] = useState<string[]>([]);
+  const [saveExpiryDays, setSaveExpiryDays] = useState<number | null>(30);
 
   // Rename dialog
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [renamingName, setRenamingName] = useState("");
 
-  // Share-scope dialog (for editing an existing preset's share settings)
+  // Share-scope dialog
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [sharingPreset, setSharingPreset] = useState<{
     id: number;
     name: string;
     isShared: boolean;
     sharedWithTeamIds: string[] | null;
+    expiresAt: string | null;
   } | null>(null);
   const [shareDialogEnabled, setShareDialogEnabled] = useState(false);
   const [shareDialogScope, setShareDialogScope] = useState<ShareScope>("all");
   const [shareDialogTeamIds, setShareDialogTeamIds] = useState<string[]>([]);
+  const [shareDialogExpiryDays, setShareDialogExpiryDays] = useState<number | null>(30);
+
+  // Renew dialog
+  const [renewDialogOpen, setRenewDialogOpen] = useState(false);
+  const [renewingPreset, setRenewingPreset] = useState<{
+    id: number;
+    name: string;
+    expiresAt: string | null;
+  } | null>(null);
+  const [renewExpiryDays, setRenewExpiryDays] = useState<number | null>(30);
 
   // Keep a ref to the preset being acted on so the undo callback can reference it
   const [lastToggledPresetId, setLastToggledPresetId] = useState<number | null>(null);
@@ -113,6 +149,7 @@ export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetB
       setSaveAsShared(false);
       setSaveShareScope("all");
       setSaveTeamIds([]);
+      setSaveExpiryDays(30);
       if (res.isShared) {
         const scope =
           res.sharedWithTeamIds?.length
@@ -134,6 +171,21 @@ export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetB
     },
     onError: (err) => toast.error(err.message),
   });
+
+  const renewMutation = trpc.filterPresets.renew.useMutation({
+    onSuccess: (res) => {
+      utils.filterPresets.list.invalidate({ page });
+      setRenewDialogOpen(false);
+      toast.success(
+        res.expiresAt
+          ? `Preset renewed — expires ${formatExpiry(res.expiresAt)}`
+          : "Preset expiry removed"
+      );
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const logUseMutation = trpc.filterPresets.logUse.useMutation();
 
   const toggleShareMutation = trpc.filterPresets.toggleShare.useMutation({
     onSuccess: (res) => {
@@ -167,6 +219,7 @@ export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetB
               id: prevId,
               isShared: prevState.isShared,
               sharedWithTeamIds: prevState.sharedWithTeamIds,
+              expiresAt: prevState.expiresAt,
             });
           },
         },
@@ -193,6 +246,10 @@ export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetB
       isShared: saveAsShared,
       sharedWithTeamIds:
         saveAsShared && saveShareScope === "teams" ? saveTeamIds : null,
+      expiresAt:
+        saveAsShared && saveExpiryDays !== null
+          ? daysFromNow(saveExpiryDays)
+          : null,
     });
   };
 
@@ -213,12 +270,28 @@ export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetB
       name: preset.name,
       isShared: preset.isShared,
       sharedWithTeamIds: (preset as any).sharedWithTeamIds ?? null,
+      expiresAt: (preset as any).expiresAt
+        ? new Date((preset as any).expiresAt).toISOString()
+        : null,
     });
     setShareDialogEnabled(preset.isShared);
     const scope = (preset as any).sharedWithTeamIds?.length ? "teams" : "all";
     setShareDialogScope(scope);
     setShareDialogTeamIds((preset as any).sharedWithTeamIds ?? []);
+    setShareDialogExpiryDays(30);
     setShareDialogOpen(true);
+  };
+
+  const openRenewDialog = (preset: (typeof presets)[0]) => {
+    setRenewingPreset({
+      id: preset.id,
+      name: preset.name,
+      expiresAt: (preset as any).expiresAt
+        ? new Date((preset as any).expiresAt).toISOString()
+        : null,
+    });
+    setRenewExpiryDays(30);
+    setRenewDialogOpen(true);
   };
 
   const handleApplyShareDialog = () => {
@@ -231,7 +304,17 @@ export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetB
         shareDialogEnabled && shareDialogScope === "teams"
           ? shareDialogTeamIds
           : null,
+      expiresAt:
+        shareDialogEnabled && shareDialogExpiryDays !== null
+          ? daysFromNow(shareDialogExpiryDays)
+          : null,
     });
+  };
+
+  const handleApplyPreset = (preset: (typeof presets)[0]) => {
+    onApply(preset.filters);
+    logUseMutation.mutate({ presetId: preset.id });
+    toast.success(`Applied: ${preset.name}`);
   };
 
   const toggleInList = (
@@ -260,7 +343,7 @@ export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetB
                 <ChevronDown className="h-3 w-3 opacity-60" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-64">
+            <DropdownMenuContent align="start" className="w-72">
               {/* My presets */}
               <DropdownMenuLabel className="text-xs text-muted-foreground">
                 My Presets
@@ -275,6 +358,11 @@ export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetB
               )}
               {ownPresets.map((preset) => {
                 const teamIds = (preset as any).sharedWithTeamIds as string[] | null;
+                const expiresAt = (preset as any).expiresAt as Date | null;
+                const isExpired = (preset as any).isExpired as boolean;
+                const useCount = (preset as any).useCount as number;
+                const expiryLabel = expiresAt ? formatExpiry(expiresAt) : null;
+
                 return (
                   <DropdownMenuItem
                     key={preset.id}
@@ -282,27 +370,86 @@ export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetB
                     onSelect={(e) => {
                       const target = e.target as HTMLElement;
                       if (target.closest("[data-action]")) return;
-                      onApply(preset.filters);
-                      toast.success(`Applied: ${preset.name}`);
+                      handleApplyPreset(preset);
                     }}
                   >
-                    <span className="flex items-center gap-1.5 flex-1 truncate">
-                      <span className="truncate text-sm">{preset.name}</span>
-                      {preset.isShared && (
-                        <Badge
-                          variant="secondary"
-                          className="text-[10px] px-1 py-0 h-4 shrink-0"
-                        >
-                          {teamIds?.length ? (
-                            <><Users className="h-2.5 w-2.5 mr-0.5" />{teamIds.join(", ")}</>
-                          ) : (
-                            <><Globe className="h-2.5 w-2.5 mr-0.5" />All</>
-                          )}
-                        </Badge>
-                      )}
+                    <span className="flex flex-col flex-1 min-w-0 gap-0.5">
+                      <span className="flex items-center gap-1.5 truncate">
+                        <span className="truncate text-sm">{preset.name}</span>
+                        {preset.isShared && (
+                          <Badge
+                            variant="secondary"
+                            className="text-[10px] px-1 py-0 h-4 shrink-0"
+                          >
+                            {teamIds?.length ? (
+                              <><Users className="h-2.5 w-2.5 mr-0.5" />{teamIds.join(", ")}</>
+                            ) : (
+                              <><Globe className="h-2.5 w-2.5 mr-0.5" />All</>
+                            )}
+                          </Badge>
+                        )}
+                      </span>
+                      <span className="flex items-center gap-2">
+                        {/* Usage count badge */}
+                        {useCount > 0 && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground">
+                                <BarChart2 className="h-2.5 w-2.5" />
+                                {useCount}×
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom" className="text-xs">
+                              Used {useCount} time{useCount !== 1 ? "s" : ""}
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
+                        {/* Expiry badge */}
+                        {expiryLabel && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span
+                                className={`flex items-center gap-0.5 text-[10px] ${
+                                  isExpired
+                                    ? "text-destructive"
+                                    : "text-amber-500"
+                                }`}
+                              >
+                                <Clock className="h-2.5 w-2.5" />
+                                {expiryLabel}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom" className="text-xs">
+                              {isExpired
+                                ? "This shared preset has expired — renew to keep it visible to teammates"
+                                : `Shared preset expires ${expiryLabel.toLowerCase()}`}
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
+                      </span>
                     </span>
                     <span className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity ml-1 shrink-0">
-                      {/* Share toggle with tooltip */}
+                      {/* Renew button (only shown when preset has expiry) */}
+                      {expiresAt && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span
+                              data-action="renew"
+                              className="p-0.5 hover:text-green-500 rounded cursor-pointer text-muted-foreground"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openRenewDialog(preset);
+                              }}
+                            >
+                              <RefreshCw className="h-3 w-3" />
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="text-xs">
+                            Renew expiry
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
+                      {/* Share toggle */}
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <span
@@ -372,14 +519,12 @@ export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetB
                     const teamIds = (preset as any).sharedWithTeamIds as
                       | string[]
                       | null;
+                    const useCount = (preset as any).useCount as number;
                     return (
                       <DropdownMenuItem
                         key={preset.id}
                         className="flex items-center gap-1.5 cursor-pointer"
-                        onSelect={() => {
-                          onApply(preset.filters);
-                          toast.success(`Applied: ${preset.name}`);
-                        }}
+                        onSelect={() => handleApplyPreset(preset)}
                       >
                         {teamIds?.length ? (
                           <Users className="h-3.5 w-3.5 text-blue-400 shrink-0" />
@@ -387,10 +532,23 @@ export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetB
                           <Globe className="h-3.5 w-3.5 text-blue-400 shrink-0" />
                         )}
                         <span className="truncate text-sm flex-1">{preset.name}</span>
+                        {useCount > 0 && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground shrink-0">
+                                <BarChart2 className="h-2.5 w-2.5" />
+                                {useCount}×
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom" className="text-xs">
+                              Used {useCount} time{useCount !== 1 ? "s" : ""}
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
                         {teamIds?.length ? (
                           <Badge
                             variant="secondary"
-                            className="ml-auto text-[10px] py-0 px-1 shrink-0"
+                            className="ml-1 text-[10px] py-0 px-1 shrink-0"
                           >
                             {teamIds.join(", ")}
                           </Badge>
@@ -446,52 +604,75 @@ export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetB
                 />
               </div>
               {saveAsShared && (
-                <div className="space-y-2">
-                  <Label className="text-xs font-medium">Share with</Label>
-                  <div className="flex gap-4">
-                    <label className="flex items-center gap-1.5 cursor-pointer text-sm">
-                      <input
-                        type="radio"
-                        name="saveShareScope"
-                        value="all"
-                        checked={saveShareScope === "all"}
-                        onChange={() => setSaveShareScope("all")}
-                        className="accent-primary"
-                      />
-                      <Globe className="h-3.5 w-3.5 text-muted-foreground" />
-                      All officers
-                    </label>
-                    <label className="flex items-center gap-1.5 cursor-pointer text-sm">
-                      <input
-                        type="radio"
-                        name="saveShareScope"
-                        value="teams"
-                        checked={saveShareScope === "teams"}
-                        onChange={() => setSaveShareScope("teams")}
-                        className="accent-primary"
-                      />
-                      <Users className="h-3.5 w-3.5 text-muted-foreground" />
-                      Specific teams
-                    </label>
+                <div className="space-y-3">
+                  <div className="space-y-2">
+                    <Label className="text-xs font-medium">Share with</Label>
+                    <div className="flex gap-4">
+                      <label className="flex items-center gap-1.5 cursor-pointer text-sm">
+                        <input
+                          type="radio"
+                          name="saveShareScope"
+                          value="all"
+                          checked={saveShareScope === "all"}
+                          onChange={() => setSaveShareScope("all")}
+                          className="accent-primary"
+                        />
+                        <Globe className="h-3.5 w-3.5 text-muted-foreground" />
+                        All officers
+                      </label>
+                      <label className="flex items-center gap-1.5 cursor-pointer text-sm">
+                        <input
+                          type="radio"
+                          name="saveShareScope"
+                          value="teams"
+                          checked={saveShareScope === "teams"}
+                          onChange={() => setSaveShareScope("teams")}
+                          className="accent-primary"
+                        />
+                        <Users className="h-3.5 w-3.5 text-muted-foreground" />
+                        Specific teams
+                      </label>
+                    </div>
+                    {saveShareScope === "teams" && (
+                      <div className="rounded-md border p-2 space-y-1.5">
+                        {KNOWN_TEAMS.map((team) => (
+                          <label
+                            key={team.id}
+                            className="flex items-center gap-2 cursor-pointer text-sm"
+                          >
+                            <Checkbox
+                              checked={saveTeamIds.includes(team.id)}
+                              onCheckedChange={() =>
+                                toggleInList(team.id, saveTeamIds, setSaveTeamIds)
+                              }
+                            />
+                            {team.label}
+                          </label>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  {saveShareScope === "teams" && (
-                    <div className="rounded-md border p-2 space-y-1.5">
-                      {KNOWN_TEAMS.map((team) => (
-                        <label
-                          key={team.id}
-                          className="flex items-center gap-2 cursor-pointer text-sm"
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium flex items-center gap-1">
+                      <Clock className="h-3 w-3" /> Expiry
+                    </Label>
+                    <div className="flex flex-wrap gap-2">
+                      {EXPIRY_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() => setSaveExpiryDays(opt.days)}
+                          className={`px-2.5 py-1 rounded-md text-xs border transition-colors ${
+                            saveExpiryDays === opt.days
+                              ? "bg-primary text-primary-foreground border-primary"
+                              : "border-border hover:border-primary/50"
+                          }`}
                         >
-                          <Checkbox
-                            checked={saveTeamIds.includes(team.id)}
-                            onCheckedChange={() =>
-                              toggleInList(team.id, saveTeamIds, setSaveTeamIds)
-                            }
-                          />
-                          {team.label}
-                        </label>
+                          {opt.label}
+                        </button>
                       ))}
                     </div>
-                  )}
+                  </div>
                 </div>
               )}
             </div>
@@ -550,6 +731,68 @@ export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetB
           </DialogContent>
         </Dialog>
 
+        {/* ── Renew expiry dialog ────────────────────────────────────────── */}
+        <Dialog open={renewDialogOpen} onOpenChange={setRenewDialogOpen}>
+          <DialogContent className="sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Renew Preset Expiry</DialogTitle>
+            </DialogHeader>
+            <div className="py-2 space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Choose a new expiry for{" "}
+                <span className="font-medium text-foreground">
+                  "{renewingPreset?.name}"
+                </span>
+                .{" "}
+                {renewingPreset?.expiresAt && (
+                  <span className="text-amber-500">
+                    Currently: {formatExpiry(renewingPreset.expiresAt)}
+                  </span>
+                )}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {EXPIRY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => setRenewExpiryDays(opt.days)}
+                    className={`px-2.5 py-1 rounded-md text-xs border transition-colors ${
+                      renewExpiryDays === opt.days
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "border-border hover:border-primary/50"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => setRenewDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={() => {
+                  if (!renewingPreset) return;
+                  renewMutation.mutate({
+                    id: renewingPreset.id,
+                    expiresAt:
+                      renewExpiryDays !== null
+                        ? daysFromNow(renewExpiryDays)
+                        : null,
+                  });
+                }}
+                disabled={renewMutation.isPending}
+              >
+                Renew
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
         {/* ── Share-scope dialog ─────────────────────────────────────────── */}
         <Dialog open={shareDialogOpen} onOpenChange={setShareDialogOpen}>
           <DialogContent className="sm:max-w-sm">
@@ -586,56 +829,79 @@ export function FilterPresetBar({ page, currentFilters, onApply }: FilterPresetB
                 />
               </div>
               {shareDialogEnabled && (
-                <div className="space-y-2">
-                  <Label className="text-xs font-medium">Share with</Label>
-                  <div className="flex gap-4">
-                    <label className="flex items-center gap-1.5 cursor-pointer text-sm">
-                      <input
-                        type="radio"
-                        name="shareDialogScope"
-                        value="all"
-                        checked={shareDialogScope === "all"}
-                        onChange={() => setShareDialogScope("all")}
-                        className="accent-primary"
-                      />
-                      <Globe className="h-3.5 w-3.5 text-muted-foreground" />
-                      All officers
-                    </label>
-                    <label className="flex items-center gap-1.5 cursor-pointer text-sm">
-                      <input
-                        type="radio"
-                        name="shareDialogScope"
-                        value="teams"
-                        checked={shareDialogScope === "teams"}
-                        onChange={() => setShareDialogScope("teams")}
-                        className="accent-primary"
-                      />
-                      <Users className="h-3.5 w-3.5 text-muted-foreground" />
-                      Specific teams
-                    </label>
+                <div className="space-y-3">
+                  <div className="space-y-2">
+                    <Label className="text-xs font-medium">Share with</Label>
+                    <div className="flex gap-4">
+                      <label className="flex items-center gap-1.5 cursor-pointer text-sm">
+                        <input
+                          type="radio"
+                          name="shareDialogScope"
+                          value="all"
+                          checked={shareDialogScope === "all"}
+                          onChange={() => setShareDialogScope("all")}
+                          className="accent-primary"
+                        />
+                        <Globe className="h-3.5 w-3.5 text-muted-foreground" />
+                        All officers
+                      </label>
+                      <label className="flex items-center gap-1.5 cursor-pointer text-sm">
+                        <input
+                          type="radio"
+                          name="shareDialogScope"
+                          value="teams"
+                          checked={shareDialogScope === "teams"}
+                          onChange={() => setShareDialogScope("teams")}
+                          className="accent-primary"
+                        />
+                        <Users className="h-3.5 w-3.5 text-muted-foreground" />
+                        Specific teams
+                      </label>
+                    </div>
+                    {shareDialogScope === "teams" && (
+                      <div className="rounded-md border p-2 space-y-1.5">
+                        {KNOWN_TEAMS.map((team) => (
+                          <label
+                            key={team.id}
+                            className="flex items-center gap-2 cursor-pointer text-sm"
+                          >
+                            <Checkbox
+                              checked={shareDialogTeamIds.includes(team.id)}
+                              onCheckedChange={() =>
+                                toggleInList(
+                                  team.id,
+                                  shareDialogTeamIds,
+                                  setShareDialogTeamIds
+                                )
+                              }
+                            />
+                            {team.label}
+                          </label>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  {shareDialogScope === "teams" && (
-                    <div className="rounded-md border p-2 space-y-1.5">
-                      {KNOWN_TEAMS.map((team) => (
-                        <label
-                          key={team.id}
-                          className="flex items-center gap-2 cursor-pointer text-sm"
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium flex items-center gap-1">
+                      <Clock className="h-3 w-3" /> Expiry
+                    </Label>
+                    <div className="flex flex-wrap gap-2">
+                      {EXPIRY_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() => setShareDialogExpiryDays(opt.days)}
+                          className={`px-2.5 py-1 rounded-md text-xs border transition-colors ${
+                            shareDialogExpiryDays === opt.days
+                              ? "bg-primary text-primary-foreground border-primary"
+                              : "border-border hover:border-primary/50"
+                          }`}
                         >
-                          <Checkbox
-                            checked={shareDialogTeamIds.includes(team.id)}
-                            onCheckedChange={() =>
-                              toggleInList(
-                                team.id,
-                                shareDialogTeamIds,
-                                setShareDialogTeamIds
-                              )
-                            }
-                          />
-                          {team.label}
-                        </label>
+                          {opt.label}
+                        </button>
                       ))}
                     </div>
-                  )}
+                  </div>
                 </div>
               )}
             </div>

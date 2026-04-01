@@ -1470,4 +1470,43 @@ export const dealsRouter = router({
       }
       return { count: input.prevStages.length };
     }),
+
+  /**
+   * Request access to advance deals past the Underwriting stage.
+   * Fires a notifyOwner notification to the tenant admin with the requester's
+   * name, email, and an optional justification message.
+   */
+  requestStageAccess: protectedProcedure
+    .input(
+      z.object({
+        targetStage: z.string().min(1).max(64),
+        message: z.string().max(500).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const user = ctx.user as any;
+      const tenantId = user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+
+      const requesterName = user.name ?? user.email ?? `User #${user.id}`;
+      const requesterEmail = user.email ?? "(no email)";
+      const stageLabel = input.targetStage
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (c: string) => c.toUpperCase());
+
+      const content = [
+        `${requesterName} (${requesterEmail}) is requesting access to advance deals to the "${stageLabel}" stage.`,
+        input.message ? `\nMessage from requester: "${input.message}"` : "",
+        `\nTo grant access, assign the LO or UW operational role to this user in the IAM settings.`,
+      ]
+        .filter(Boolean)
+        .join("");
+
+      await notifyOwner({
+        title: `Stage Access Request: ${stageLabel}`,
+        content,
+      });
+
+      return { success: true };
+    }),
 });

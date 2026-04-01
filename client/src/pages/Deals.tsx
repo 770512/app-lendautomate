@@ -176,6 +176,9 @@ export default function Deals() {
   const [bulkKycResult, setBulkKycResult] = useState<{ initiated: number; skipped: number; failed: number; results: Array<{ dealId: number; status: string; verificationId?: number; reason?: string }> } | null>(null);
   const [stagePickerOpen, setStagePickerOpen] = useState(false);
   const [pendingStage, setPendingStage] = useState<string | null>(null);
+  const [requestAccessOpen, setRequestAccessOpen] = useState(false);
+  const [requestAccessStage, setRequestAccessStage] = useState<string | null>(null);
+  const [requestAccessMessage, setRequestAccessMessage] = useState("");
   const { user } = useAuth();
   const { localUser } = useLocalAuth();
   const tenantId = localUser?.tenantId ?? 1;
@@ -245,6 +248,16 @@ export default function Deals() {
     setPendingStage(stage);
     bulkUpdateStageMutation.mutate({ dealIds: Array.from(selectedRows), stage: stage as any });
   };
+  const requestStageAccessMutation = trpc.deals.requestStageAccess.useMutation({
+    onSuccess: () => {
+      setRequestAccessOpen(false);
+      setRequestAccessMessage("");
+      toast.success("Access request sent to your admin", {
+        description: "You will be notified once your role has been updated.",
+      });
+    },
+    onError: (err) => toast.error(err.message),
+  });
   const overrideMutation = trpc.deals.overrideEligibility.useMutation({
     onSuccess: () => {
       toast.success("Eligibility override applied");
@@ -391,15 +404,22 @@ export default function Deals() {
                         <TooltipTrigger asChild>
                           <div>
                             <DropdownMenuItem
-                              disabled
-                              className="opacity-40 cursor-not-allowed"
+                              className="opacity-50 cursor-pointer"
+                              onSelect={(e) => {
+                                e.preventDefault();
+                                setRequestAccessStage(s.key);
+                                setRequestAccessOpen(true);
+                              }}
                             >
-                              {s.label}
+                              <span className="flex items-center justify-between w-full gap-2">
+                                <span>{s.label}</span>
+                                <span className="text-[10px] text-amber-500 font-medium shrink-0">Request Access</span>
+                              </span>
                             </DropdownMenuItem>
                           </div>
                         </TooltipTrigger>
-                        <TooltipContent side="left" className="text-xs max-w-[200px]">
-                          Requires Loan Officer (LO) or Underwriter (UW) role to advance deals to {s.label}. Contact your admin to request access.
+                        <TooltipContent side="left" className="text-xs max-w-[220px]">
+                          Requires LO or UW role. Click to send an access request to your admin.
                         </TooltipContent>
                       </Tooltip>
                     ) : (
@@ -877,6 +897,51 @@ export default function Deals() {
           </div>
         </div>
       )}
+
+      {/* Stage Gate Access Request Dialog */}
+      <Dialog open={requestAccessOpen} onOpenChange={(open) => { if (!open) { setRequestAccessOpen(false); setRequestAccessMessage(""); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShieldAlert className="w-5 h-5 text-amber-500" />
+              Request Stage Access
+            </DialogTitle>
+            <DialogDescription>
+              You need the <span className="font-semibold text-foreground">Loan Officer (LO)</span> or{" "}
+              <span className="font-semibold text-foreground">Underwriter (UW)</span> role to advance deals to{" "}
+              <span className="font-semibold text-foreground">
+                {requestAccessStage
+                  ? requestAccessStage.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+                  : "this stage"}
+              </span>.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="access-message">Message to admin <span className="text-muted-foreground text-xs">(optional)</span></Label>
+              <Textarea
+                id="access-message"
+                placeholder="Briefly explain why you need access to this stage..."
+                value={requestAccessMessage}
+                onChange={(e) => setRequestAccessMessage(e.target.value)}
+                rows={3}
+                maxLength={500}
+              />
+              <p className="text-xs text-muted-foreground">{requestAccessMessage.length}/500</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setRequestAccessOpen(false); setRequestAccessMessage(""); }}>Cancel</Button>
+            <Button
+              onClick={() => requestStageAccessMutation.mutate({ targetStage: requestAccessStage ?? "", message: requestAccessMessage || undefined })}
+              disabled={!requestAccessStage || requestStageAccessMutation.isPending}
+            >
+              {requestStageAccessMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              Send Request
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Eligibility Override Dialog */}
       <Dialog open={!!overrideDeal} onOpenChange={(open) => { if (!open) { setOverrideDeal(null); setJustification(""); } }}>

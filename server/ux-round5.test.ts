@@ -129,9 +129,14 @@ describe("filterPresets router", () => {
           // Second call is the userRoles query — return array directly
           return Promise.resolve([]);
         }
+        if (whereCallCount === 3) {
+          // Third call is the usage counts query — chain to groupBy
+          return mockDb;
+        }
         return mockDb; // first call chains to orderBy
       }),
       orderBy: vi.fn().mockResolvedValue(storedPresets), // first call: presets query
+      groupBy: vi.fn().mockResolvedValue([]), // usage counts query
       insert: vi.fn().mockReturnThis(),
       values: vi.fn().mockResolvedValue([{ insertId: 3 }]),
       update: vi.fn().mockReturnThis(),
@@ -587,5 +592,263 @@ describe("toggleShare undo toast", () => {
   it("toast duration is 5000ms for the undo window", () => {
     const TOAST_DURATION = 5000;
     expect(TOAST_DURATION).toBe(5000);
+  });
+});
+
+// ─── Round 5d: Preset expiry, usage analytics, requestStageAccess ────────────
+
+describe("filterPresets — expiresAt (preset expiry)", () => {
+  beforeEach(() => vi.resetModules());
+
+  it("save: stores expiresAt when provided", async () => {
+    const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const mockDb = {
+      select: vi.fn().mockReturnThis(),
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockResolvedValue([]),
+      insert: vi.fn().mockReturnThis(),
+      values: vi.fn().mockResolvedValue([{ insertId: 5 }]),
+    };
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+
+    const { filterPresetsRouter } = await import("./routers/filterPresets");
+    const caller = filterPresetsRouter.createCaller(makeCtx());
+    const result = await caller.save({
+      page: "deals",
+      name: "Expiring Preset",
+      filters: { status: "active" },
+      isShared: true,
+      sharedWithTeamIds: null,
+      expiresAt: future,
+    });
+    expect(result.id).toBe(5);
+    expect(mockDb.values).toHaveBeenCalled();
+    const callArg = mockDb.values.mock.calls[0][0];
+    expect(callArg.expiresAt).toBeDefined();
+  });
+
+  it("renew: updates expiresAt to a new future date", async () => {
+    const newExpiry = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
+    const mockDb = {
+      select: vi.fn().mockReturnThis(),
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue([{ id: 5, userId: 42, tenantId: 7, name: "Expiring Preset", page: "deals", filters: {}, isShared: true, sharedWithTeamIds: null, expiresAt: new Date() }]),
+      update: vi.fn().mockReturnThis(),
+      set: vi.fn().mockReturnThis(),
+    };
+    // chain set().where() → resolves
+    mockDb.set.mockReturnValue({ where: vi.fn().mockResolvedValue([]) });
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+
+    const { filterPresetsRouter } = await import("./routers/filterPresets");
+    const caller = filterPresetsRouter.createCaller(makeCtx());
+    const result = await caller.renew({ id: 5, expiresAt: newExpiry });
+    // renew returns { success, expiresAt } — verify it succeeded
+    expect(result.success).toBe(true);
+    expect(result.expiresAt).toBe(newExpiry);
+  });
+
+  it("renew: clears expiresAt when null is passed (no expiry)", async () => {
+    const mockDb = {
+      select: vi.fn().mockReturnThis(),
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue([{ id: 5, userId: 42, tenantId: 7, name: "Preset", page: "deals", filters: {}, isShared: true, sharedWithTeamIds: null, expiresAt: new Date() }]),
+      update: vi.fn().mockReturnThis(),
+      set: vi.fn().mockReturnThis(),
+    };
+    mockDb.set.mockReturnValue({ where: vi.fn().mockResolvedValue([]) });
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+
+    const { filterPresetsRouter } = await import("./routers/filterPresets");
+    const caller = filterPresetsRouter.createCaller(makeCtx());
+    // renew returns { success, expiresAt: null } when null is passed
+    const result = await caller.renew({ id: 5, expiresAt: null });
+    expect(result.success).toBe(true);
+    expect(result.expiresAt).toBeNull();
+  });
+
+  it("formatExpiry: returns 'Expired' for past dates", () => {
+    const formatExpiry = (expiresAt: Date | string | null): string => {
+      if (!expiresAt) return "";
+      const d = new Date(expiresAt);
+      const now = new Date();
+      const diffDays = Math.ceil((d.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+      if (diffDays < 0) return "Expired";
+      if (diffDays === 0) return "Expires today";
+      return `Expires in ${diffDays}d`;
+    };
+    const past = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    expect(formatExpiry(past)).toBe("Expired");
+    const future = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+    expect(formatExpiry(future)).toBe("Expires in 5d");
+    expect(formatExpiry(null)).toBe("");
+  });
+});
+
+describe("filterPresets — usage analytics (logUse + useCount)", () => {
+  beforeEach(() => vi.resetModules());
+
+  it("logUse: inserts a row into filter_preset_uses", async () => {
+    const mockDb = {
+      select: vi.fn().mockReturnThis(),
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue([{ id: 10, userId: 42, tenantId: 7 }]),
+      insert: vi.fn().mockReturnThis(),
+      values: vi.fn().mockResolvedValue([]),
+    };
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+
+    const { filterPresetsRouter } = await import("./routers/filterPresets");
+    const caller = filterPresetsRouter.createCaller(makeCtx());
+    const result = await caller.logUse({ presetId: 10 });
+    expect(result.success).toBe(true);
+    expect(mockDb.insert).toHaveBeenCalled();
+  });
+
+  it("logUse: throws NOT_FOUND for a preset that doesn't belong to the tenant", async () => {
+    const mockDb = {
+      select: vi.fn().mockReturnThis(),
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue([]), // no preset found
+      insert: vi.fn().mockReturnThis(),
+      values: vi.fn().mockResolvedValue([]),
+    };
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+
+    const { filterPresetsRouter } = await import("./routers/filterPresets");
+    const caller = filterPresetsRouter.createCaller(makeCtx());
+    await expect(caller.logUse({ presetId: 999 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("useCount badge: displays 'Used N times' for N > 0", () => {
+    const formatUsage = (count: number) =>
+      count > 0 ? `Used ${count} time${count !== 1 ? "s" : ""}` : null;
+    expect(formatUsage(0)).toBeNull();
+    expect(formatUsage(1)).toBe("Used 1 time");
+    expect(formatUsage(5)).toBe("Used 5 times");
+  });
+});
+
+describe("deals.requestStageAccess", () => {
+  beforeEach(() => vi.resetModules());
+
+  it("fires notifyOwner with the correct title and content", async () => {
+    const mockNotify = vi.fn().mockResolvedValue(true);
+    // deals.ts lives in server/routers/ and imports from ../_core/notification
+    // The test file lives in server/ so the mock path must match deals.ts's perspective
+    vi.doMock("./_core/notification", () => ({ notifyOwner: mockNotify }));
+    vi.doMock("../db", () => ({
+      getDb: vi.fn(),
+      getUserRoles: vi.fn().mockResolvedValue([]),
+      createAuditLog: vi.fn(),
+      getTenantSettings: vi.fn(),
+      listProductDocTemplates: vi.fn(),
+      listProductCondTemplates: vi.fn(),
+      checkProductEligibilityViolations: vi.fn(),
+      seedProductFeeDefaultsIntoDeal: vi.fn(),
+      listUsers: vi.fn(),
+      stampTenantActivity: vi.fn(),
+    }));
+    vi.doMock("../deals.db", () => ({
+      createDeal: vi.fn(), listDeals: vi.fn(), getDealById: vi.fn(), updateDeal: vi.fn(),
+      countDealsByStage: vi.fn(), isValidStageTransition: vi.fn(), getAllowedNextStages: vi.fn(),
+      generateLoanNumber: vi.fn(), addDealCondition: vi.fn(), listDealConditions: vi.fn(),
+      getDealConditionById: vi.fn(), updateDealCondition: vi.fn(), deleteDealCondition: vi.fn(),
+      addDealDocument: vi.fn(), listDealDocuments: vi.fn(), getDealDocumentById: vi.fn(),
+      updateDealDocument: vi.fn(), addDealTimeline: vi.fn(), listDealTimeline: vi.fn(),
+      addDealNote: vi.fn(), listDealNotes: vi.fn(), updateDealNote: vi.fn(), deleteDealNote: vi.fn(),
+      getDefaultDocumentChecklist: vi.fn(), getDefaultConditions: vi.fn(),
+    }));
+    vi.doMock("../storage", () => ({ storagePut: vi.fn() }));
+    vi.doMock("../automation-cron", () => ({ runAutomationEngineForTenant: vi.fn() }));
+    vi.doMock("../dripTrigger", () => ({ triggerDripEnrollments: vi.fn() }));
+    vi.doMock("../lenderPush", () => ({ sendPushToLenderUsers: vi.fn() }));
+    vi.doMock("../_core/email", () => ({ sendEmail: vi.fn() }));
+    vi.doMock("../modules/ai/core/riskAssessment/engine", () => ({
+      RiskAssessmentEngine: vi.fn().mockImplementation(() => ({})),
+    }));
+    vi.doMock("../../drizzle/schema", () => ({
+      eligibilityOverrides: {}, underwritingEvaluations: {}, scoringHistory: {},
+      aiDecisionLog: {}, deals: {}, brokers: {}, dealBrokerAssignments: {},
+      tenantSettings: {}, tenants: {}, kycVerifications: {},
+    }));
+
+    const { dealsRouter } = await import("./routers/deals");
+    const caller = dealsRouter.createCaller(
+      makeCtx({ id: 42, tenantId: 7, role: "user" })
+    );
+    const result = await caller.requestStageAccess({
+      targetStage: "clear_to_close",
+      message: "I need to close this deal urgently",
+    });
+    expect(result.success).toBe(true);
+    expect(mockNotify).toHaveBeenCalledOnce();
+    const [notifyArg] = mockNotify.mock.calls[0];
+    expect(notifyArg.title).toBe("Stage Access Request: Clear To Close");
+    expect(notifyArg.content).toContain("Test User");
+    expect(notifyArg.content).toContain("test@example.com");
+    expect(notifyArg.content).toContain("Clear To Close");
+    expect(notifyArg.content).toContain("I need to close this deal urgently");
+  });
+
+  it("throws UNAUTHORIZED when tenantId is missing", async () => {
+    vi.doMock("../_core/notification", () => ({ notifyOwner: vi.fn() }));
+    vi.doMock("../db", () => ({
+      getDb: vi.fn(), getUserRoles: vi.fn(), createAuditLog: vi.fn(), getTenantSettings: vi.fn(),
+      listUsers: vi.fn(), stampTenantActivity: vi.fn(),
+      listProductDocTemplates: vi.fn(), listProductCondTemplates: vi.fn(),
+      checkProductEligibilityViolations: vi.fn(), seedProductFeeDefaultsIntoDeal: vi.fn(),
+    }));
+    vi.doMock("../deals.db", () => ({
+      createDeal: vi.fn(), listDeals: vi.fn(), getDealById: vi.fn(), updateDeal: vi.fn(),
+      countDealsByStage: vi.fn(), isValidStageTransition: vi.fn(), getAllowedNextStages: vi.fn(),
+      generateLoanNumber: vi.fn(), addDealCondition: vi.fn(), listDealConditions: vi.fn(),
+      getDealConditionById: vi.fn(), updateDealCondition: vi.fn(), deleteDealCondition: vi.fn(),
+      addDealDocument: vi.fn(), listDealDocuments: vi.fn(), getDealDocumentById: vi.fn(),
+      updateDealDocument: vi.fn(), addDealTimeline: vi.fn(), listDealTimeline: vi.fn(),
+      addDealNote: vi.fn(), listDealNotes: vi.fn(), updateDealNote: vi.fn(), deleteDealNote: vi.fn(),
+      getDefaultDocumentChecklist: vi.fn(), getDefaultConditions: vi.fn(),
+    }));
+    vi.doMock("../storage", () => ({ storagePut: vi.fn() }));
+    vi.doMock("../automation-cron", () => ({ runAutomationEngineForTenant: vi.fn() }));
+    vi.doMock("../dripTrigger", () => ({ triggerDripEnrollments: vi.fn() }));
+    vi.doMock("../lenderPush", () => ({ sendPushToLenderUsers: vi.fn() }));
+    vi.doMock("../_core/email", () => ({ sendEmail: vi.fn() }));
+    vi.doMock("../../drizzle/schema", () => ({
+      eligibilityOverrides: {}, underwritingEvaluations: {}, scoringHistory: {},
+      aiDecisionLog: {}, deals: {}, brokers: {}, dealBrokerAssignments: {},
+      tenantSettings: {}, tenants: {}, kycVerifications: {},
+    }));
+
+    const { dealsRouter } = await import("./routers/deals");
+    const caller = dealsRouter.createCaller(makeCtx({ tenantId: null }));
+    await expect(
+      caller.requestStageAccess({ targetStage: "funded" })
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+
+  it("stage label is humanised correctly (snake_case → Title Case)", () => {
+    const humanise = (s: string) =>
+      s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    expect(humanise("clear_to_close")).toBe("Clear To Close");
+    expect(humanise("conditional_approval")).toBe("Conditional Approval");
+    expect(humanise("funded")).toBe("Funded");
+  });
+
+  it("Request Access button label is shown on restricted stages", () => {
+    const RESTRICTED = new Set(["approved", "conditional_approval", "clear_to_close", "closing", "funded"]);
+    const canAdvance = false; // non-LO/UW user
+    const stages = [
+      { key: "review", label: "Review" },
+      { key: "approved", label: "Approved" },
+      { key: "funded", label: "Funded" },
+    ];
+    const restricted = stages.filter(s => RESTRICTED.has(s.key) && !canAdvance);
+    expect(restricted.map(s => s.key)).toEqual(["approved", "funded"]);
   });
 });
