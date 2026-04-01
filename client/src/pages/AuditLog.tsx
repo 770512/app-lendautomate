@@ -57,11 +57,18 @@ export default function AuditLog() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       const ts = new Date().toISOString().slice(0, 10);
+      // Build a filter-aware filename so users know what was exported
+      const filterSlug = entityType
+        ? `${entityType}${action ? `-${action}` : ""}-`
+        : "";
       a.href = url;
-      a.download = `audit-log-${ts}.csv`;
+      a.download = `audit-log-${filterSlug}${ts}.csv`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success(`Exported ${count} audit events`);
+      const filterDesc = entityType
+        ? ` (filtered: ${entityType}${action ? ` / ${action}` : ""})`
+        : "";
+      toast.success(`Exported ${count} audit event${count !== 1 ? "s" : ""}${filterDesc}`);
     },
     onError: () => toast.error("Export failed"),
   });

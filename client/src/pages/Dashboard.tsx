@@ -10,7 +10,7 @@ import {
   Users, Building2, Shield, Activity, ArrowRight, PenLine,
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
   CreditCard, GitBranch, PhoneCall, Clock, CalendarClock, Hourglass,
-  CheckCircle2, AlertCircle, Settings, Timer, Bell, Banknote, Send, XCircle, ShieldAlert, X,
+  CheckCircle2, AlertCircle, Settings, Timer, Bell, Banknote, Send, XCircle, ShieldAlert, X, ShieldCheck,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
@@ -573,6 +573,12 @@ export default function Dashboard() {
     { enabled: !!localUser?.tenantId }
   );
   const suspiciousCount = suspiciousData?.loanIds?.length ?? 0;
+  // UX-47: Pending Access Requests count card
+  const { data: pendingAccessRequestsData } = trpc.accessRequests.pendingCount.useQuery(
+    undefined,
+    { enabled: !!localUser && (localUser.role === "admin" || localUser.role === "super_admin"), refetchInterval: 60_000 }
+  );
+  const pendingAccessRequestsCount = pendingAccessRequestsData?.count ?? 0;
   const currentTaxYear = new Date().getFullYear() - 1;
   const { data: fireSummary } = trpc.fireSubmissions.getSummary.useQuery({ taxYear: currentTaxYear });
   const [leaderboardPeriod, setLeaderboardPeriod] = useState<"month" | "quarter" | "all">("month");
@@ -660,6 +666,18 @@ export default function Dashboard() {
       description: suspiciousCount > 0 ? `${suspiciousCount} loan${suspiciousCount === 1 ? "" : "s"} with suspicious IP activity` : "No suspicious login activity",
       href: suspiciousCount > 0 ? "/loans?filter=suspicious" : undefined,
     },
+    // UX-47: Pending Access Requests widget — only shown to admins
+    ...(localUser?.role === "admin" || localUser?.role === "super_admin" ? [{
+      label: "Pending Access Requests",
+      icon: ShieldCheck,
+      color: pendingAccessRequestsCount > 0 ? "text-violet-600" : "text-slate-400",
+      bg: pendingAccessRequestsCount > 0 ? "bg-violet-50" : "bg-slate-50",
+      value: String(pendingAccessRequestsCount),
+      description: pendingAccessRequestsCount > 0
+        ? `${pendingAccessRequestsCount} request${pendingAccessRequestsCount === 1 ? "" : "s"} awaiting admin review`
+        : "No pending access requests",
+      href: pendingAccessRequestsCount > 0 ? "/access-requests" : undefined,
+    }] : []),
   ];
 
   const pipelineOrder = ["application", "processing", "underwriting", "approved", "conditional_approval", "clear_to_close", "closing", "funded", "withdrawn", "declined"];

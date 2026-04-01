@@ -5114,3 +5114,9 @@
 - [x] UX-42: SLA badge — "Nd" pill on each pending row (amber + AlertTriangle icon for 3+ days); entire row gets amber/50 background when overdue; computed from createdAt timestamp
 - [x] UX-43: CSV export — Export CSV button in UsageDetailSheet fetches up to 10 000 rows via trpc.useUtils().fetch and downloads preset_usage_{name}_{filter}.csv; button only shown when data.total > 0
 - [x] UX-44: Audit log filter — dedicated "Access requests:" quick-filter row with ShieldCheck icon; three chips (Request Resolved / Bulk Resolved / Role Granted) each mapping to ACCESS_REQUEST_* action values; toggles on/off via applyPreset
+
+## UX Round 5j — SLA Escalation, Audit CSV Filter, Dashboard Widget
+
+- [x] UX-45: SLA escalation cron — fire notifyOwner when access requests cross the 3-day pending threshold
+- [x] UX-46: Audit Log CSV filter — extend Download CSV to pass active entityType and action filters
+- [x] UX-47: Dashboard widget — add Pending Access Requests count card to Admin Dashboard

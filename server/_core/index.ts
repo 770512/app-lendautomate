@@ -58,6 +58,7 @@ import { startLeadQualificationScoringCron } from "../lead-qualification-scoring
 import { startPresetExpiryCron } from "../preset-expiry-cleanup-cron";
 import { startPresetExpiryReminderCron } from "../preset-expiry-reminder-cron";
 import { startNotifPrefDigestCron } from "../notif-pref-digest-cron";
+import { startAccessRequestSlaEscalationCron } from "../access-request-sla-escalation-cron";
 import { runScheduledReengagementCron } from "../scheduled-reengagement-cron";
 import express from "express";
 import { createServer } from "http";
@@ -266,6 +267,7 @@ startDelinquencyRiskScoringCron();
 startLeadQualificationScoringCron();
 startPresetExpiryCron();
 startPresetExpiryReminderCron();
+startAccessRequestSlaEscalationCron();
 setInterval(() => runScheduledReengagementCron(), 15 * 60 * 1000);
 runScheduledReengagementCron();
 
