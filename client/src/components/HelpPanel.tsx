@@ -35,6 +35,8 @@ import {
   Star,
   Link2,
   CheckCheck,
+  X,
+  History,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -3623,6 +3625,52 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
   // Map from section title → DOM element ref (for hash-scroll)
   const sectionItemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
+  // ── Recent searches (localStorage) ──────────────────────────────────────────
+  const RECENT_SEARCHES_KEY = "help_panel_recent_searches";
+  const MAX_RECENT = 5;
+
+  function loadRecentSearches(): string[] {
+    try {
+      const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.slice(0, MAX_RECENT) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveRecentSearches(queries: string[]): void {
+    try {
+      localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(queries.slice(0, MAX_RECENT)));
+    } catch { /* ignore */ }
+  }
+
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => loadRecentSearches());
+
+  function addRecentSearch(query: string): void {
+    const q = query.trim();
+    if (!q) return;
+    setRecentSearches((prev) => {
+      const deduped = [q, ...prev.filter((s) => s !== q)].slice(0, MAX_RECENT);
+      saveRecentSearches(deduped);
+      return deduped;
+    });
+  }
+
+  function removeRecentSearch(query: string): void {
+    setRecentSearches((prev) => {
+      const updated = prev.filter((s) => s !== query);
+      saveRecentSearches(updated);
+      return updated;
+    });
+  }
+
+  function clearRecentSearches(): void {
+    setRecentSearches([]);
+    try { localStorage.removeItem(RECENT_SEARCHES_KEY); } catch { /* ignore */ }
+  }
+
   /**
    * Resolve ctxInitialSection (which may be a raw slug from the URL hash) to
    * the actual section title by scanning HELP_CONTENT for the current route.
@@ -3802,7 +3850,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
         </SheetHeader>
 
         {/* Search */}
-        <div className="px-5 py-3 border-b shrink-0">
+        <div className="px-5 pt-3 pb-2 border-b shrink-0">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
             <Input
@@ -3810,9 +3858,54 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
               placeholder="Search all help content…"
               value={search}
               onChange={(e) => { setSearch(e.target.value); trackSearch(e.target.value); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && search.trim()) addRecentSearch(search.trim());
+              }}
+              onBlur={() => { if (search.trim()) addRecentSearch(search.trim()); }}
               className="pl-8 h-8 text-sm"
             />
           </div>
+          {/* Recent searches chips — shown only when search bar is empty */}
+          {!search.trim() && recentSearches.length > 0 && (
+            <div className="mt-2 mb-1">
+              <div className="flex items-center justify-between mb-1">
+                <span className="flex items-center gap-1 text-[10px] text-muted-foreground font-medium uppercase tracking-wide">
+                  <History className="w-3 h-3" />
+                  Recent
+                </span>
+                <button
+                  onClick={clearRecentSearches}
+                  className="text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+                  title="Clear recent searches"
+                >
+                  Clear all
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {recentSearches.map((q) => (
+                  <span
+                    key={q}
+                    className="inline-flex items-center gap-1 bg-muted/60 hover:bg-muted text-xs text-foreground rounded-full px-2.5 py-0.5 cursor-pointer transition-colors group/chip"
+                  >
+                    <button
+                      className="max-w-[120px] truncate"
+                      onClick={() => { setSearch(q); trackSearch(q); }}
+                    >
+                      {q}
+                    </button>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); removeRecentSearch(q); }}
+                      className="opacity-0 group-hover/chip:opacity-100 transition-opacity text-muted-foreground hover:text-foreground ml-0.5"
+                      title={`Remove "${q}" from recent searches`}
+                      aria-label={`Remove ${q} from recent searches`}
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Tabs: Guide / Videos / Tours */}
@@ -3957,7 +4050,15 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                         <div className="flex items-center justify-between px-3 py-2 bg-muted/20 border-b">
                           <span className="text-xs font-semibold text-foreground">{pg.pageTitle}</span>
                           <button
-                            onClick={() => { navigate(pg.route); setSearch(""); onClose(); }}
+                            onClick={() => {
+                              // Navigate to the page with the first matching section as a hash anchor
+                              // so the Help Panel on the destination page auto-scrolls to that section.
+                              const firstSlug = pg.sections[0] ? slugify(pg.sections[0].title) : null;
+                              const target = firstSlug ? `${pg.route}#${firstSlug}` : pg.route;
+                              navigate(target);
+                              setSearch("");
+                              onClose();
+                            }}
                             className="text-[10px] text-primary hover:underline flex items-center gap-0.5"
                           >
                             Go to page <ChevronRight className="w-3 h-3" />

@@ -5177,3 +5177,8 @@
 
 ## UX Round 5S — Help Panel Hash-Scroll on Load
 - [x] UX-70: Hash-scroll on page load — read #section-slug from URL, auto-open Help Panel, expand matching accordion item, and scroll it into view
+
+## UX Round 5T — Help Panel Triple Improvement
+- [x] UX-71: Recent searches — persist last 5 queries in localStorage and show as quick-pick chips below search bar when empty
+- [x] UX-72: Copy link on all accordion items (not just search results) — extend hover copy button to every Guide tab section
+- [x] UX-73: Hash-aware navigation for global results — navigate to route#section-slug when clicking "Go to page" so panel auto-scrolls on destination
