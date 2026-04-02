@@ -110,6 +110,16 @@ const TOUR_DEFINITIONS: Record<string, TourDefinition> = {
         title: "Document Workspace",
         text: "Upload, tag, and version-control all deal documents here. Drag files directly onto the panel to upload.",
       },
+      {
+        attachTo: { element: "[data-tour='deal-timeline']", on: "right" },
+        title: "Deal Timeline",
+        text: "Every status change, note, and document upload is logged here automatically. Use the timeline to audit the full history of a deal.",
+      },
+      {
+        attachTo: { element: "[data-tour='deal-notes']", on: "right" },
+        title: "Internal Notes",
+        text: "Add private notes visible only to your team. Notes are timestamped and linked to the author — ideal for credit committee commentary.",
+      },
     ],
   },
   "deal-structuring-tour": {

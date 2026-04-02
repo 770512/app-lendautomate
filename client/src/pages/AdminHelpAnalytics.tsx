@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, TrendingUp, AlertCircle, MousePointerClick, BarChart3 } from "lucide-react";
+import { Search, TrendingUp, AlertCircle, MousePointerClick, BarChart3, Send, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 type DayRange = 7 | 30 | 90;
 
@@ -10,6 +12,13 @@ export default function AdminHelpAnalytics() {
   const [days, setDays] = useState<DayRange>(30);
 
   const { data, isLoading } = trpc.helpSearchAnalytics.getDashboard.useQuery({ days });
+
+  const triggerDigest = trpc.helpSearchAnalytics.triggerContentGapDigest.useMutation({
+    onSuccess: (res) => {
+      toast.success(res.message ?? "Digest sent successfully");
+    },
+    onError: (e) => toast.error("Failed to send digest: " + e.message),
+  });
 
   const stats = data?.stats ?? { totalSearches: 0, uniqueQueries: 0, zeroResultCount: 0, clickThroughCount: 0 };
   const zeroResultRate = stats.totalSearches > 0
@@ -29,7 +38,22 @@ export default function AdminHelpAnalytics() {
             Track what users search for in the Help Panel to identify knowledge gaps and improve content.
           </p>
         </div>
-        <Select value={String(days)} onValueChange={(v) => setDays(Number(v) as DayRange)}>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => triggerDigest.mutate()}
+            disabled={triggerDigest.isPending}
+            title="Send the weekly content gap digest email to all admins right now — useful for testing before the Monday cron fires"
+          >
+            {triggerDigest.isPending ? (
+              <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+            ) : (
+              <Send className="w-4 h-4 mr-1.5" />
+            )}
+            Send Test Digest
+          </Button>
+          <Select value={String(days)} onValueChange={(v) => setDays(Number(v) as DayRange)}>
           <SelectTrigger className="w-36">
             <SelectValue />
           </SelectTrigger>

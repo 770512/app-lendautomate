@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Video, ExternalLink, GripVertical, Youtube, Play } from "lucide-react";
+import { Plus, Pencil, Trash2, Video, ExternalLink, GripVertical, Youtube, Play, Info } from "lucide-react";
 
 // ─── Route options for the dropdown ─────────────────────────────────────────
 const ROUTE_OPTIONS = [
@@ -190,6 +190,22 @@ export default function AdminHelpVideos() {
         <div className="rounded-lg border bg-card px-4 py-3 text-center min-w-[100px]">
           <p className="text-2xl font-bold">{videos.filter((v) => getVideoType(v.embedUrl) === "loom").length}</p>
           <p className="text-xs text-muted-foreground">Loom</p>
+        </div>
+      </div>
+
+      {/* Loom URL format instructions */}
+      <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-4 mb-6">
+        <div className="flex items-start gap-3">
+          <Info className="w-4 h-4 text-blue-500 mt-0.5 shrink-0" />
+          <div className="text-sm">
+            <p className="font-medium text-blue-700 dark:text-blue-400 mb-1">How to add a Loom video</p>
+            <ol className="text-muted-foreground space-y-1 list-decimal list-inside">
+              <li>Record your walkthrough at <a href="https://www.loom.com" target="_blank" rel="noopener noreferrer" className="text-blue-500 underline underline-offset-2">loom.com</a></li>
+              <li>Click <strong>Share</strong> → <strong>Embed</strong> and copy the embed URL (format: <code className="bg-muted px-1 rounded text-xs">https://www.loom.com/embed/YOUR_VIDEO_ID</code>)</li>
+              <li>Click <strong>Add Video</strong> above, paste the embed URL, select the page and section, then save</li>
+            </ol>
+            <p className="text-muted-foreground mt-2 text-xs">YouTube embeds also work: use <code className="bg-muted px-1 rounded">https://www.youtube.com/embed/VIDEO_ID</code></p>
+          </div>
         </div>
       </div>
 

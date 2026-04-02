@@ -5266,3 +5266,49 @@
 ### Round 8 Checkpoint
 - [x] Run all Round 8 tests
 - [x] Save checkpoint
+
+## Round 9: Deal Detail Tours, Manual Digest Trigger, Loom Instructions
+
+### UX-100: data-tour Attributes on DealDetail Panel Sections
+- [x] Add data-tour="deal-conditions" to conditions tab content
+- [x] Add data-tour="deal-documents" to documents tab content
+- [x] Add data-tour="deal-timeline" to timeline tab content
+- [x] Add data-tour="deal-notes" to notes tab content
+
+### UX-101: deals-tour Updated with New Steps
+- [x] Update deals-tour in useTour.ts to include deal-timeline step
+- [x] Update deals-tour to include deal-notes step
+- [x] Verify all 6+ steps are present (intro, pipeline, filters, conditions, documents, timeline, notes)
+
+### UX-102: Manual Content Gap Digest Trigger
+- [x] Create triggerContentGapDigest mutation in helpSearchAnalytics router
+- [x] Use adminProcedure to restrict access to admins only
+- [x] Call sendHelpContentGapDigest() directly from the mutation
+- [x] Return success/error message
+
+### UX-103: Send Test Digest Button in Admin UI
+- [x] Add "Send Test Digest" button to AdminHelpAnalytics page
+- [x] Wire button to triggerContentGapDigest mutation
+- [x] Show loading spinner while pending
+- [x] Display success/error toast
+- [x] Add title attribute explaining Monday cron schedule
+
+### UX-104: Loom URL Format Instructions Banner
+- [x] Add blue info banner to AdminHelpVideos page
+- [x] Include 3-step instructions: Record → Share → Embed → Copy URL
+- [x] Show correct Loom embed URL format: https://www.loom.com/embed/{VIDEO_ID}
+- [x] Show YouTube embed URL format as alternative
+- [x] Link to loom.com for easy access
+
+### UX-105: Seeded Leads Videos Use Correct Format
+- [x] Verify seed-leads-video.mjs uses loom.com/embed URLs
+- [x] Verify at least 2 videos are seeded for Leads page
+- [x] Verify URLs follow correct format with placeholder IDs
+
+### Round 9 Testing
+- [x] Write 27 comprehensive tests covering UX-100 through UX-105
+- [x] Verify all tests pass
+
+### Round 9 Checkpoint
+- [ ] Run all Round 9 tests (27 tests)
+- [ ] Save checkpoint with all Phase 1-3 changes

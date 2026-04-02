@@ -929,7 +929,7 @@ export default function DealDetail() {
         </TabsContent>
         {/* Conditions Tab */}
         <TabsContent value="conditions">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between mb-4" data-tour="deal-conditions">
             <div>
               <p className="font-medium">{conditions.length} Conditions</p>
               <p className="text-sm text-muted-foreground">{conditionsCleared} satisfied or waived</p>
@@ -1029,7 +1029,7 @@ export default function DealDetail() {
 
         {/* Documents Tab */}
         <TabsContent value="documents">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between mb-4" data-tour="deal-documents">
             <div>
               <p className="font-medium">{documents.length} Documents</p>
               <p className="text-sm text-muted-foreground">{docsApproved} approved or waived</p>
@@ -1150,7 +1150,7 @@ export default function DealDetail() {
 
         {/* Timeline Tab */}
         <TabsContent value="timeline">
-          <div className="space-y-3">
+          <div className="space-y-3" data-tour="deal-timeline">
             {timeline.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground border rounded-lg bg-muted/20">
                 <Clock className="w-8 h-8 mx-auto mb-2" />
@@ -1179,7 +1179,7 @@ export default function DealDetail() {
 
         {/* Notes Tab */}
         <TabsContent value="notes">
-          <div className="mb-4">
+          <div className="mb-4" data-tour="deal-notes">
             <Textarea
               placeholder="Add a note..."
               value={noteContent}

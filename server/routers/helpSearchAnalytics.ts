@@ -3,6 +3,7 @@ import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import { helpSearchAnalytics } from "../../drizzle/schema";
 import { eq, and, gte, desc, sql, count, isNotNull } from "drizzle-orm";
+import { sendHelpContentGapDigest } from "../help-content-gap-cron";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 function daysAgoDate(days: number): Date {
@@ -167,4 +168,15 @@ export const helpSearchAnalyticsRouter = router({
         days: input.days,
       };
     }),
+
+  // ─── Admin: Manually trigger help content gap digest ─────────────────────
+  triggerContentGapDigest: adminProcedure.mutation(async ({ ctx }) => {
+    try {
+      await sendHelpContentGapDigest();
+      return { success: true, message: "Help content gap digest sent successfully" };
+    } catch (error) {
+      console.error("[triggerContentGapDigest] Error:", error);
+      throw new Error("Failed to send help content gap digest: " + (error instanceof Error ? error.message : String(error)));
+    }
+  }),
 });
