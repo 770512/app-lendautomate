@@ -68,6 +68,8 @@ export const helpPreferencesRouter = router({
           })
         ).max(100),
         userName: z.string().optional(),
+        firmName: z.string().optional(),
+        logoUrl: z.string().url().optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -81,19 +83,33 @@ export const helpPreferencesRouter = router({
         });
         doc.on("error", reject);
 
-        // ── Cover header ──────────────────────────────────────────────────────
+        // ── Branded header ────────────────────────────────────────────────────
+        // Firm name (top-left) + accent rule
+        if (input.firmName) {
+          doc
+            .fontSize(10)
+            .fillColor("#64748b")
+            .text(input.firmName, 50, 50, { align: "left" });
+          doc
+            .moveTo(50, doc.y + 4)
+            .lineTo(doc.page.width - 50, doc.y + 4)
+            .strokeColor("#1d4ed8")
+            .lineWidth(1.5)
+            .stroke();
+          doc.moveDown(1);
+        }
+
+        // ── Cover title ───────────────────────────────────────────────────────
         doc
           .fontSize(22)
           .fillColor("#1e293b")
           .text("Pinned Help Sections", { align: "center" });
         doc.moveDown(0.3);
+        const dateLine = `Generated on ${new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}${input.userName ? ` · ${input.userName}` : ""}`;
         doc
           .fontSize(10)
           .fillColor("#64748b")
-          .text(
-            `Generated on ${new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}${input.userName ? ` · ${input.userName}` : ""}`,
-            { align: "center" }
-          );
+          .text(dateLine, { align: "center" });
         doc.moveDown(1.5);
 
         // ── Group sections by page ────────────────────────────────────────────

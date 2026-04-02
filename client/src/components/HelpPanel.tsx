@@ -3643,6 +3643,9 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
   const [copiedSection, setCopiedSection] = useState<string | null>(null);
   const { unreadCount, markChangelogRead, initialSection: ctxInitialSection, refreshPinnedCount } = useHelp();
   const exportPdfMutation = trpc.helpPreferences.exportPinnedSectionsPdf.useMutation();
+  const [pinnedSearch, setPinnedSearch] = useState("");
+  const { user } = useAuth();
+  const { data: onboardingStatus } = trpc.onboarding.getStatus.useQuery(undefined, { staleTime: 300_000 });
   const searchRef = useRef<HTMLInputElement>(null);
   // Map from section title → DOM element ref (for hash-scroll)
   const sectionItemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -3802,10 +3805,22 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
   function togglePinSection(route: string, sectionTitle: string): void {
     const key = makePinKey(route, sectionTitle);
     setPinnedSections((prev) => {
-      const next = prev.includes(key)
+      const isCurrentlyPinned = prev.includes(key);
+      const next = isCurrentlyPinned
         ? prev.filter((k) => k !== key)
         : [...prev, key];
       savePinnedSections(next);
+      // Show "Open Pinned tab" toast the first time a section is pinned
+      if (!isCurrentlyPinned && prev.length === 0) {
+        toast("Section pinned!", {
+          description: "Access all pinned sections from the Pinned tab.",
+          action: {
+            label: "Open Pinned tab",
+            onClick: () => setActiveTab("pinned"),
+          },
+          duration: 5000,
+        });
+      }
       return next;
     });
     // Refresh the sidebar badge count
@@ -4373,6 +4388,26 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
           {/* Pinned Tab — aggregates all pinned sections from every page */}
           <TabsContent value="pinned" className="flex-1 overflow-hidden mt-0 data-[state=active]:flex data-[state=active]:flex-col min-h-0">
             <ScrollArea className="flex-1 px-5 py-4 h-full overflow-hidden">
+              {pinnedSections.length > 0 && (
+                <div className="relative mb-3">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Filter pinned sections…"
+                    value={pinnedSearch}
+                    onChange={(e) => setPinnedSearch(e.target.value)}
+                    className="w-full pl-7 pr-3 py-1.5 text-xs bg-muted/50 border border-border rounded-md focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
+                  />
+                  {pinnedSearch && (
+                    <button
+                      onClick={() => setPinnedSearch("")}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
               {pinnedSections.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center gap-3">
                   <Star className="w-8 h-8 text-amber-300" />
@@ -4412,7 +4447,11 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                             toast.error("No sections to export");
                             return;
                           }
-                          const result = await exportPdfMutation.mutateAsync({ sections });
+                          const result = await exportPdfMutation.mutateAsync({
+                            sections,
+                            firmName: onboardingStatus?.tenantName ?? undefined,
+                            userName: user?.name ?? undefined,
+                          });
                           // Trigger download
                           const link = document.createElement("a");
                           link.href = `data:application/pdf;base64,${result.base64}`;
@@ -4452,6 +4491,13 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                           if (!pageHelp) return null;
                           const section = pageHelp.sections.find((s) => s.title === sectionTitle);
                           if (!section) return null;
+                          // Apply search filter
+                          if (pinnedSearch) {
+                            const q = pinnedSearch.toLowerCase();
+                            const matchesTitle = section.title.toLowerCase().includes(q);
+                            const matchesPage = (pageHelp.pageTitle || route).toLowerCase().includes(q);
+                            if (!matchesTitle && !matchesPage) return null;
+                          }
                           const copyKey = `${route}#${slugify(section.title)}`;
                           const isCopied = copiedSection === copyKey;
                           return (
@@ -4468,6 +4514,23 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                             />
                           );
                         })}
+                        {/* No results state */}
+                        {pinnedSearch && pinnedSections.every((pinKey) => {
+                          const sepIdx = pinKey.indexOf("::");
+                          if (sepIdx === -1) return true;
+                          const route = pinKey.slice(0, sepIdx);
+                          const sectionTitle = pinKey.slice(sepIdx + 2);
+                          const pageHelp = HELP_CONTENT[route];
+                          if (!pageHelp) return true;
+                          const section = pageHelp.sections.find((s) => s.title === sectionTitle);
+                          if (!section) return true;
+                          const q = pinnedSearch.toLowerCase();
+                          return !section.title.toLowerCase().includes(q) && !(pageHelp.pageTitle || route).toLowerCase().includes(q);
+                        }) && (
+                          <p className="text-xs text-muted-foreground text-center py-4">
+                            No pinned sections match “{pinnedSearch}”
+                          </p>
+                        )}
                       </div>
                     </SortableContext>
                   </DndContext>

@@ -5198,3 +5198,8 @@
 - [x] UX-79: Sync pinned sections server-side — persist pin list + order to user_preferences DB column, sync on load and on change
 - [x] UX-80: Amber pinned count badge on the Help & Guide sidebar button
 - [x] UX-81: Export pinned sections as PDF — "Download guide" button in Pinned tab
+
+## UX Round 5Y — Help Panel Toast, Pinned Search, PDF Branding
+- [x] UX-82: "Open Pinned tab" toast with action button when a section is pinned for the first time
+- [x] UX-83: Search input at top of Pinned tab to filter cards by title or page
+- [x] UX-84: Pass tenant logo URL and name to exportPinnedSectionsPdf for PDF branding header
