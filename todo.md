@@ -5203,3 +5203,8 @@
 - [x] UX-82: "Open Pinned tab" toast with action button when a section is pinned for the first time
 - [x] UX-83: Search input at top of Pinned tab to filter cards by title or page
 - [x] UX-84: Pass tenant logo URL and name to exportPinnedSectionsPdf for PDF branding header
+
+## UX Round 5Z — Help Panel Server-Sync, Badge, PDF Logo
+- [x] UX-85: Persist drag-reorder order to DB alongside pin list (savePinnedSections saves ordered array)
+- [x] UX-86: Wire amber Help button badge count to server-synced value from helpPreferences.getPinnedSections
+- [x] UX-87: Embed tenant logo image in PDF header via pdfkit doc.image() in exportPinnedSectionsPdf

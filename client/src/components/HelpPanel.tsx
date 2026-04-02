@@ -3762,13 +3762,17 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
   });
   const savePinnedMutation = trpc.helpPreferences.savePinnedSections.useMutation();
 
-  // Sync server -> local state once on mount
+  // Sync server -> local state once on mount; also refresh the badge count
   useEffect(() => {
-    if (serverPins && serverPins.length > 0) {
-      setPinnedSections(serverPins);
-      savePinnedSectionsLocal(serverPins);
+    if (serverPins !== undefined) {
+      if (serverPins.length > 0) {
+        setPinnedSections(serverPins);
+        savePinnedSectionsLocal(serverPins);
+      }
+      // Always refresh the badge so it reflects the server-synced count on login
+      refreshPinnedCount();
     }
-  }, [serverPins]);
+  }, [serverPins]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function savePinnedSections(pins: string[]): void {
     savePinnedSectionsLocal(pins);
@@ -4451,6 +4455,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                             sections,
                             firmName: onboardingStatus?.tenantName ?? undefined,
                             userName: user?.name ?? undefined,
+                            logoUrl: (onboardingStatus as any)?.logoUrl ?? undefined,
                           });
                           // Trigger download
                           const link = document.createElement("a");

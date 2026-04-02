@@ -1740,9 +1740,9 @@ export const appRouter = router({
     getStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
       if (!db || !ctx.user.tenantId) return { complete: true };
-      const [tenant] = await db.select({ onboardingComplete: tenants.onboardingComplete, name: tenants.name })
+      const [tenant] = await db.select({ onboardingComplete: tenants.onboardingComplete, name: tenants.name, logoUrl: tenants.logoUrl })
         .from(tenants).where(eq(tenants.id, ctx.user.tenantId)).limit(1);
-      return { complete: tenant?.onboardingComplete ?? true, tenantName: tenant?.name };
+      return { complete: tenant?.onboardingComplete ?? true, tenantName: tenant?.name, logoUrl: tenant?.logoUrl ?? null };
     }),
     complete: protectedProcedure
       .input(z.object({ tenantName: z.string().min(2).optional() }))

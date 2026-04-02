@@ -73,6 +73,23 @@ export const helpPreferencesRouter = router({
       })
     )
     .mutation(async ({ input }) => {
+      // Fetch logo bytes if a URL is provided
+      let logoBuffer: Buffer | null = null;
+      if (input.logoUrl) {
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 5000);
+          const resp = await fetch(input.logoUrl, { signal: controller.signal });
+          clearTimeout(timeoutId);
+          if (resp.ok) {
+            const arrayBuf = await resp.arrayBuffer();
+            logoBuffer = Buffer.from(arrayBuf);
+          }
+        } catch {
+          // Logo fetch failed — continue without it
+        }
+      }
+
       return new Promise<{ base64: string }>((resolve, reject) => {
         const doc = new PDFDocument({ margin: 50, size: "A4" });
         const chunks: Buffer[] = [];
@@ -84,15 +101,38 @@ export const helpPreferencesRouter = router({
         doc.on("error", reject);
 
         // ── Branded header ────────────────────────────────────────────────────
-        // Firm name (top-left) + accent rule
+        // Logo image (top-left, max 120×40) + firm name + accent rule
+        const headerY = 50;
+        let headerEndY = headerY;
+
+        if (logoBuffer) {
+          try {
+            doc.image(logoBuffer, 50, headerY, { fit: [120, 40], align: "left" });
+            headerEndY = headerY + 44;
+          } catch {
+            // Unsupported image format — fall back to text only
+          }
+        }
+
         if (input.firmName) {
+          const firmY = logoBuffer ? headerEndY : headerY;
           doc
             .fontSize(10)
             .fillColor("#64748b")
-            .text(input.firmName, 50, 50, { align: "left" });
+            .text(input.firmName, 50, firmY, { align: "left" });
+          headerEndY = doc.y + 4;
           doc
-            .moveTo(50, doc.y + 4)
-            .lineTo(doc.page.width - 50, doc.y + 4)
+            .moveTo(50, headerEndY)
+            .lineTo(doc.page.width - 50, headerEndY)
+            .strokeColor("#1d4ed8")
+            .lineWidth(1.5)
+            .stroke();
+          doc.moveDown(1);
+        } else if (logoBuffer) {
+          // Logo only — draw accent rule below it
+          doc
+            .moveTo(50, headerEndY)
+            .lineTo(doc.page.width - 50, headerEndY)
             .strokeColor("#1d4ed8")
             .lineWidth(1.5)
             .stroke();
