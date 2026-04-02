@@ -109,6 +109,7 @@ export const users = mysqlTable("users", {
   digestSendStatus: mysqlEnum("digestSendStatus", ["sent", "failed", "skipped"]),
   onboardingRole: varchar("onboardingRole", { length: 50 }),
   onboardingDismissedAt: timestamp("onboardingDismissedAt"),
+  pinnedHelpSections: text("pinnedHelpSections"), // JSON array of pinned help section keys
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [

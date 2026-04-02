@@ -39,6 +39,8 @@ import {
   X,
   History,
   GripVertical,
+  Download,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -3639,7 +3641,8 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState("guide");
   const [copiedSection, setCopiedSection] = useState<string | null>(null);
-  const { unreadCount, markChangelogRead, initialSection: ctxInitialSection } = useHelp();
+  const { unreadCount, markChangelogRead, initialSection: ctxInitialSection, refreshPinnedCount } = useHelp();
+  const exportPdfMutation = trpc.helpPreferences.exportPinnedSectionsPdf.useMutation();
   const searchRef = useRef<HTMLInputElement>(null);
   // Map from section title → DOM element ref (for hash-scroll)
   const sectionItemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -3726,11 +3729,11 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
     }
   }
 
-  // ── Pinned / starred sections (localStorage) ──────────────────────────────────
+  // ── Pinned / starred sections (server-synced + localStorage fallback) ──────────────────────────────────────────────
   // A pinned section is identified by a composite key: "route::sectionTitle"
   const PINNED_SECTIONS_KEY = "help_panel_pinned_sections";
 
-  function loadPinnedSections(): string[] {
+  function loadPinnedSectionsLocal(): string[] {
     try {
       const raw = localStorage.getItem(PINNED_SECTIONS_KEY);
       if (!raw) return [];
@@ -3741,15 +3744,35 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
     }
   }
 
-  function savePinnedSections(pins: string[]): void {
+  function savePinnedSectionsLocal(pins: string[]): void {
     try {
       localStorage.setItem(PINNED_SECTIONS_KEY, JSON.stringify(pins));
     } catch { /* ignore */ }
   }
 
-  const [pinnedSections, setPinnedSections] = useState<string[]>(() => loadPinnedSections());
+  const [pinnedSections, setPinnedSections] = useState<string[]>(() => loadPinnedSectionsLocal());
 
-  // ── DnD sensors for drag-to-reorder ─────────────────────────────────────────
+  // Load from server on mount (overrides localStorage if server has data)
+  const { data: serverPins } = trpc.helpPreferences.getPinnedSections.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+  const savePinnedMutation = trpc.helpPreferences.savePinnedSections.useMutation();
+
+  // Sync server -> local state once on mount
+  useEffect(() => {
+    if (serverPins && serverPins.length > 0) {
+      setPinnedSections(serverPins);
+      savePinnedSectionsLocal(serverPins);
+    }
+  }, [serverPins]);
+
+  function savePinnedSections(pins: string[]): void {
+    savePinnedSectionsLocal(pins);
+    savePinnedMutation.mutate({ pinnedSections: pins });
+  }
+
+  // ── DnD sensors for drag-to-reorder ─────────────────────────────────────────────────────
   const dndSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
@@ -3785,6 +3808,8 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
       savePinnedSections(next);
       return next;
     });
+    // Refresh the sidebar badge count
+    setTimeout(refreshPinnedCount, 50);
   }
 
   /**
@@ -4358,10 +4383,58 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <p className="text-[10px] text-muted-foreground mb-3 flex items-center gap-1">
-                    <GripVertical className="w-3 h-3" />
-                    Drag cards to reorder
-                  </p>
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-[10px] text-muted-foreground flex items-center gap-1">
+                      <GripVertical className="w-3 h-3" />
+                      Drag cards to reorder
+                    </p>
+                    <button
+                      onClick={async () => {
+                        try {
+                          // Resolve pinned sections from HELP_CONTENT
+                          const sections = pinnedSections.map((pinKey) => {
+                            const sepIdx = pinKey.indexOf("::");
+                            if (sepIdx === -1) return null;
+                            const route = pinKey.slice(0, sepIdx);
+                            const sectionTitle = pinKey.slice(sepIdx + 2);
+                            const pageHelp = HELP_CONTENT[route];
+                            if (!pageHelp) return null;
+                            const section = pageHelp.sections.find((s) => s.title === sectionTitle);
+                            if (!section) return null;
+                            return {
+                              route,
+                              pageTitle: pageHelp.pageTitle,
+                              sectionTitle: section.title,
+                              content: section.content,
+                            };
+                          }).filter((s): s is NonNullable<typeof s> => s !== null);
+                          if (sections.length === 0) {
+                            toast.error("No sections to export");
+                            return;
+                          }
+                          const result = await exportPdfMutation.mutateAsync({ sections });
+                          // Trigger download
+                          const link = document.createElement("a");
+                          link.href = `data:application/pdf;base64,${result.base64}`;
+                          link.download = `pinned-help-sections-${new Date().toISOString().split("T")[0]}.pdf`;
+                          link.click();
+                          toast.success("PDF downloaded");
+                        } catch (err) {
+                          console.error(err);
+                          toast.error("Failed to generate PDF");
+                        }
+                      }}
+                      disabled={exportPdfMutation.isPending}
+                      className="text-[10px] text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1 disabled:opacity-50"
+                    >
+                      {exportPdfMutation.isPending ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Download className="w-3 h-3" />
+                      )}
+                      Download PDF
+                    </button>
+                  </div>
                   {/* Flat sortable list — each pinned key is one draggable card */}
                   <DndContext
                     sensors={dndSensors}
@@ -4556,7 +4629,7 @@ interface HelpButtonProps {
 }
 
 export function HelpButton({ onClick, className = "" }: HelpButtonProps) {
-  const { unreadCount } = useHelp();
+  const { unreadCount, pinnedCount } = useHelp();
   return (
     <button
       onClick={onClick}
@@ -4572,6 +4645,14 @@ export function HelpButton({ onClick, className = "" }: HelpButtonProps) {
         )}
       </span>
       <span>Help &amp; Guide</span>
+      {pinnedCount > 0 && (
+        <span
+          title={`${pinnedCount} pinned section${pinnedCount !== 1 ? 's' : ''}`}
+          className="ml-auto inline-flex items-center justify-center min-w-[18px] h-4 rounded-full bg-amber-500 text-white text-[9px] font-bold px-1 leading-none"
+        >
+          {pinnedCount > 99 ? '99+' : pinnedCount}
+        </span>
+      )}
     </button>
   );
 }

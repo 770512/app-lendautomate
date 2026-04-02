@@ -5193,3 +5193,8 @@
 
 ## UX Round 5W — Help Panel Drag-to-Reorder Pinned Sections
 - [x] UX-78: Drag-to-reorder pinned section cards in the Pinned tab using @dnd-kit/sortable, persisting order to localStorage
+
+## UX Round 5X — Help Panel Server-Side Sync, Badge, and PDF Export
+- [x] UX-79: Sync pinned sections server-side — persist pin list + order to user_preferences DB column, sync on load and on change
+- [x] UX-80: Amber pinned count badge on the Help & Guide sidebar button
+- [x] UX-81: Export pinned sections as PDF — "Download guide" button in Pinned tab

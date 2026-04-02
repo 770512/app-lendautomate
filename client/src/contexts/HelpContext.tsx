@@ -3,6 +3,18 @@ import { createContext, useContext, useState, useCallback, ReactNode } from "rea
 // The most recent version in the CHANGELOG (keep in sync with HelpPanel.tsx CHANGELOG)
 export const LATEST_CHANGELOG_VERSION = "v1.4.0";
 const LS_LAST_SEEN_KEY = "whats_new_last_seen_version";
+const PINNED_SECTIONS_KEY = "help_panel_pinned_sections";
+
+function getPinnedCount(): number {
+  try {
+    const raw = localStorage.getItem(PINNED_SECTIONS_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.length : 0;
+  } catch {
+    return 0;
+  }
+}
 
 // Version order from oldest to newest
 const VERSION_ORDER = ["v1.0.0", "v1.1.0", "v1.2.0", "v1.3.0", "v1.4.0"];
@@ -38,6 +50,8 @@ function getUnreadCount(): number {
 interface HelpContextValue {
   helpOpen: boolean;
   unreadCount: number;
+  pinnedCount: number;
+  refreshPinnedCount: () => void;
   /** The section title to auto-expand when the panel opens (from deep-link ?section= param) */
   initialSection: string | null;
   openHelp: () => void;
@@ -52,7 +66,12 @@ const HelpContext = createContext<HelpContextValue | null>(null);
 export function HelpProvider({ children }: { children: ReactNode }) {
   const [helpOpen, setHelpOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(() => getUnreadCount());
+  const [pinnedCount, setPinnedCount] = useState(() => getPinnedCount());
   const [initialSection, setInitialSection] = useState<string | null>(null);
+
+  const refreshPinnedCount = useCallback(() => {
+    setPinnedCount(getPinnedCount());
+  }, []);
 
   const markChangelogRead = useCallback(() => {
     try {
@@ -81,6 +100,8 @@ export function HelpProvider({ children }: { children: ReactNode }) {
       value={{
         helpOpen,
         unreadCount,
+        pinnedCount,
+        refreshPinnedCount,
         initialSection,
         openHelp,
         openHelpWithSection,
