@@ -525,12 +525,20 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
     }
   }, [pendingQuery]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Deep-link: if ?section= is present in the URL on mount, auto-open the help panel
+  // Deep-link: if ?section= query param OR #section-slug hash is present on mount,
+  // auto-open the help panel and expand the matching section.
   useEffect(() => {
+    // 1. Legacy ?section= query param (exact title)
     const params = new URLSearchParams(searchStr);
     const sectionParam = params.get("section");
     if (sectionParam) {
       openHelpWithSection(decodeURIComponent(sectionParam));
+      return;
+    }
+    // 2. New #section-slug hash — resolve slug back to a section title
+    const hash = window.location.hash.slice(1); // strip leading '#'
+    if (hash) {
+      openHelpWithSection(hash); // store slug; HelpPanel resolves it
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Only run on mount

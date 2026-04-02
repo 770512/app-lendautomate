@@ -239,7 +239,7 @@ function VideoCard({ video }: { video: VideoTutorial }) {
 
 // ─── Help Content Database ────────────────────────────────────────────────────
 
-const HELP_CONTENT: Record<string, PageHelp> = {
+export const HELP_CONTENT: Record<string, PageHelp> = {
   ...ADDITIONAL_HELP_SECTIONS,
   "/dashboard": {
     pageTitle: "Dashboard",
@@ -3574,7 +3574,7 @@ function WhatsNewTab() {
  * Converts a section title into a URL-safe slug for use as a hash anchor.
  * e.g. "Creating a New Lead" → "creating-a-new-lead"
  */
-function slugify(title: string): string {
+export function slugify(title: string): string {
   return title
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, "")
@@ -3620,6 +3620,27 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
   const [copiedSection, setCopiedSection] = useState<string | null>(null);
   const { unreadCount, markChangelogRead, initialSection: ctxInitialSection } = useHelp();
   const searchRef = useRef<HTMLInputElement>(null);
+  // Map from section title → DOM element ref (for hash-scroll)
+  const sectionItemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  /**
+   * Resolve ctxInitialSection (which may be a raw slug from the URL hash) to
+   * the actual section title by scanning HELP_CONTENT for the current route.
+   * Falls back to the raw value so legacy ?section= exact-title links still work.
+   */
+  const resolvedInitialSection = useMemo<string | null>(() => {
+    if (!ctxInitialSection) return null;
+    const pageHelp = HELP_CONTENT[location];
+    if (!pageHelp) return ctxInitialSection;
+    // Try exact match first (legacy ?section= links)
+    const exact = pageHelp.sections.find((s) => s.title === ctxInitialSection);
+    if (exact) return exact.title;
+    // Try slug match (new #section-slug links)
+    const bySlug = pageHelp.sections.find(
+      (s) => slugify(s.title) === ctxInitialSection
+    );
+    return bySlug ? bySlug.title : ctxInitialSection;
+  }, [ctxInitialSection, location]);
 
   // Auto-clear the unread badge and focus search whenever the panel is opened
   useEffect(() => {
@@ -3630,6 +3651,19 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
       return () => clearTimeout(timer);
     }
   }, [open, markChangelogRead]);
+
+  // Hash-scroll: when the panel opens with a resolved initial section, scroll
+  // that accordion item into view after the Sheet slide-in animation (300 ms).
+  useEffect(() => {
+    if (!open || !resolvedInitialSection) return;
+    const timer = setTimeout(() => {
+      const el = sectionItemRefs.current.get(resolvedInitialSection);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }, 350); // slightly after the 300 ms Sheet animation
+    return () => clearTimeout(timer);
+  }, [open, resolvedInitialSection]);
   const help = getHelpForPath(location);
   const allVideos = collectVideos(help);
 
@@ -3834,8 +3868,8 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                 <Accordion
                   type="multiple"
                   defaultValue={[
-                    ...(ctxInitialSection ? [ctxInitialSection] : []),
-                    ...(filteredSections[0]?.title && filteredSections[0].title !== ctxInitialSection ? [filteredSections[0].title] : []),
+                    ...(resolvedInitialSection ? [resolvedInitialSection] : []),
+                    ...(filteredSections[0]?.title && filteredSections[0].title !== resolvedInitialSection ? [filteredSections[0].title] : []),
                   ]}
                   className="space-y-1"
                 >
@@ -3843,6 +3877,10 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                     <AccordionItem
                       key={section.title}
                       value={section.title}
+                      ref={(el) => {
+                        if (el) sectionItemRefs.current.set(section.title, el as unknown as HTMLDivElement);
+                        else sectionItemRefs.current.delete(section.title);
+                      }}
                       className="border rounded-lg px-3 data-[state=open]:bg-muted/30 group/item"
                     >
                       <AccordionTrigger className="text-sm font-medium py-3 hover:no-underline">

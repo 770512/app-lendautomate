@@ -5174,3 +5174,6 @@
 
 ## UX Round 5R — Help Panel Copy Section Link
 - [x] UX-69: Add "Copy link" button to each search result that copies a deep-link URL (route + #section-slug) to clipboard
+
+## UX Round 5S — Help Panel Hash-Scroll on Load
+- [x] UX-70: Hash-scroll on page load — read #section-slug from URL, auto-open Help Panel, expand matching accordion item, and scroll it into view
