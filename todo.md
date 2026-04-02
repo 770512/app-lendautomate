@@ -5187,3 +5187,6 @@
 - [x] UX-74: Pinned/starred sections — star any section, persist in localStorage, show Pinned group at top of Guide tab
 - [x] UX-75: Search result count badge on Guide tab label when search is active
 - [x] UX-76: Keyboard navigation for recent search chips (arrow keys + Delete to remove focused chip)
+
+## UX Round 5V — Help Panel Unified Pinned Tab
+- [x] UX-77: Add a "Pinned" tab that aggregates all pinned sections from every page, grouped by route, with Go-to-page navigation

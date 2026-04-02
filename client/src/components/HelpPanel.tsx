@@ -4043,6 +4043,15 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                 </span>
               )}
             </TabsTrigger>
+            <TabsTrigger value="pinned" className="text-xs h-6 px-3 gap-1.5">
+              <Star className="w-3 h-3" />
+              Pinned
+              {pinnedSections.length > 0 && (
+                <span className="ml-0.5 inline-flex items-center justify-center min-w-[16px] h-4 rounded-full bg-amber-500/20 text-amber-600 text-[10px] font-bold px-1">
+                  {pinnedSections.length}
+                </span>
+              )}
+            </TabsTrigger>
           </TabsList>
 
           {/* Guide Tab */}
@@ -4297,6 +4306,124 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
           {/* What's New Tab */}
           <TabsContent value="whats-new" className="flex-1 overflow-hidden mt-0 data-[state=active]:flex data-[state=active]:flex-col min-h-0">
             <WhatsNewTab />
+          </TabsContent>
+
+          {/* Pinned Tab — aggregates all pinned sections from every page */}
+          <TabsContent value="pinned" className="flex-1 overflow-hidden mt-0 data-[state=active]:flex data-[state=active]:flex-col min-h-0">
+            <ScrollArea className="flex-1 px-5 py-4 h-full overflow-hidden">
+              {pinnedSections.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center gap-3">
+                  <Star className="w-8 h-8 text-amber-300" />
+                  <p className="text-sm font-medium text-foreground">No pinned sections yet</p>
+                  <p className="text-xs text-muted-foreground max-w-[220px]">
+                    Hover any section in the Guide tab and click the ★ star icon to pin it here for quick access.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {/* Group by page route */}
+                  {Object.entries(
+                    pinnedSections.reduce<Record<string, { route: string; pageTitle: string; sections: HelpSection[] }>>(
+                      (acc, pinKey) => {
+                        const [route, sectionTitle] = pinKey.split("::");
+                        if (!route || !sectionTitle) return acc;
+                        const pageHelp = HELP_CONTENT[route];
+                        if (!pageHelp) return acc;
+                        const allSections = [
+                          ...(pageHelp.sections ?? []),
+                        ];
+                        const section = allSections.find((s) => s.title === sectionTitle);
+                        if (!section) return acc;
+                        if (!acc[route]) {
+                          acc[route] = { route, pageTitle: pageHelp.pageTitle, sections: [] };
+                        }
+                        acc[route].sections.push(section);
+                        return acc;
+                      },
+                      {}
+                    )
+                  ).map(([route, group]) => (
+                    <div key={route}>
+                      {/* Page group header */}
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
+                          {group.pageTitle}
+                        </span>
+                        <button
+                          onClick={() => { navigate(route); onClose(); }}
+                          className="flex items-center gap-1 text-[10px] text-primary hover:underline"
+                          title={`Go to ${group.pageTitle}`}
+                        >
+                          Go to page
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                      {/* Pinned sections for this page */}
+                      <Accordion type="multiple" className="space-y-1">
+                        {group.sections.map((section) => (
+                          <AccordionItem
+                            key={`pinned-all-${route}-${section.title}`}
+                            value={`pinned-all-${route}-${section.title}`}
+                            className="border border-amber-200/60 rounded-lg px-3 bg-amber-50/30 dark:bg-amber-900/10 group/item"
+                          >
+                            <AccordionTrigger className="text-sm font-medium py-3 hover:no-underline">
+                              <span className="flex items-center gap-2 flex-1 min-w-0">
+                                <ChevronRight className="w-3.5 h-3.5 text-amber-500 shrink-0 transition-transform duration-200 [[data-state=open]_&]:rotate-90" />
+                                <span className="truncate">{section.title}</span>
+                              </span>
+                              {/* Unpin button */}
+                              <button
+                                onClick={(e) => { e.stopPropagation(); togglePinSection(route, section.title); }}
+                                title="Unpin this section"
+                                aria-label="Unpin this section"
+                                className="ml-2 shrink-0 p-1 rounded opacity-0 group-hover/item:opacity-100 focus:opacity-100 transition-all hover:bg-amber-100/60 text-amber-500"
+                              >
+                                <StarOff className="w-3.5 h-3.5" />
+                              </button>
+                              {/* Copy link button */}
+                              {(() => {
+                                const key = `${route}#${slugify(section.title)}`;
+                                const isCopied = copiedSection === key;
+                                return (
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); copyLinkToSection(section.title, route); }}
+                                    title={isCopied ? "Link copied!" : "Copy link"}
+                                    aria-label={isCopied ? "Link copied!" : "Copy link to section"}
+                                    className={`ml-1 shrink-0 p-1 rounded transition-all hover:bg-muted ${
+                                      isCopied
+                                        ? "opacity-100 text-green-500"
+                                        : "opacity-0 group-hover/item:opacity-100 focus:opacity-100 text-muted-foreground hover:text-foreground"
+                                    }`}
+                                  >
+                                    {isCopied ? <CheckCheck className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                                  </button>
+                                );
+                              })()}
+                            </AccordionTrigger>
+                            <AccordionContent className="text-sm text-muted-foreground leading-relaxed pb-3 pt-0">
+                              {section.content}
+                              {section.video && <VideoCard video={section.video} />}
+                            </AccordionContent>
+                          </AccordionItem>
+                        ))}
+                      </Accordion>
+                    </div>
+                  ))}
+                  {/* Clear all pinned */}
+                  <div className="pt-2 pb-1 flex justify-center">
+                    <button
+                      onClick={() => {
+                        setPinnedSections([]);
+                        try { localStorage.removeItem(PINNED_SECTIONS_KEY); } catch { /* ignore */ }
+                      }}
+                      className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      Clear all pinned sections
+                    </button>
+                  </div>
+                </div>
+              )}
+            </ScrollArea>
           </TabsContent>
         </Tabs>
 
