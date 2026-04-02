@@ -687,7 +687,7 @@ export default function Leads() {
             <Button variant="outline" onClick={() => setMainTab(mainTab === 'history' ? 'leads' : 'history')}>
               <History className="w-4 h-4 mr-2" /> Import History
             </Button>
-            <Button onClick={() => navigate("/leads/new")}>
+            <Button data-tour="new-lead-btn" onClick={() => navigate("/leads/new")}>
               <Plus className="w-4 h-4 mr-2" /> New Lead
             </Button>
           </div>
@@ -720,7 +720,7 @@ export default function Leads() {
       )}
 
       {/* Toolbar */}
-      <div className="border-b bg-card px-6 py-3 flex-shrink-0">
+      <div data-tour="lead-filters" className="border-b bg-card px-6 py-3 flex-shrink-0">
         <div className="flex items-center gap-3">
           <div className="relative flex-1 max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />

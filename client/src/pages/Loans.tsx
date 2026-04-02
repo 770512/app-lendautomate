@@ -295,7 +295,7 @@ export default function Loans() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div data-tour="loan-stats" className="grid grid-cols-1 md:grid-cols-4 gap-4">
         {[
           { label: "Total Loans", icon: FileText, iconBg: "bg-blue-100", iconColor: "text-blue-600", value: Number(stats?.totalLoans ?? 0), fmt: String },
           { label: "Active Loans", icon: CheckCircle, iconBg: "bg-emerald-100", iconColor: "text-emerald-600", value: Number(stats?.activeLoans ?? 0), fmt: String },
@@ -393,7 +393,7 @@ export default function Loans() {
       </div>
 
       {/* Filters */}
-      <Card>
+      <Card data-tour="loan-filters">
         <CardHeader className="pb-3">
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">

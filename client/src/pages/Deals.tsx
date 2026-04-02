@@ -440,12 +440,12 @@ export default function Deals() {
           <Button onClick={() => navigate("/deals/new")}>
             <Plus className="w-4 h-4 mr-2" /> New Deal
           </Button>
-          <PageHelpButton />
+          <PageHelpButton data-tour="new-deal-btn" />
         </div>
       </div>
 
       {/* Summary Stats */}
-      <div className="grid grid-cols-4 gap-4 mb-6">
+      <div data-tour="deal-stats" className="grid grid-cols-4 gap-4 mb-6">
         <Card>
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center justify-between">
@@ -501,7 +501,7 @@ export default function Deals() {
       </div>
 
       {/* Pipeline Stage Bar */}
-      <div className="grid grid-cols-5 gap-2 mb-6">
+      <div data-tour="deal-pipeline" className="grid grid-cols-5 gap-2 mb-6">
         {STAGES.filter(s => !["withdrawn","declined"].includes(s.key)).map(s => (
           <button
             key={s.key}

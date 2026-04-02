@@ -814,7 +814,7 @@ export default function Dashboard() {
       <OnboardingChecklist navigate={navigate} />
 
       {/* Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div data-tour="kpi-cards" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {isLoading
           ? Array.from({ length: 4 }).map((_, i) => <StatCardSkeleton key={i} />)
           : statCards.map((stat) => {
@@ -853,7 +853,7 @@ export default function Dashboard() {
         {/* Left 2/3 */}
         <div className="lg:col-span-2 space-y-6">
           {/* Quick Actions */}
-          <div>
+          <div data-tour="quick-actions">
             <h2 className="text-base font-semibold text-foreground mb-3">Quick Actions</h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {quickLinks.map((link) => (
@@ -932,7 +932,7 @@ export default function Dashboard() {
           </Card>
 
           {/* Recent Activity Feed */}
-          <Card className="border shadow-sm">
+          <Card data-tour="activity-feed" className="border shadow-sm">
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
                 <div>
@@ -1182,7 +1182,7 @@ export default function Dashboard() {
             </CardContent>
           </Card>
           {/* Portfolio Breakdown Chart */}
-          <Card className="border shadow-sm">
+          <Card data-tour="portfolio-chart" className="border shadow-sm">
             <CardHeader className="pb-2">
               <CardTitle className="text-base">Portfolio Breakdown</CardTitle>
               <CardDescription className="text-xs">Loan count by status</CardDescription>
@@ -1236,7 +1236,7 @@ export default function Dashboard() {
           </Card>
 
           {/* Portfolio Summary */}
-          <Card className="border shadow-sm">
+          <Card data-tour="portfolio-summary" className="border shadow-sm">
             <CardHeader className="pb-2">
               <CardTitle className="text-base">Portfolio Summary</CardTitle>
             </CardHeader>

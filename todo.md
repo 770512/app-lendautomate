@@ -5249,20 +5249,20 @@
 
 ## Round 8: data-tour Attributes, Help Content Gap Cron, Leads Video Seed
 ### UX-97: data-tour Attributes on Key DOM Elements
-- [ ] Add data-tour attributes to Dashboard page (kpi-cards, portfolio-chart, activity-feed, quick-actions)
-- [ ] Add data-tour attributes to Leads page (leads-table, lead-filters, new-lead-btn)
-- [ ] Add data-tour attributes to Deals page (deal-pipeline, deal-filters, deal-conditions, deal-documents)
-- [ ] Add data-tour attributes to Loans/Servicing page (loan-list, payment-schedule, record-payment)
-- [ ] Add data-tour attributes to Admin pages (user-table, invite-user-btn, role-permissions, reports-list, automation-list)
+- [x] Add data-tour attributes to Dashboard page (kpi-cards, portfolio-chart, activity-feed, quick-actions)
+- [x] Add data-tour attributes to Leads page (leads-table, lead-filters, new-lead-btn)
+- [x] Add data-tour attributes to Deals page (deal-pipeline, deal-filters, deal-conditions, deal-documents)
+- [x] Add data-tour attributes to Loans/Servicing page (loan-list, payment-schedule, record-payment)
+- [x] Add data-tour attributes to Admin pages (user-table, invite-user-btn, role-permissions, reports-list, automation-list)
 ### UX-98: Weekly Help Content Gap Cron
-- [ ] Create helpContentGapCron.ts that queries top 5 zero-result searches from last 7 days
-- [ ] Format and send email digest to tenant admin via Resend
-- [ ] Register cron to run every Monday at 9am
-- [ ] Write tests for UX-98
+- [x] Create helpContentGapCron.ts that queries top 5 zero-result searches from last 7 days
+- [x] Format and send email digest to tenant admin via Resend
+- [x] Register cron to run every Monday at 9am
+- [x] Write tests for UX-98
 ### UX-99: Seed Leads Page Loom Video
-- [ ] Create DB seed script for help_videos (Leads page placeholder Loom URL)
-- [ ] Verify HelpPanel video player activates when embedUrl is set
-- [ ] Write tests for UX-99
+- [x] Create DB seed script for help_videos (Leads page placeholder Loom URL)
+- [x] Verify HelpPanel video player activates when embedUrl is set
+- [x] Write tests for UX-99
 ### Round 8 Checkpoint
-- [ ] Run all Round 8 tests
-- [ ] Save checkpoint
+- [x] Run all Round 8 tests
+- [x] Save checkpoint
