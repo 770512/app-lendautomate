@@ -5182,3 +5182,8 @@
 - [x] UX-71: Recent searches — persist last 5 queries in localStorage and show as quick-pick chips below search bar when empty
 - [x] UX-72: Copy link on all accordion items (not just search results) — extend hover copy button to every Guide tab section
 - [x] UX-73: Hash-aware navigation for global results — navigate to route#section-slug when clicking "Go to page" so panel auto-scrolls on destination
+
+## UX Round 5U — Help Panel Power Features
+- [x] UX-74: Pinned/starred sections — star any section, persist in localStorage, show Pinned group at top of Guide tab
+- [x] UX-75: Search result count badge on Guide tab label when search is active
+- [x] UX-76: Keyboard navigation for recent search chips (arrow keys + Delete to remove focused chip)

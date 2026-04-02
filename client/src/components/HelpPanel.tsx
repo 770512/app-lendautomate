@@ -33,6 +33,7 @@ import {
   Zap,
   Bug,
   Star,
+  StarOff,
   Link2,
   CheckCheck,
   X,
@@ -3627,6 +3628,9 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
 
   // ── Recent searches (localStorage) ──────────────────────────────────────────
   const RECENT_SEARCHES_KEY = "help_panel_recent_searches";
+  // Track which chip (by index) is keyboard-focused (-1 = none)
+  const [focusedChipIndex, setFocusedChipIndex] = useState<number>(-1);
+  const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const MAX_RECENT = 5;
 
   function loadRecentSearches(): string[] {
@@ -3670,6 +3674,92 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
     setRecentSearches([]);
     try { localStorage.removeItem(RECENT_SEARCHES_KEY); } catch { /* ignore */ }
   }
+
+  /** Keyboard navigation for recent search chips.
+   * ArrowRight / ArrowLeft: move focus between chips.
+   * Delete / Backspace: remove the focused chip and shift focus left.
+   * Escape: return focus to the search input.
+   */
+  function handleChipsKeyDown(e: React.KeyboardEvent<HTMLDivElement>): void {
+    if (recentSearches.length === 0) return;
+    const last = recentSearches.length - 1;
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      const next = focusedChipIndex < last ? focusedChipIndex + 1 : 0;
+      setFocusedChipIndex(next);
+      chipRefs.current[next]?.focus();
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      const prev = focusedChipIndex > 0 ? focusedChipIndex - 1 : last;
+      setFocusedChipIndex(prev);
+      chipRefs.current[prev]?.focus();
+    } else if ((e.key === "Delete" || e.key === "Backspace") && focusedChipIndex >= 0) {
+      e.preventDefault();
+      const q = recentSearches[focusedChipIndex];
+      removeRecentSearch(q);
+      // After removal, focus the chip to the left (or first if we were at 0)
+      const newFocus = focusedChipIndex > 0 ? focusedChipIndex - 1 : 0;
+      setFocusedChipIndex(newFocus);
+      // Defer focus until state updates
+      setTimeout(() => chipRefs.current[newFocus]?.focus(), 0);
+    } else if (e.key === "Escape") {
+      setFocusedChipIndex(-1);
+      searchRef.current?.focus();
+    }
+  }
+
+  // ── Pinned / starred sections (localStorage) ──────────────────────────────────
+  // A pinned section is identified by a composite key: "route::sectionTitle"
+  const PINNED_SECTIONS_KEY = "help_panel_pinned_sections";
+
+  function loadPinnedSections(): string[] {
+    try {
+      const raw = localStorage.getItem(PINNED_SECTIONS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function savePinnedSections(pins: string[]): void {
+    try {
+      localStorage.setItem(PINNED_SECTIONS_KEY, JSON.stringify(pins));
+    } catch { /* ignore */ }
+  }
+
+  const [pinnedSections, setPinnedSections] = useState<string[]>(() => loadPinnedSections());
+
+  function makePinKey(route: string, sectionTitle: string): string {
+    return `${route}::${sectionTitle}`;
+  }
+
+  function isSectionPinned(route: string, sectionTitle: string): boolean {
+    return pinnedSections.includes(makePinKey(route, sectionTitle));
+  }
+
+  function togglePinSection(route: string, sectionTitle: string): void {
+    const key = makePinKey(route, sectionTitle);
+    setPinnedSections((prev) => {
+      const next = prev.includes(key)
+        ? prev.filter((k) => k !== key)
+        : [...prev, key];
+      savePinnedSections(next);
+      return next;
+    });
+  }
+
+  // Derive pinned section objects for the current page
+  const pinnedForPage = useMemo(() => {
+    if (!help) return [];
+    const allSections = [
+      ...(help.sections ?? []),
+      ...(help.additionalSections ?? []),
+    ];
+    return allSections.filter((s) => isSectionPinned(location, s.title));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinnedSections, location, help]);
 
   /**
    * Resolve ctxInitialSection (which may be a raw slug from the URL hash) to
@@ -3881,23 +3971,34 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                   Clear all
                 </button>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {recentSearches.map((q) => (
+              <div
+                className="flex flex-wrap gap-1.5"
+                role="group"
+                aria-label="Recent searches"
+                onKeyDown={handleChipsKeyDown}
+              >
+                {recentSearches.map((q, idx) => (
                   <span
                     key={q}
                     className="inline-flex items-center gap-1 bg-muted/60 hover:bg-muted text-xs text-foreground rounded-full px-2.5 py-0.5 cursor-pointer transition-colors group/chip"
                   >
                     <button
-                      className="max-w-[120px] truncate"
+                      ref={(el) => { chipRefs.current[idx] = el; }}
+                      tabIndex={0}
+                      className="max-w-[120px] truncate focus:outline-none focus-visible:ring-1 focus-visible:ring-primary rounded"
                       onClick={() => { setSearch(q); trackSearch(q); }}
+                      onFocus={() => setFocusedChipIndex(idx)}
+                      onBlur={() => setFocusedChipIndex(-1)}
+                      aria-label={`Search for ${q}`}
                     >
                       {q}
                     </button>
                     <button
                       onClick={(e) => { e.stopPropagation(); removeRecentSearch(q); }}
-                      className="opacity-0 group-hover/chip:opacity-100 transition-opacity text-muted-foreground hover:text-foreground ml-0.5"
+                      className="opacity-0 group-hover/chip:opacity-100 transition-opacity text-muted-foreground hover:text-foreground ml-0.5 focus:opacity-100"
                       title={`Remove "${q}" from recent searches`}
                       aria-label={`Remove ${q} from recent searches`}
+                      tabIndex={-1}
                     >
                       <X className="w-2.5 h-2.5" />
                     </button>
@@ -3914,6 +4015,11 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
             <TabsTrigger value="guide" className="text-xs h-6 px-3 gap-1.5">
               <BookOpen className="w-3 h-3" />
               Guide
+              {search.trim() && (
+                <span className="ml-0.5 inline-flex items-center justify-center min-w-[16px] h-4 rounded-full bg-primary/15 text-primary text-[10px] font-bold px-1">
+                  {filteredSections.length + globalResults.length}
+                </span>
+              )}
             </TabsTrigger>
             <TabsTrigger value="videos" className="text-xs h-6 px-3 gap-1.5">
               <Video className="w-3 h-3" />
@@ -3948,6 +4054,45 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                   {help.videos.map((v, i) => (
                     <VideoCard key={i} video={v} />
                   ))}
+                </div>
+              )}
+
+              {/* Pinned sections group — shown only when not searching */}
+              {!search.trim() && pinnedForPage.length > 0 && (
+                <div className="mb-4">
+                  <div className="flex items-center gap-1.5 mb-2">
+                    <Star className="w-3 h-3 text-amber-500 fill-amber-500" />
+                    <span className="text-[10px] font-semibold text-amber-600 uppercase tracking-wide">Pinned</span>
+                  </div>
+                  <Accordion type="multiple" className="space-y-1">
+                    {pinnedForPage.map((section) => (
+                      <AccordionItem
+                        key={`pinned-${section.title}`}
+                        value={`pinned-${section.title}`}
+                        className="border border-amber-200/60 rounded-lg px-3 bg-amber-50/30 dark:bg-amber-900/10 group/item"
+                      >
+                        <AccordionTrigger className="text-sm font-medium py-3 hover:no-underline">
+                          <span className="flex items-center gap-2 flex-1 min-w-0">
+                            <ChevronRight className="w-3.5 h-3.5 text-amber-500 shrink-0 transition-transform duration-200 [[data-state=open]_&]:rotate-90" />
+                            <span className="truncate">{section.title}</span>
+                          </span>
+                          {/* Unpin button */}
+                          <button
+                            onClick={(e) => { e.stopPropagation(); togglePinSection(location, section.title); }}
+                            title="Unpin this section"
+                            aria-label="Unpin this section"
+                            className="ml-2 shrink-0 p-1 rounded opacity-0 group-hover/item:opacity-100 focus:opacity-100 transition-all hover:bg-amber-100/60 text-amber-500"
+                          >
+                            <StarOff className="w-3.5 h-3.5" />
+                          </button>
+                        </AccordionTrigger>
+                        <AccordionContent className="text-sm text-muted-foreground leading-relaxed pb-3 pt-0">
+                          {section.content}
+                          {section.video && <VideoCard video={section.video} />}
+                        </AccordionContent>
+                      </AccordionItem>
+                    ))}
+                  </Accordion>
                 </div>
               )}
 
@@ -3987,6 +4132,26 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                             </span>
                           )}
                         </span>
+                        {/* Star/pin button — visible on hover */}
+                        {(() => {
+                          const pinned = isSectionPinned(location, section.title);
+                          return (
+                            <button
+                              onClick={(e) => { e.stopPropagation(); togglePinSection(location, section.title); }}
+                              title={pinned ? "Unpin this section" : "Pin this section"}
+                              aria-label={pinned ? "Unpin this section" : "Pin this section"}
+                              className={`ml-1 shrink-0 transition-all p-1 rounded hover:bg-muted ${
+                                pinned
+                                  ? "opacity-100 text-amber-500"
+                                  : "opacity-0 group-hover/item:opacity-100 focus:opacity-100 text-muted-foreground hover:text-amber-400"
+                              }`}
+                            >
+                              {pinned
+                                ? <Star className="w-3.5 h-3.5 fill-amber-500" />
+                                : <Star className="w-3.5 h-3.5" />}
+                            </button>
+                          );
+                        })()}
                         {/* Copy-link button — visible on hover, shows tick when copied */}
                         {(() => {
                           const key = `${location}#${slugify(section.title)}`;
@@ -3999,7 +4164,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                               }}
                               title={isCopied ? "Link copied!" : "Copy link to this section"}
                               aria-label={isCopied ? "Link copied!" : "Copy link to this section"}
-                              className={`ml-2 shrink-0 transition-all p-1 rounded hover:bg-muted ${
+                              className={`ml-1 shrink-0 transition-all p-1 rounded hover:bg-muted ${
                                 isCopied
                                   ? "opacity-100 text-green-500"
                                   : "opacity-0 group-hover/item:opacity-100 focus:opacity-100 text-muted-foreground hover:text-foreground"
