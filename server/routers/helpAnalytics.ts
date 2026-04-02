@@ -1,6 +1,6 @@
 import { router, protectedProcedure, adminProcedure, publicProcedure } from "../_core/trpc";
 import { getDb } from '../db';
-import { tutorialRequests, users } from '../../drizzle/schema';
+import { tutorialRequests, users, helpAnalytics } from '../../drizzle/schema';
 import { desc, count, eq, gte, sql } from 'drizzle-orm';
 import { z } from "zod";
 import { SignJWT, jwtVerify } from 'jose';
@@ -327,6 +327,46 @@ export const helpAnalyticsRouter = router({
           lastRequestedAt: r.lastRequestedAt,
         })),
         totalRequests: results.reduce((s, r) => s + Number(r.requestCount), 0),
+      };
+    }),
+
+  // ─────────────────────────────────────────────
+  // TOP SEARCH QUERIES (UX-67)
+  // ─────────────────────────────────────────────
+  /** Returns the most-searched queries in the help panel, optionally filtered by time range */
+  topSearchQueries: adminProcedure
+    .input(z.object({
+      days: z.number().min(1).max(365).default(30),
+      limit: z.number().min(1).max(50).default(10),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
+      const rows = await db
+        .select({
+          query: helpAnalytics.searchQuery,
+          searchCount: count(helpAnalytics.id),
+          lastSearchedAt: sql<string>`MAX(${helpAnalytics.createdAt})`,
+        })
+        .from(helpAnalytics)
+        .where(
+          sql`${helpAnalytics.eventType} = 'search'
+            AND ${helpAnalytics.searchQuery} IS NOT NULL
+            AND ${helpAnalytics.searchQuery} != ''
+            AND ${helpAnalytics.createdAt} >= ${since}
+            AND ${helpAnalytics.tenantId} = ${ctx.user.tenantId ?? 0}`
+        )
+        .groupBy(helpAnalytics.searchQuery)
+        .orderBy(desc(count(helpAnalytics.id)))
+        .limit(input.limit);
+      return {
+        queries: rows.map(r => ({
+          query: r.query ?? '',
+          searchCount: Number(r.searchCount),
+          lastSearchedAt: r.lastSearchedAt,
+        })),
+        totalSearches: rows.reduce((s, r) => s + Number(r.searchCount), 0),
+        days: input.days,
       };
     }),
 });

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { Download, TrendingUp, Eye, MousePointer, Clock } from 'lucide-react';
+import { Download, TrendingUp, Eye, MousePointer, Clock, Search } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { PageHelpButton } from "@/components/PageHelpButton";
@@ -14,6 +16,8 @@ export default function HelpAnalyticsDashboard() {
     endDate: new Date(),
   });
 
+  const [searchDays, setSearchDays] = useState(30);
+
   const metricsQuery = trpc.helpAnalytics.getMetrics.useQuery(
     { startDate: dateRange.startDate, endDate: dateRange.endDate },
     { enabled: !!user }
@@ -21,6 +25,11 @@ export default function HelpAnalyticsDashboard() {
 
   const topPagesQuery = trpc.helpAnalytics.getTopPages.useQuery(
     { limit: 10 },
+    { enabled: !!user }
+  );
+
+  const topSearchQueriesQuery = trpc.helpAnalytics.topSearchQueries.useQuery(
+    { days: searchDays, limit: 10 },
     { enabled: !!user }
   );
 
@@ -194,6 +203,69 @@ export default function HelpAnalyticsDashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Top Search Queries Widget (UX-67) */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Search className="w-4 h-4 text-primary" />
+                Top Search Queries
+              </CardTitle>
+              <CardDescription>Most searched terms in the help panel</CardDescription>
+            </div>
+            <Select value={String(searchDays)} onValueChange={(v) => setSearchDays(Number(v))}>
+              <SelectTrigger className="w-32 h-8 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="7">Last 7 days</SelectItem>
+                <SelectItem value="30">Last 30 days</SelectItem>
+                <SelectItem value="90">Last 90 days</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {topSearchQueriesQuery.isLoading ? (
+            <div className="text-sm text-muted-foreground py-4 text-center">Loading...</div>
+          ) : !topSearchQueriesQuery.data?.queries.length ? (
+            <div className="text-sm text-muted-foreground py-4 text-center">
+              No search queries recorded in the last {searchDays} days.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {topSearchQueriesQuery.data.queries.map((item, idx) => {
+                const maxCount = topSearchQueriesQuery.data!.queries[0].searchCount;
+                const pct = maxCount > 0 ? Math.round((item.searchCount / maxCount) * 100) : 0;
+                return (
+                  <div key={idx} className="flex items-center gap-3">
+                    <span className="text-xs text-muted-foreground w-5 text-right shrink-0">{idx + 1}</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between mb-0.5">
+                        <span className="text-sm font-medium truncate">{item.query}</span>
+                        <Badge variant="secondary" className="ml-2 shrink-0 text-xs">
+                          {item.searchCount} {item.searchCount === 1 ? 'search' : 'searches'}
+                        </Badge>
+                      </div>
+                      <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-primary/60 rounded-full transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              <p className="text-xs text-muted-foreground mt-3 pt-3 border-t">
+                {topSearchQueriesQuery.data.totalSearches} total searches in the last {searchDays} days
+              </p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Page Metrics Table */}
       <Card>

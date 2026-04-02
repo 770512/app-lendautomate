@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useHelp } from "@/contexts/HelpContext";
 import {
@@ -315,7 +315,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Lead Management Full Walkthrough",
         duration: "4:20",
-        embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
+        embedUrl: "https://www.youtube.com/embed/yzvVO8rJKK8",
         description: "From capturing a new lead to converting it to a deal.",
       },
     ],
@@ -327,7 +327,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "How to Create a New Lead",
           duration: "2:10",
-          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
+          embedUrl: "https://www.youtube.com/embed/E5K3JqFL93g",
           description: "Step-by-step guide to the lead intake form.",
         },
       },
@@ -348,7 +348,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Converting a Lead to a Deal",
           duration: "1:55",
-          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
+          embedUrl: "https://www.youtube.com/embed/uqfB4TTqRIE",
           description: "One-click conversion with pre-filled borrower data.",
         },
       },
@@ -367,7 +367,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Deal Pipeline Overview",
         duration: "5:00",
-        embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
+        embedUrl: "https://www.youtube.com/embed/0wMgWeOJS1M",
         description: "Understanding stages, conditions, documents, and stage transitions.",
       },
     ],
@@ -384,7 +384,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Advancing a Deal Through Stages",
           duration: "2:30",
-          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
+          embedUrl: "https://www.youtube.com/embed/otviEx_Dq2w",
           description: "How stage transitions work and what triggers eligibility checks.",
         },
       },
@@ -475,7 +475,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Loan Servicing Overview",
         duration: "4:10",
-        embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
+        embedUrl: "https://www.youtube.com/embed/rmEy-gQNZCc",
         description: "How to navigate the loans list, record payments, and manage the portfolio.",
       },
     ],
@@ -492,7 +492,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Recording a Loan Payment",
           duration: "1:50",
-          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
+          embedUrl: "https://www.youtube.com/embed/P0Av2h57O6s",
           description: "Step-by-step: posting a payment and seeing the ledger update.",
         },
       },
@@ -3567,6 +3567,32 @@ function WhatsNewTab() {
   );
 }
 
+// ─── Keyword Highlighting Utility ───────────────────────────────────────────
+
+/**
+ * Splits `text` around occurrences of `query` (case-insensitive) and returns
+ * an array of React nodes where each match is wrapped in a <mark> element.
+ * Used to highlight matched keywords in search result snippets.
+ */
+function highlightMatch(text: string, query: string): React.ReactNode[] {
+  if (!query.trim()) return [text];
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`(${escaped})`, 'gi');
+  const parts = text.split(regex);
+  return parts.map((part, i) =>
+    regex.test(part) ? (
+      <mark
+        key={i}
+        className="bg-yellow-200 dark:bg-yellow-800/60 text-foreground rounded-sm px-0.5 font-semibold not-italic"
+      >
+        {part}
+      </mark>
+    ) : (
+      part
+    )
+  );
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 interface HelpPanelProps {
@@ -3803,7 +3829,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                       <AccordionTrigger className="text-sm font-medium py-3 hover:no-underline">
                         <span className="flex items-center gap-2 flex-1 min-w-0">
                           <ChevronRight className="w-3.5 h-3.5 text-primary shrink-0 transition-transform duration-200 [[data-state=open]_&]:rotate-90" />
-                          <span className="truncate">{section.title}</span>
+                          <span className="truncate">{search.trim() ? highlightMatch(section.title, search) : section.title}</span>
                           {section.video && (
                             <span className="inline-flex items-center gap-0.5 text-[10px] font-normal text-primary/70 bg-primary/10 px-1.5 py-0.5 rounded-full shrink-0">
                               <Play className="w-2.5 h-2.5 fill-primary/70" />
@@ -3825,7 +3851,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                         </button>
                       </AccordionTrigger>
                       <AccordionContent className="text-sm text-muted-foreground leading-relaxed pb-3 pt-0">
-                        {section.content}
+                        {search.trim() ? highlightMatch(section.content, search) : section.content}
                         {section.video && <VideoCard video={section.video} />}
                       </AccordionContent>
                     </AccordionItem>
@@ -3871,8 +3897,8 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                         <div className="divide-y">
                           {pg.sections.map((s, i) => (
                             <div key={i} className="px-3 py-2">
-                              <p className="text-xs font-medium text-foreground">{s.title}</p>
-                              <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2 leading-snug">{s.content}</p>
+                              <p className="text-xs font-medium text-foreground">{highlightMatch(s.title, search)}</p>
+                              <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2 leading-snug">{highlightMatch(s.content, search)}</p>
                             </div>
                           ))}
                         </div>
