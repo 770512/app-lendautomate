@@ -5190,3 +5190,6 @@
 
 ## UX Round 5V — Help Panel Unified Pinned Tab
 - [x] UX-77: Add a "Pinned" tab that aggregates all pinned sections from every page, grouped by route, with Go-to-page navigation
+
+## UX Round 5W — Help Panel Drag-to-Reorder Pinned Sections
+- [x] UX-78: Drag-to-reorder pinned section cards in the Pinned tab using @dnd-kit/sortable, persisting order to localStorage

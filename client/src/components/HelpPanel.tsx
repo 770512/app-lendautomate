@@ -38,9 +38,27 @@ import {
   CheckCheck,
   X,
   History,
+  GripVertical,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+  arrayMove,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { ADDITIONAL_HELP_SECTIONS } from "./HelpPanel_Additional";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -3731,6 +3749,25 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
 
   const [pinnedSections, setPinnedSections] = useState<string[]>(() => loadPinnedSections());
 
+  // ── DnD sensors for drag-to-reorder ─────────────────────────────────────────
+  const dndSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  function handlePinnedDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    setPinnedSections((prev) => {
+      const oldIndex = prev.indexOf(active.id as string);
+      const newIndex = prev.indexOf(over.id as string);
+      if (oldIndex === -1 || newIndex === -1) return prev;
+      const next = arrayMove(prev, oldIndex, newIndex);
+      savePinnedSections(next);
+      return next;
+    });
+  }
+
   function makePinKey(route: string, sectionTitle: string): string {
     return `${route}::${sectionTitle}`;
   }
@@ -4320,97 +4357,49 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                   </p>
                 </div>
               ) : (
-                <div className="space-y-5">
-                  {/* Group by page route */}
-                  {Object.entries(
-                    pinnedSections.reduce<Record<string, { route: string; pageTitle: string; sections: HelpSection[] }>>(
-                      (acc, pinKey) => {
-                        const [route, sectionTitle] = pinKey.split("::");
-                        if (!route || !sectionTitle) return acc;
-                        const pageHelp = HELP_CONTENT[route];
-                        if (!pageHelp) return acc;
-                        const allSections = [
-                          ...(pageHelp.sections ?? []),
-                        ];
-                        const section = allSections.find((s) => s.title === sectionTitle);
-                        if (!section) return acc;
-                        if (!acc[route]) {
-                          acc[route] = { route, pageTitle: pageHelp.pageTitle, sections: [] };
-                        }
-                        acc[route].sections.push(section);
-                        return acc;
-                      },
-                      {}
-                    )
-                  ).map(([route, group]) => (
-                    <div key={route}>
-                      {/* Page group header */}
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
-                          {group.pageTitle}
-                        </span>
-                        <button
-                          onClick={() => { navigate(route); onClose(); }}
-                          className="flex items-center gap-1 text-[10px] text-primary hover:underline"
-                          title={`Go to ${group.pageTitle}`}
-                        >
-                          Go to page
-                          <ChevronRight className="w-3 h-3" />
-                        </button>
+                <div className="space-y-2">
+                  <p className="text-[10px] text-muted-foreground mb-3 flex items-center gap-1">
+                    <GripVertical className="w-3 h-3" />
+                    Drag cards to reorder
+                  </p>
+                  {/* Flat sortable list — each pinned key is one draggable card */}
+                  <DndContext
+                    sensors={dndSensors}
+                    collisionDetection={closestCenter}
+                    onDragEnd={handlePinnedDragEnd}
+                  >
+                    <SortableContext items={pinnedSections} strategy={verticalListSortingStrategy}>
+                      <div className="space-y-2">
+                        {pinnedSections.map((pinKey) => {
+                          const sepIdx = pinKey.indexOf("::");
+                          if (sepIdx === -1) return null;
+                          const route = pinKey.slice(0, sepIdx);
+                          const sectionTitle = pinKey.slice(sepIdx + 2);
+                          const pageHelp = HELP_CONTENT[route];
+                          if (!pageHelp) return null;
+                          const section = pageHelp.sections.find((s) => s.title === sectionTitle);
+                          if (!section) return null;
+                          const copyKey = `${route}#${slugify(section.title)}`;
+                          const isCopied = copiedSection === copyKey;
+                          return (
+                            <SortablePinnedCard
+                              key={pinKey}
+                              id={pinKey}
+                              route={route}
+                              section={section}
+                              pageTitle={pageHelp.pageTitle}
+                              isCopied={isCopied}
+                              onNavigate={() => { navigate(route); onClose(); }}
+                              onUnpin={() => togglePinSection(route, section.title)}
+                              onCopyLink={() => copyLinkToSection(section.title, route)}
+                            />
+                          );
+                        })}
                       </div>
-                      {/* Pinned sections for this page */}
-                      <Accordion type="multiple" className="space-y-1">
-                        {group.sections.map((section) => (
-                          <AccordionItem
-                            key={`pinned-all-${route}-${section.title}`}
-                            value={`pinned-all-${route}-${section.title}`}
-                            className="border border-amber-200/60 rounded-lg px-3 bg-amber-50/30 dark:bg-amber-900/10 group/item"
-                          >
-                            <AccordionTrigger className="text-sm font-medium py-3 hover:no-underline">
-                              <span className="flex items-center gap-2 flex-1 min-w-0">
-                                <ChevronRight className="w-3.5 h-3.5 text-amber-500 shrink-0 transition-transform duration-200 [[data-state=open]_&]:rotate-90" />
-                                <span className="truncate">{section.title}</span>
-                              </span>
-                              {/* Unpin button */}
-                              <button
-                                onClick={(e) => { e.stopPropagation(); togglePinSection(route, section.title); }}
-                                title="Unpin this section"
-                                aria-label="Unpin this section"
-                                className="ml-2 shrink-0 p-1 rounded opacity-0 group-hover/item:opacity-100 focus:opacity-100 transition-all hover:bg-amber-100/60 text-amber-500"
-                              >
-                                <StarOff className="w-3.5 h-3.5" />
-                              </button>
-                              {/* Copy link button */}
-                              {(() => {
-                                const key = `${route}#${slugify(section.title)}`;
-                                const isCopied = copiedSection === key;
-                                return (
-                                  <button
-                                    onClick={(e) => { e.stopPropagation(); copyLinkToSection(section.title, route); }}
-                                    title={isCopied ? "Link copied!" : "Copy link"}
-                                    aria-label={isCopied ? "Link copied!" : "Copy link to section"}
-                                    className={`ml-1 shrink-0 p-1 rounded transition-all hover:bg-muted ${
-                                      isCopied
-                                        ? "opacity-100 text-green-500"
-                                        : "opacity-0 group-hover/item:opacity-100 focus:opacity-100 text-muted-foreground hover:text-foreground"
-                                    }`}
-                                  >
-                                    {isCopied ? <CheckCheck className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-                                  </button>
-                                );
-                              })()}
-                            </AccordionTrigger>
-                            <AccordionContent className="text-sm text-muted-foreground leading-relaxed pb-3 pt-0">
-                              {section.content}
-                              {section.video && <VideoCard video={section.video} />}
-                            </AccordionContent>
-                          </AccordionItem>
-                        ))}
-                      </Accordion>
-                    </div>
-                  ))}
+                    </SortableContext>
+                  </DndContext>
                   {/* Clear all pinned */}
-                  <div className="pt-2 pb-1 flex justify-center">
+                  <div className="pt-3 pb-1 flex justify-center">
                     <button
                       onClick={() => {
                         setPinnedSections([]);
@@ -4446,6 +4435,116 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+// ─── SortablePinnedCard ──────────────────────────────────────────────────────
+
+interface SortablePinnedCardProps {
+  id: string;
+  route: string;
+  section: HelpSection;
+  pageTitle: string;
+  isCopied: boolean;
+  onNavigate: () => void;
+  onUnpin: () => void;
+  onCopyLink: () => void;
+}
+
+function SortablePinnedCard({
+  id,
+  route,
+  section,
+  pageTitle,
+  isCopied,
+  onNavigate,
+  onUnpin,
+  onCopyLink,
+}: SortablePinnedCardProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id });
+
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+    zIndex: isDragging ? 50 : undefined,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="group/pincard border border-amber-200/60 rounded-lg bg-amber-50/30 dark:bg-amber-900/10"
+    >
+      <Accordion type="multiple">
+        <AccordionItem
+          value={`pinned-sortable-${id}`}
+          className="border-none"
+        >
+          <AccordionTrigger className="text-sm font-medium px-3 py-3 hover:no-underline">
+            <span className="flex items-center gap-2 flex-1 min-w-0">
+              {/* Drag handle */}
+              <span
+                {...attributes}
+                {...listeners}
+                className="shrink-0 cursor-grab active:cursor-grabbing text-muted-foreground/40 hover:text-muted-foreground transition-colors touch-none"
+                title="Drag to reorder"
+                aria-label="Drag to reorder"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <GripVertical className="w-3.5 h-3.5" />
+              </span>
+              <span className="flex flex-col min-w-0 text-left">
+                <span className="truncate leading-snug">{section.title}</span>
+                <span className="text-[10px] text-muted-foreground font-normal">{pageTitle}</span>
+              </span>
+            </span>
+            {/* Go to page */}
+            <button
+              onClick={(e) => { e.stopPropagation(); onNavigate(); }}
+              title={`Go to ${pageTitle}`}
+              aria-label={`Go to ${pageTitle}`}
+              className="ml-1 shrink-0 p-1 rounded opacity-0 group-hover/pincard:opacity-100 focus:opacity-100 transition-all hover:bg-muted text-muted-foreground hover:text-foreground"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+            </button>
+            {/* Unpin button */}
+            <button
+              onClick={(e) => { e.stopPropagation(); onUnpin(); }}
+              title="Unpin this section"
+              aria-label="Unpin this section"
+              className="ml-1 shrink-0 p-1 rounded opacity-0 group-hover/pincard:opacity-100 focus:opacity-100 transition-all hover:bg-amber-100/60 text-amber-500"
+            >
+              <StarOff className="w-3.5 h-3.5" />
+            </button>
+            {/* Copy link button */}
+            <button
+              onClick={(e) => { e.stopPropagation(); onCopyLink(); }}
+              title={isCopied ? "Link copied!" : "Copy link"}
+              aria-label={isCopied ? "Link copied!" : "Copy link to section"}
+              className={`ml-1 shrink-0 p-1 rounded transition-all hover:bg-muted ${
+                isCopied
+                  ? "opacity-100 text-green-500"
+                  : "opacity-0 group-hover/pincard:opacity-100 focus:opacity-100 text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {isCopied ? <CheckCheck className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+            </button>
+          </AccordionTrigger>
+          <AccordionContent className="text-sm text-muted-foreground leading-relaxed px-3 pb-3 pt-0">
+            {section.content}
+            {section.video && <VideoCard video={section.video} />}
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
+    </div>
   );
 }
 
