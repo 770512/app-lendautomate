@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Video, ExternalLink, GripVertical, Youtube, Play } from "lucide-react";
 
 // ─── Route options for the dropdown ─────────────────────────────────────────
@@ -67,7 +67,6 @@ const EMPTY_FORM: VideoForm = {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function AdminHelpVideos() {
-  const { toast } = useToast();
   const utils = trpc.useUtils();
 
   const { data: videos = [], isLoading } = trpc.helpVideos.list.useQuery({});
@@ -75,27 +74,27 @@ export default function AdminHelpVideos() {
   const createMutation = trpc.helpVideos.create.useMutation({
     onSuccess: () => {
       utils.helpVideos.list.invalidate();
-      toast({ title: "Video added", description: "The tutorial video has been saved." });
+      toast.success("Video added — The tutorial video has been saved.");
       setDialogOpen(false);
     },
-    onError: (e) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e) => toast.error(e.message),
   });
 
   const updateMutation = trpc.helpVideos.update.useMutation({
     onSuccess: () => {
       utils.helpVideos.list.invalidate();
-      toast({ title: "Video updated" });
+      toast.success("Video updated");
       setDialogOpen(false);
     },
-    onError: (e) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e) => toast.error(e.message),
   });
 
   const deleteMutation = trpc.helpVideos.delete.useMutation({
     onSuccess: () => {
       utils.helpVideos.list.invalidate();
-      toast({ title: "Video removed" });
+      toast.success("Video removed");
     },
-    onError: (e) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e) => toast.error(e.message),
   });
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -126,7 +125,7 @@ export default function AdminHelpVideos() {
 
   function handleSubmit() {
     if (!form.title.trim() || !form.embedUrl.trim() || !form.route) {
-      toast({ title: "Missing fields", description: "Title, Embed URL, and Route are required.", variant: "destructive" });
+      toast.error("Title, Embed URL, and Route are required.");
       return;
     }
 
