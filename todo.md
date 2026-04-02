@@ -5208,3 +5208,8 @@
 - [x] UX-85: Persist drag-reorder order to DB alongside pin list (savePinnedSections saves ordered array)
 - [x] UX-86: Wire amber Help button badge count to server-synced value from helpPreferences.getPinnedSections
 - [x] UX-87: Embed tenant logo image in PDF header via pdfkit doc.image() in exportPinnedSectionsPdf
+
+## UX Round 6A — Help Panel Badge, PDF Filename, Empty State CTA
+- [x] UX-88: Amber dot badge on Help button (secondary, distinct from red changelog badge) to avoid visual confusion
+- [x] UX-89: Firm-name PDF filename (e.g. acme-lending-help-guide-2026-04-02.pdf) for identifiable downloads
+- [x] UX-90: Browse Guide CTA button in Pinned tab empty state to reduce friction for new users

@@ -4419,6 +4419,13 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                   <p className="text-xs text-muted-foreground max-w-[220px]">
                     Hover any section in the Guide tab and click the ★ star icon to pin it here for quick access.
                   </p>
+                  <button
+                    onClick={() => setActiveTab("guide")}
+                    className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 hover:text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-md px-3 py-1.5 transition-colors"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    Browse Guide
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -4460,7 +4467,13 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                           // Trigger download
                           const link = document.createElement("a");
                           link.href = `data:application/pdf;base64,${result.base64}`;
-                          link.download = `pinned-help-sections-${new Date().toISOString().split("T")[0]}.pdf`;
+                          // Build filename: "acme-lending-help-guide-2026-04-02.pdf"
+                          const slugFirm = (onboardingStatus?.tenantName ?? "help")
+                            .toLowerCase()
+                            .replace(/[^a-z0-9]+/g, "-")
+                            .replace(/^-+|-+$/g, "");
+                          const dateStr = new Date().toISOString().split("T")[0];
+                          link.download = `${slugFirm}-help-guide-${dateStr}.pdf`;
                           link.click();
                           toast.success("PDF downloaded");
                         } catch (err) {
@@ -4706,21 +4719,21 @@ export function HelpButton({ onClick, className = "" }: HelpButtonProps) {
     >
       <span className="relative shrink-0">
         <HelpCircle className="w-4 h-4" />
+        {/* Red badge: changelog unread count — top-right of icon */}
         {unreadCount > 0 && (
           <span className="absolute -top-1 -right-1 inline-flex items-center justify-center min-w-[14px] h-3.5 rounded-full bg-red-500 text-white text-[9px] font-bold px-0.5 leading-none">
             {unreadCount}
           </span>
         )}
+        {/* Amber dot badge: pinned sections count — bottom-right of icon */}
+        {pinnedCount > 0 && (
+          <span
+            title={`${pinnedCount} pinned section${pinnedCount !== 1 ? 's' : ''}`}
+            className="absolute -bottom-1 -right-1 inline-flex items-center justify-center w-3 h-3 rounded-full bg-amber-500 border border-sidebar-background"
+          />
+        )}
       </span>
       <span>Help &amp; Guide</span>
-      {pinnedCount > 0 && (
-        <span
-          title={`${pinnedCount} pinned section${pinnedCount !== 1 ? 's' : ''}`}
-          className="ml-auto inline-flex items-center justify-center min-w-[18px] h-4 rounded-full bg-amber-500 text-white text-[9px] font-bold px-1 leading-none"
-        >
-          {pinnedCount > 99 ? '99+' : pinnedCount}
-        </span>
-      )}
     </button>
   );
 }
