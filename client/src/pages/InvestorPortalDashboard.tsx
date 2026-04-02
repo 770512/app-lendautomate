@@ -18,11 +18,11 @@ import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 import {
-import { PageHelpButton } from "@/components/PageHelpButton";
   cachePortalData, getCachedPortalDataStale,
   cacheStatement, getCachedStatementStale,
   isOfflineCacheSupported, formatCacheAge,
 } from "@/lib/offlineCache";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

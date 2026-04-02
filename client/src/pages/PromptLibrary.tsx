@@ -12,10 +12,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from 'sonner';
 import {
-import { PageHelpButton } from "@/components/PageHelpButton";
   Plus, Search, Trash2, Edit2, Share2, Star, Copy, X, Check,
   Loader2, Filter, ChevronRight, AlertCircle, Zap
 } from 'lucide-react';
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 interface PromptFormData {
   title: string;

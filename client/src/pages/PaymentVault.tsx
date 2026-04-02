@@ -58,9 +58,9 @@ import {
   RefreshCw,
 } from "lucide-react";
 import {
-import { PageHelpButton } from "@/components/PageHelpButton";
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/ui/tabs";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // ─── Schedule Dashboard Stat Cards ─────────────────────────────────────────
 function ScheduleStatCards() {

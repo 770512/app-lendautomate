@@ -22,10 +22,10 @@ import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/ui/tabs";
 import {
-import { PageHelpButton } from "@/components/PageHelpButton";
   TrendingDown, Plus, CheckCircle2, Clock, AlertTriangle,
   ChevronRight, DollarSign, Users,
 } from "lucide-react";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

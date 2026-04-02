@@ -5166,3 +5166,8 @@
 - [x] UX-63: Global search in Help panel — search across all pages, grouped by page with Go-to-page link
 - [x] UX-64: VIDEO_COMING_SOON placeholders handled gracefully via VideoCard with Notify Me button
 - [x] UX-65: PageHelpButton analytics — track panel opens and search events via helpAnalytics.trackEvent
+
+## UX Round 5Q — Help System Polish
+- [ ] UX-66: Search result highlighting — bold matched keyword in global search result snippets
+- [ ] UX-67: Top Search Queries widget on Help Analytics Dashboard
+- [ ] UX-68: Replace VIDEO_COMING_SOON on Leads/Deals/Loans with real YouTube embed URLs

@@ -9,10 +9,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, ShieldAlert, TrendingUp, Percent, MapPin, BarChart3, AlertTriangle, CheckCircle2, Activity } from "lucide-react";
 import {
-import { PageHelpButton } from "@/components/PageHelpButton";
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend,
 } from "recharts";
+import { PageHelpButton } from "@/components/PageHelpButton";
 
 // ─── Colour palettes ──────────────────────────────────────────────────────────
 
