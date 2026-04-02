@@ -34,6 +34,7 @@ import {
   Bug,
   Star,
   Link2,
+  CheckCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -3570,6 +3571,18 @@ function WhatsNewTab() {
 // ─── Keyword Highlighting Utility ───────────────────────────────────────────
 
 /**
+ * Converts a section title into a URL-safe slug for use as a hash anchor.
+ * e.g. "Creating a New Lead" → "creating-a-new-lead"
+ */
+function slugify(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-");
+}
+
+/**
  * Splits `text` around occurrences of `query` (case-insensitive) and returns
  * an array of React nodes where each match is wrapped in a <mark> element.
  * Used to highlight matched keywords in search result snippets.
@@ -3604,6 +3617,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
   const [location, navigate] = useLocation();
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState("guide");
+  const [copiedSection, setCopiedSection] = useState<string | null>(null);
   const { unreadCount, markChangelogRead, initialSection: ctxInitialSection } = useHelp();
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -3619,11 +3633,16 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
   const help = getHelpForPath(location);
   const allVideos = collectVideos(help);
 
-  // Copy a deep link to a specific section to the clipboard
-  function copyLinkToSection(sectionTitle: string) {
-    const params = new URLSearchParams({ section: sectionTitle });
-    const url = `${window.location.origin}${location}?${params.toString()}`;
+  // Copy a deep link to a specific section to the clipboard.
+  // `route` defaults to the current page; pass an explicit route for global results.
+  function copyLinkToSection(sectionTitle: string, route?: string) {
+    const targetRoute = route ?? location;
+    const slug = slugify(sectionTitle);
+    const url = `${window.location.origin}${targetRoute}#${slug}`;
     navigator.clipboard.writeText(url).then(() => {
+      const key = `${targetRoute}#${slug}`;
+      setCopiedSection(key);
+      setTimeout(() => setCopiedSection((prev) => (prev === key ? null : prev)), 2000);
       toast("Link copied", {
         description: "Section link copied to clipboard — paste it in Slack or email.",
         duration: 2500,
@@ -3837,18 +3856,30 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                             </span>
                           )}
                         </span>
-                        {/* Copy-link button — visible on hover */}
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            copyLinkToSection(section.title);
-                          }}
-                          title="Copy link to this section"
-                          aria-label="Copy link to this section"
-                          className="ml-2 shrink-0 opacity-0 group-hover/item:opacity-100 focus:opacity-100 transition-opacity p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground"
-                        >
-                          <Link2 className="w-3.5 h-3.5" />
-                        </button>
+                        {/* Copy-link button — visible on hover, shows tick when copied */}
+                        {(() => {
+                          const key = `${location}#${slugify(section.title)}`;
+                          const isCopied = copiedSection === key;
+                          return (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                copyLinkToSection(section.title);
+                              }}
+                              title={isCopied ? "Link copied!" : "Copy link to this section"}
+                              aria-label={isCopied ? "Link copied!" : "Copy link to this section"}
+                              className={`ml-2 shrink-0 transition-all p-1 rounded hover:bg-muted ${
+                                isCopied
+                                  ? "opacity-100 text-green-500"
+                                  : "opacity-0 group-hover/item:opacity-100 focus:opacity-100 text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {isCopied
+                                ? <CheckCheck className="w-3.5 h-3.5" />
+                                : <Link2 className="w-3.5 h-3.5" />}
+                            </button>
+                          );
+                        })()}
                       </AccordionTrigger>
                       <AccordionContent className="text-sm text-muted-foreground leading-relaxed pb-3 pt-0">
                         {search.trim() ? highlightMatch(section.content, search) : section.content}
@@ -3895,12 +3926,32 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                           </button>
                         </div>
                         <div className="divide-y">
-                          {pg.sections.map((s, i) => (
-                            <div key={i} className="px-3 py-2">
-                              <p className="text-xs font-medium text-foreground">{highlightMatch(s.title, search)}</p>
-                              <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2 leading-snug">{highlightMatch(s.content, search)}</p>
-                            </div>
-                          ))}
+                          {pg.sections.map((s, i) => {
+                            const key = `${pg.route}#${slugify(s.title)}`;
+                            const isCopied = copiedSection === key;
+                            return (
+                              <div key={i} className="px-3 py-2 group/gresult flex items-start gap-2">
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-xs font-medium text-foreground">{highlightMatch(s.title, search)}</p>
+                                  <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2 leading-snug">{highlightMatch(s.content, search)}</p>
+                                </div>
+                                <button
+                                  onClick={() => copyLinkToSection(s.title, pg.route)}
+                                  title={isCopied ? "Link copied!" : "Copy link to this section"}
+                                  aria-label={isCopied ? "Link copied!" : "Copy link to this section"}
+                                  className={`shrink-0 mt-0.5 transition-all p-1 rounded hover:bg-muted ${
+                                    isCopied
+                                      ? "opacity-100 text-green-500"
+                                      : "opacity-0 group-hover/gresult:opacity-100 focus:opacity-100 text-muted-foreground hover:text-foreground"
+                                  }`}
+                                >
+                                  {isCopied
+                                    ? <CheckCheck className="w-3 h-3" />
+                                    : <Link2 className="w-3 h-3" />}
+                                </button>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     ))}

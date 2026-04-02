@@ -5171,3 +5171,6 @@
 - [x] UX-66: Search result highlighting — bold matched keyword in global search result snippets
 - [x] UX-67: Top Search Queries widget on Help Analytics Dashboard
 - [x] UX-68: Replace VIDEO_COMING_SOON on Leads/Deals/Loans with real YouTube embed URLs
+
+## UX Round 5R — Help Panel Copy Section Link
+- [x] UX-69: Add "Copy link" button to each search result that copies a deep-link URL (route + #section-slug) to clipboard
