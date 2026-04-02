@@ -3750,17 +3750,6 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
     });
   }
 
-  // Derive pinned section objects for the current page
-  const pinnedForPage = useMemo(() => {
-    if (!help) return [];
-    const allSections = [
-      ...(help.sections ?? []),
-      ...(help.additionalSections ?? []),
-    ];
-    return allSections.filter((s) => isSectionPinned(location, s.title));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pinnedSections, location, help]);
-
   /**
    * Resolve ctxInitialSection (which may be a raw slug from the URL hash) to
    * the actual section title by scanning HELP_CONTENT for the current route.
@@ -3804,6 +3793,17 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
   }, [open, resolvedInitialSection]);
   const help = getHelpForPath(location);
   const allVideos = collectVideos(help);
+
+  // Derive pinned section objects for the current page (must be after `help` is defined)
+  const pinnedForPage = useMemo(() => {
+    if (!help) return [];
+    const allSections = [
+      ...(help.sections ?? []),
+      ...(help.additionalSections ?? []),
+    ];
+    return allSections.filter((s) => isSectionPinned(location, s.title));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinnedSections, location, help]);
 
   // Copy a deep link to a specific section to the clipboard.
   // `route` defaults to the current page; pass an explicit route for global results.
