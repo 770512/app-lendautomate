@@ -55,6 +55,7 @@ export const helpPreferencesRouter = router({
    * Generate a PDF of the user's pinned sections.
    * Accepts an array of { route, pageTitle, sectionTitle, content } objects
    * (resolved on the client from HELP_CONTENT) and returns a base64-encoded PDF.
+   * Includes a Table of Contents page before the content.
    */
   exportPinnedSectionsPdf: protectedProcedure
     .input(
@@ -91,7 +92,7 @@ export const helpPreferencesRouter = router({
       }
 
       return new Promise<{ base64: string }>((resolve, reject) => {
-        const doc = new PDFDocument({ margin: 50, size: "A4" });
+        const doc = new PDFDocument({ margin: 50, size: "A4", autoFirstPage: true });
         const chunks: Buffer[] = [];
         doc.on("data", (chunk: Buffer) => chunks.push(chunk));
         doc.on("end", () => {
@@ -100,59 +101,78 @@ export const helpPreferencesRouter = router({
         });
         doc.on("error", reject);
 
-        // ── Branded header ────────────────────────────────────────────────────
-        // Logo image (top-left, max 120×40) + firm name + accent rule
-        const headerY = 50;
-        let headerEndY = headerY;
+        // ── Helper: render branded header ─────────────────────────────────────
+        const renderHeader = () => {
+          const headerY = 50;
+          let headerEndY = headerY;
 
-        if (logoBuffer) {
-          try {
-            doc.image(logoBuffer, 50, headerY, { fit: [120, 40], align: "left" });
-            headerEndY = headerY + 44;
-          } catch {
-            // Unsupported image format — fall back to text only
+          if (logoBuffer) {
+            try {
+              doc.image(logoBuffer, 50, headerY, { fit: [120, 40], align: "left" });
+              headerEndY = headerY + 44;
+            } catch {
+              // Unsupported image format — fall back to text only
+            }
           }
-        }
 
-        if (input.firmName) {
-          const firmY = logoBuffer ? headerEndY : headerY;
-          doc
-            .fontSize(10)
-            .fillColor("#64748b")
-            .text(input.firmName, 50, firmY, { align: "left" });
-          headerEndY = doc.y + 4;
-          doc
-            .moveTo(50, headerEndY)
-            .lineTo(doc.page.width - 50, headerEndY)
-            .strokeColor("#1d4ed8")
-            .lineWidth(1.5)
-            .stroke();
-          doc.moveDown(1);
-        } else if (logoBuffer) {
-          // Logo only — draw accent rule below it
-          doc
-            .moveTo(50, headerEndY)
-            .lineTo(doc.page.width - 50, headerEndY)
-            .strokeColor("#1d4ed8")
-            .lineWidth(1.5)
-            .stroke();
-          doc.moveDown(1);
-        }
+          if (input.firmName) {
+            const firmY = logoBuffer ? headerEndY : headerY;
+            doc
+              .fontSize(10)
+              .fillColor("#64748b")
+              .text(input.firmName, 50, firmY, { align: "left" });
+            headerEndY = doc.y + 4;
+            doc
+              .moveTo(50, headerEndY)
+              .lineTo(doc.page.width - 50, headerEndY)
+              .strokeColor("#1d4ed8")
+              .lineWidth(1.5)
+              .stroke();
+            doc.moveDown(1);
+          } else if (logoBuffer) {
+            doc
+              .moveTo(50, headerEndY)
+              .lineTo(doc.page.width - 50, headerEndY)
+              .strokeColor("#1d4ed8")
+              .lineWidth(1.5)
+              .stroke();
+            doc.moveDown(1);
+          }
+        };
 
-        // ── Cover title ───────────────────────────────────────────────────────
+        // ── Page 1: Cover + Table of Contents ─────────────────────────────────
+        renderHeader();
+
         doc
           .fontSize(22)
           .fillColor("#1e293b")
           .text("Pinned Help Sections", { align: "center" });
         doc.moveDown(0.3);
-        const dateLine = `Generated on ${new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}${input.userName ? ` · ${input.userName}` : ""}`;
+        const dateLine = `Generated on ${new Date().toLocaleDateString("en-US", {
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        })}${input.userName ? ` · ${input.userName}` : ""}`;
         doc
           .fontSize(10)
           .fillColor("#64748b")
           .text(dateLine, { align: "center" });
         doc.moveDown(1.5);
 
-        // ── Group sections by page ────────────────────────────────────────────
+        // TOC heading
+        doc
+          .fontSize(14)
+          .fillColor("#0f172a")
+          .text("Table of Contents");
+        doc
+          .moveTo(50, doc.y + 2)
+          .lineTo(doc.page.width - 50, doc.y + 2)
+          .strokeColor("#1d4ed8")
+          .lineWidth(1.5)
+          .stroke();
+        doc.moveDown(0.8);
+
+        // Group sections by page for TOC
         const byPage = new Map<string, typeof input.sections>();
         for (const s of input.sections) {
           const key = s.pageTitle || s.route;
@@ -160,23 +180,76 @@ export const helpPreferencesRouter = router({
           byPage.get(key)!.push(s);
         }
 
-        let first = true;
+        // Content starts on page 2 (page index 1)
+        // We'll track page numbers: TOC is page 1, content starts at page 2
+        let contentPageNum = 2;
+        const tocEntries: Array<{ label: string; pageNum: number; indent: boolean }> = [];
+
         for (const [pageTitle, sections] of byPage.entries()) {
-          if (!first) doc.moveDown(1);
-          first = false;
+          tocEntries.push({ label: pageTitle, pageNum: contentPageNum, indent: false });
+          for (const section of sections) {
+            tocEntries.push({ label: section.sectionTitle, pageNum: contentPageNum, indent: true });
+            contentPageNum++; // Each section gets its own page reference increment
+          }
+        }
+
+        // Reset contentPageNum for actual rendering — sections share pages, so
+        // we track page numbers by rendering content first on a separate pass.
+        // For a simpler approach: assign page numbers sequentially per section group.
+        // Re-calculate: each page group starts a new page; sections within share the page.
+        let pageCounter = 2;
+        const groupPageMap = new Map<string, number>();
+        for (const [pageTitle] of byPage.entries()) {
+          groupPageMap.set(pageTitle, pageCounter);
+          pageCounter++;
+        }
+
+        // Render TOC entries
+        for (const [pageTitle, sections] of byPage.entries()) {
+          const groupPage = groupPageMap.get(pageTitle)!;
+
+          // Page group row
+          doc
+            .fontSize(11)
+            .fillColor("#0f172a")
+            .text(pageTitle, 50, doc.y, { continued: true, width: doc.page.width - 150 })
+            .fillColor("#64748b")
+            .text(String(groupPage), { align: "right" });
+          doc.moveDown(0.15);
+
+          // Section rows (indented)
+          for (const section of sections) {
+            doc
+              .fontSize(9)
+              .fillColor("#475569")
+              .text(`    ${section.sectionTitle}`, 50, doc.y, {
+                continued: true,
+                width: doc.page.width - 150,
+              })
+              .fillColor("#94a3b8")
+              .text(String(groupPage), { align: "right" });
+            doc.moveDown(0.1);
+          }
+          doc.moveDown(0.3);
+        }
+
+        // ── Content pages (one page per group) ────────────────────────────────
+        for (const [pageTitle, sections] of byPage.entries()) {
+          doc.addPage();
+          renderHeader();
 
           // Page group heading
           doc
-            .fontSize(13)
+            .fontSize(15)
             .fillColor("#0f172a")
-            .text(pageTitle, { underline: false });
+            .text(pageTitle);
           doc
             .moveTo(50, doc.y)
             .lineTo(doc.page.width - 50, doc.y)
             .strokeColor("#e2e8f0")
             .lineWidth(1)
             .stroke();
-          doc.moveDown(0.5);
+          doc.moveDown(0.6);
 
           for (const section of sections) {
             // Section title
@@ -190,7 +263,7 @@ export const helpPreferencesRouter = router({
               .fontSize(9)
               .fillColor("#334155")
               .text(section.content, { lineGap: 2 });
-            doc.moveDown(0.8);
+            doc.moveDown(0.9);
           }
         }
 

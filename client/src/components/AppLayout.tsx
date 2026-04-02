@@ -527,15 +527,39 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
 
   // Deep-link: if ?section= query param OR #section-slug hash is present on mount,
   // auto-open the help panel and expand the matching section.
+  // Also handle ?pins= query param for shared pinned sections.
   useEffect(() => {
-    // 1. Legacy ?section= query param (exact title)
     const params = new URLSearchParams(searchStr);
+    
+    // 1. ?pins= query param — auto-pin shared sections
+    const pinsParam = params.get("pins");
+    if (pinsParam) {
+      try {
+        const pinKeys = decodeURIComponent(pinsParam).split(",").filter(Boolean);
+        if (pinKeys.length > 0) {
+          // Load existing pins from localStorage
+          const PINNED_SECTIONS_KEY = "help_panel_pinned_sections";
+          const existingRaw = localStorage.getItem(PINNED_SECTIONS_KEY);
+          const existing = existingRaw ? JSON.parse(existingRaw) : [];
+          // Merge with shared pins (avoid duplicates)
+          const merged = Array.from(new Set([...existing, ...pinKeys]));
+          localStorage.setItem(PINNED_SECTIONS_KEY, JSON.stringify(merged));
+          // Open Help panel to Pinned tab
+          openHelp();
+          return;
+        }
+      } catch (err) {
+        console.error("Failed to parse ?pins= param:", err);
+      }
+    }
+    
+    // 2. Legacy ?section= query param (exact title)
     const sectionParam = params.get("section");
     if (sectionParam) {
       openHelpWithSection(decodeURIComponent(sectionParam));
       return;
     }
-    // 2. New #section-slug hash — resolve slug back to a section title
+    // 3. New #section-slug hash — resolve slug back to a section title
     const hash = window.location.hash.slice(1); // strip leading '#'
     if (hash) {
       openHelpWithSection(hash); // store slug; HelpPanel resolves it

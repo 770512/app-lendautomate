@@ -25,31 +25,33 @@ describe("UX-74: Pinned/starred sections", () => {
     expect(src).toContain("help_panel_pinned_sections");
   });
 
-  it("loadPinnedSections reads from localStorage and parses JSON array", () => {
+  it("loadPinnedSectionsLocal reads from localStorage and parses JSON array", () => {
     const src = readFile(HELP_PANEL_PATH);
-    expect(src).toContain("function loadPinnedSections()");
+    // Function was renamed to loadPinnedSectionsLocal to avoid naming conflict with server sync
+    expect(src).toContain("function loadPinnedSectionsLocal");
     expect(src).toContain("localStorage.getItem(PINNED_SECTIONS_KEY)");
   });
 
-  it("loadPinnedSections returns empty array on parse error", () => {
+  it("loadPinnedSectionsLocal returns empty array on parse error", () => {
     const src = readFile(HELP_PANEL_PATH);
-    expect(src).toContain("function loadPinnedSections");
+    expect(src).toContain("function loadPinnedSectionsLocal");
     // Graceful fallback in catch block
-    const catchIdx = src.indexOf("function loadPinnedSections");
+    const catchIdx = src.indexOf("function loadPinnedSectionsLocal");
     const snippet = src.slice(catchIdx, catchIdx + 300);
     expect(snippet).toContain("} catch {");
     expect(snippet).toContain("return []");
   });
 
-  it("savePinnedSections writes to localStorage as JSON", () => {
+  it("savePinnedSectionsLocal writes to localStorage as JSON", () => {
     const src = readFile(HELP_PANEL_PATH);
-    expect(src).toContain("function savePinnedSections");
+    expect(src).toContain("function savePinnedSectionsLocal");
     expect(src).toContain("localStorage.setItem(PINNED_SECTIONS_KEY, JSON.stringify(pins))");
   });
 
   it("pinnedSections state is initialized lazily from localStorage", () => {
     const src = readFile(HELP_PANEL_PATH);
-    expect(src).toContain("useState<string[]>(() => loadPinnedSections())");
+    // State initialized with local loader function
+    expect(src).toContain("useState<string[]>(() => loadPinnedSectionsLocal())");
   });
 
   it("makePinKey creates a composite key from route and section title", () => {

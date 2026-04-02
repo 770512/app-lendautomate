@@ -5213,3 +5213,8 @@
 - [x] UX-88: Amber dot badge on Help button (secondary, distinct from red changelog badge) to avoid visual confusion
 - [x] UX-89: Firm-name PDF filename (e.g. acme-lending-help-guide-2026-04-02.pdf) for identifiable downloads
 - [x] UX-90: Browse Guide CTA button in Pinned tab empty state to reduce friction for new users
+
+## UX Round 6B — Help Panel TOC, Share Link, Tooltip
+- [ ] UX-91: PDF table of contents — one-page TOC at start of exported PDF with section titles and page numbers
+- [ ] UX-92: Pinned sections share link — shareable URL with ?pins= query param encoding the pin list
+- [ ] UX-93: Pinned count in Help button tooltip title attribute (e.g. "Help & Guide — 3 pinned sections")

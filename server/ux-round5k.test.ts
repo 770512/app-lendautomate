@@ -87,7 +87,10 @@ describe("UX-48: accessRequestSlaDays tenant setting", () => {
     const cron = readFile(SLA_CRON_PATH);
     expect(cron).toContain("byTenant");
     expect(cron).toContain("for (const [tenantId, allRequests] of byTenant)");
-    expect(cron).toContain("const slaDays = await getTenantSlaDays");
+    // The cron uses getTenantSlaSettings which returns both slaDays and escalationCheckHour
+    // (function was refactored from getTenantSlaDays to return both settings at once)
+    expect(cron).toContain("slaDays");
+    expect(cron).toContain("getTenantSlaSettings");
   });
 });
 

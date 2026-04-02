@@ -43,7 +43,8 @@ describe("UX-63: Global search across all help content", () => {
   it("HelpPanel has a 'Go to page' navigation link in global results", () => {
     const src = readFile(HELP_PANEL_PATH);
     expect(src).toContain("Go to page");
-    expect(src).toContain("navigate(pg.route)");
+    // navigate is called with the route (possibly with a hash anchor for deep-linking)
+    expect(src).toContain("navigate(target)");
   });
 
   it("Search input has updated placeholder reflecting global scope", () => {

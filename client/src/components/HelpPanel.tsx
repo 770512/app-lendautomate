@@ -41,6 +41,7 @@ import {
   GripVertical,
   Download,
   Loader2,
+  Share2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -4435,6 +4436,19 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                       Drag cards to reorder
                     </p>
                     <button
+                      onClick={() => {
+                        // Build shareable URL with ?pins= query param
+                        const pinsParam = pinnedSections.join(",");
+                        const shareUrl = `${window.location.origin}${window.location.pathname}?pins=${encodeURIComponent(pinsParam)}`;
+                        navigator.clipboard.writeText(shareUrl);
+                        toast.success("Share link copied to clipboard");
+                      }}
+                      className="text-[10px] text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1 mr-2"
+                    >
+                      <Share2 className="w-3 h-3" />
+                      Share Link
+                    </button>
+                    <button
                       onClick={async () => {
                         try {
                           // Resolve pinned sections from HELP_CONTENT
@@ -4714,7 +4728,7 @@ export function HelpButton({ onClick, className = "" }: HelpButtonProps) {
   return (
     <button
       onClick={onClick}
-      title="Open page help"
+      title={pinnedCount > 0 ? `Help & Guide — ${pinnedCount} pinned section${pinnedCount !== 1 ? 's' : ''}` : "Help & Guide"}
       className={`relative flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent transition-colors w-full ${className}`}
     >
       <span className="relative shrink-0">
