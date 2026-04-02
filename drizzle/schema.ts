@@ -6705,3 +6705,47 @@ export const auditLogExportRuns = mysqlTable("audit_log_export_runs", {
 ]);
 export type AuditLogExportRun = typeof auditLogExportRuns.$inferSelect;
 export type InsertAuditLogExportRun = typeof auditLogExportRuns.$inferInsert;
+
+// ─────────────────────────────────────────────
+// HELP VIDEOS (UX-94 Round 7)
+// Admin-configurable video tutorial embed URLs that override VIDEO_COMING_SOON
+// placeholders in the HelpPanel. Scoped per tenant.
+// ─────────────────────────────────────────────
+export const helpVideos = mysqlTable("help_videos", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  route: varchar("route", { length: 128 }).notNull(),
+  sectionTitle: varchar("sectionTitle", { length: 255 }),
+  embedUrl: varchar("embedUrl", { length: 1024 }).notNull(),
+  title: varchar("title", { length: 255 }).notNull(),
+  description: text("description"),
+  duration: varchar("duration", { length: 16 }),
+  thumbnailUrl: varchar("thumbnailUrl", { length: 1024 }),
+  displayOrder: int("displayOrder").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_hv_tenantId_route").on(t.tenantId, t.route),
+]);
+export type HelpVideo = typeof helpVideos.$inferSelect;
+export type InsertHelpVideo = typeof helpVideos.$inferInsert;
+
+// ─────────────────────────────────────────────
+// HELP SEARCH ANALYTICS (UX-95 Round 7)
+// ─────────────────────────────────────────────
+export const helpSearchAnalytics = mysqlTable("help_search_analytics", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  userId: int("userId").references(() => users.id, { onDelete: "set null" }),
+  query: varchar("query", { length: 512 }).notNull(),
+  resultCount: int("resultCount").default(0).notNull(),
+  clickedRoute: varchar("clickedRoute", { length: 128 }),
+  clickedSection: varchar("clickedSection", { length: 255 }),
+  source: varchar("source", { length: 32 }).default("guide").notNull(),
+  timestamp: timestamp("timestamp").defaultNow().notNull(),
+}, (t) => [
+  index("idx_hsa_tenantId_timestamp").on(t.tenantId, t.timestamp),
+  index("idx_hsa_tenantId_query").on(t.tenantId, t.query),
+]);
+export type HelpSearchAnalytic = typeof helpSearchAnalytics.$inferSelect;
+export type InsertHelpSearchAnalytic = typeof helpSearchAnalytics.$inferInsert;

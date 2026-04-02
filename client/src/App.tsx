@@ -129,6 +129,8 @@ const MentorshipProgram = lazy(() => import("@/pages/MentorshipProgram").then(m 
 const BonusPayoutAutomation = lazy(() => import("@/pages/BonusPayoutAutomation").then(m => ({ default: m.BonusPayoutAutomation })));
 const NotificationHistory = lazy(() => import("@/pages/NotificationHistory").then(m => ({ default: m.NotificationHistory })));
 const AdminMetricsDashboard = lazy(() => import("@/pages/AdminMetricsDashboard").then(m => ({ default: m.AdminMetricsDashboard })));
+const AdminHelpVideos = lazy(() => import("@/pages/AdminHelpVideos"));
+const AdminHelpAnalytics = lazy(() => import("@/pages/AdminHelpAnalytics"));
 const AdminComplianceReports = lazy(() => import("@/pages/AdminComplianceReports"));
 const AdminModelComparison = lazy(() => import("@/pages/admin/AdminModelComparison").then(m => ({ default: m.AdminModelComparison })));
 const LLMMonitoringDashboard = lazy(() => import("@/pages/LLMMonitoringDashboard").then(m => ({ default: m.LLMMonitoringDashboard })));
@@ -274,6 +276,8 @@ function Router() {
       <Route path="/notification-settings" component={() => <ProtectedRoute component={NotificationSettings} skeleton={<FormSkeleton />} />} />
       <Route path="/notification-history" component={() => <ProtectedRoute component={NotificationHistory} skeleton={<TableSkeleton />} />} />
       <Route path="/admin/metrics" component={() => <ProtectedRoute component={AdminMetricsDashboard} skeleton={<AnalyticsSkeleton />} />} />
+      <Route path="/admin/help-videos" component={() => <ProtectedRoute component={AdminHelpVideos} skeleton={<TableSkeleton />} />} />
+      <Route path="/admin/help-analytics" component={() => <ProtectedRoute component={AdminHelpAnalytics} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/audit-logs" component={() => <ProtectedRoute component={AdminAuditLogs} skeleton={<TableSkeleton />} />} />
       <Route path="/admin/compliance-reports" component={() => <ProtectedRoute component={() => <ModuleGate moduleKey="compliancePack" skeleton={<TableSkeleton />}><AdminComplianceReports /></ModuleGate>} skeleton={<TableSkeleton />} />} />
       <Route path="/admin/model-comparison" component={() => <ProtectedRoute component={AdminModelComparison} skeleton={<AnalyticsSkeleton />} />} />

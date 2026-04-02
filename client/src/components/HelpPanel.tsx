@@ -65,6 +65,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { ADDITIONAL_HELP_SECTIONS } from "./HelpPanel_Additional";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
+import { useTour } from "@/hooks/useTour";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -3388,13 +3389,12 @@ const ALL_TOURS = [
 
 function ToursTab({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
+  const { startTour } = useTour();
   const userRole = user?.role ?? "user";
-
   // Filter tours based on user role
   const AVAILABLE_TOURS = ALL_TOURS.filter((t) =>
     t.roles.includes("all") || t.roles.includes(userRole)
   );
-
   const [completedTours, setCompletedTours] = useState<Record<string, boolean>>(() => {
     const result: Record<string, boolean> = {};
     for (const tour of AVAILABLE_TOURS) {
@@ -3402,17 +3402,22 @@ function ToursTab({ onClose }: { onClose: () => void }) {
     }
     return result;
   });
-
+  const handleStartTour = (tour: typeof AVAILABLE_TOURS[0]) => {
+    onClose(); // Close the Help Panel so Shepherd can highlight page elements
+    // Small delay to let the panel close before Shepherd attaches to DOM elements
+    setTimeout(() => {
+      startTour(tour.id, () => {
+        setCompletedTours((prev) => ({ ...prev, [tour.id]: true }));
+        toast.success(`"${tour.name}" tour complete! 🎉`, { duration: 3000 });
+      });
+    }, 350);
+  };
   const handleRestartTour = (tour: typeof AVAILABLE_TOURS[0]) => {
-    // Clear the completion flag so the tour can be re-triggered
+    // Clear the completion flag, then start the tour
     localStorage.removeItem(tour.storageKey);
-    // Also clear the general onboarding seen flag so the welcome modal shows
     localStorage.removeItem(`onboarding_tour_${tour.id}_seen`);
     setCompletedTours((prev) => ({ ...prev, [tour.id]: false }));
-    toast.success(`"${tour.name}" tour reset! Navigate to the relevant page to start it.`, {
-      duration: 4000,
-    });
-    onClose();
+    handleStartTour(tour);
   };
 
   const handleResetAll = () => {
@@ -3469,11 +3474,11 @@ function ToursTab({ onClose }: { onClose: () => void }) {
                 <p className="text-xs text-muted-foreground/60 mt-1">{tour.steps} steps</p>
               </div>
               <button
-                onClick={() => handleRestartTour(tour)}
+                onClick={() => isDone ? handleRestartTour(tour) : handleStartTour(tour)}
                 className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
                 title={isDone ? "Restart this tour" : "Start this tour"}
               >
-                <RotateCcw className="w-3 h-3" />
+                {isDone ? <RotateCcw className="w-3 h-3" /> : <Play className="w-3 h-3" />}
                 {isDone ? "Restart" : "Start"}
               </button>
             </div>
@@ -3762,8 +3767,15 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
     retry: false,
   });
   const savePinnedMutation = trpc.helpPreferences.savePinnedSections.useMutation();
-
-  // Sync server -> local state once on mount; also refresh the badge count
+  // ── DB video tutorials for current page ───────────────────────────────────
+  const { data: dbVideos = [] } = trpc.helpVideos.list.useQuery(
+    { route: location },
+    { staleTime: 5 * 60 * 1000, retry: false }
+  );
+  // ── Search analytics tracking ─────────────────────────────────────────────
+  const trackSearchMutation = trpc.helpSearchAnalytics.trackSearch.useMutation();
+  const trackSectionClickMutation = trpc.helpSearchAnalytics.trackSectionClick.useMutation();
+  // Sync server -> local state once on mount; also refresh the badge countt
   useEffect(() => {
     if (serverPins !== undefined) {
       if (serverPins.length > 0) {
@@ -3874,7 +3886,32 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
     return () => clearTimeout(timer);
   }, [open, resolvedInitialSection]);
   const help = getHelpForPath(location);
-  const allVideos = collectVideos(help);
+  // Merge DB videos with hardcoded videos: DB videos override placeholders by matching title/sectionTitle
+  const allVideos = useMemo(() => {
+    const base = collectVideos(help);
+    if (dbVideos.length === 0) return base;
+    // Build a map from title (lowercased) -> DB video
+    const dbMap = new Map(dbVideos.map((v) => [v.title.toLowerCase(), v]));
+    const dbSectionMap = new Map(
+      dbVideos.filter((v) => v.sectionTitle).map((v) => [(v.sectionTitle ?? "").toLowerCase(), v])
+    );
+    // Replace placeholders; add new DB videos not in base
+    const merged = base.map((v) => {
+      const dbMatch = dbMap.get(v.title.toLowerCase()) ?? dbSectionMap.get(v.title.toLowerCase());
+      if (dbMatch && IS_PLACEHOLDER(v.embedUrl)) {
+        return { ...v, embedUrl: dbMatch.embedUrl, thumbnailUrl: dbMatch.thumbnailUrl ?? v.thumbnailUrl, duration: dbMatch.duration ?? v.duration, description: dbMatch.description ?? v.description };
+      }
+      return v;
+    });
+    // Append DB videos not already in base
+    const baseTitles = new Set(base.map((v) => v.title.toLowerCase()));
+    for (const dv of dbVideos) {
+      if (!baseTitles.has(dv.title.toLowerCase())) {
+        merged.push({ title: dv.title, duration: dv.duration ?? "", embedUrl: dv.embedUrl, thumbnailUrl: dv.thumbnailUrl ?? undefined, description: dv.description ?? undefined });
+      }
+    }
+    return merged;
+  }, [help, dbVideos]);
 
   // Derive pinned section objects for the current page (must be after `help` is defined)
   const pinnedForPage = useMemo(() => {
@@ -3989,8 +4026,18 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
         eventType: "search",
         searchQuery: query.trim(),
       });
+      // Also track in the new search analytics table
+      const q = query.trim().toLowerCase();
+      const localResultCount = help?.sections.filter(
+        (s) => s.title.toLowerCase().includes(q) || s.content.toLowerCase().includes(q)
+      ).length ?? 0;
+      trackSearchMutation.mutate({
+        query: query.trim(),
+        resultCount: localResultCount,
+        source: "guide",
+      });
     }, 800);
-  }, [location, trackEvent]);
+  }, [location, trackEvent, help, trackSearchMutation]);
 
   // Track panel open event
   useEffect(() => {
@@ -4311,6 +4358,15 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                               // so the Help Panel on the destination page auto-scrolls to that section.
                               const firstSlug = pg.sections[0] ? slugify(pg.sections[0].title) : null;
                               const target = firstSlug ? `${pg.route}#${firstSlug}` : pg.route;
+                              // Track the section click
+                              if (pg.sections[0]) {
+                                trackSectionClickMutation.mutate({
+                                  query: search,
+                                  clickedRoute: pg.route,
+                                  clickedSection: pg.sections[0].title,
+                                  source: "global",
+                                });
+                              }
                               navigate(target);
                               setSearch("");
                               onClose();

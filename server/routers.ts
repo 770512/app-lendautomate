@@ -70,6 +70,8 @@ import { adminMetricsRouter } from "./routers/adminMetrics";
 import { borrowerPortalAnalyticsRouter } from "./routers/borrowerPortalAnalytics";
 import { helpAnalyticsRouter } from "./routers/helpAnalytics";
 import { helpPreferencesRouter } from "./routers/helpPreferences";
+import { helpVideosRouter } from "./routers/helpVideos";
+import { helpSearchAnalyticsRouter } from "./routers/helpSearchAnalytics";
 import { copilotRouter } from "./routers/copilot";
 import { aiRouter } from "./routers/ai";
 import { promptLibraryRouter } from "./routers/promptLibrary";
@@ -1600,6 +1602,8 @@ export const appRouter = router({
   borrowerPortalAnalytics: borrowerPortalAnalyticsRouter,
   helpAnalytics: helpAnalyticsRouter,
   helpPreferences: helpPreferencesRouter,
+  helpVideos: helpVideosRouter,
+  helpSearchAnalytics: helpSearchAnalyticsRouter,
   nsf: nsfRouter,
   investorReplacements: investorReplacementsRouter,
   partialPaydowns: partialPaydownsRouter,

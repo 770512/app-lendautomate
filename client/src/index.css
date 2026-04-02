@@ -463,3 +463,86 @@ select:focus-visible {
 .dark .table-row-hover:hover {
   background-color: oklch(0.25 0.02 240 / 0.5);
 }
+
+/* ── Shepherd.js Tour Theme ──────────────────────────────── */
+.shepherd-element {
+  border-radius: 0.75rem;
+  box-shadow: 0 20px 60px -10px oklch(0 0 0 / 0.25), 0 4px 16px oklch(0 0 0 / 0.12);
+  max-width: 360px;
+  font-family: inherit;
+  border: 1px solid oklch(0.88 0.01 240);
+  background: oklch(1 0 0);
+}
+.dark .shepherd-element {
+  background: oklch(0.18 0.015 240);
+  border-color: oklch(0.3 0.015 240);
+}
+.shepherd-header {
+  background: transparent;
+  padding: 1rem 1rem 0.5rem;
+  border-bottom: none;
+}
+.shepherd-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: oklch(0.15 0.01 240);
+  line-height: 1.4;
+}
+.dark .shepherd-title {
+  color: oklch(0.95 0.005 240);
+}
+.shepherd-text {
+  padding: 0 1rem 0.75rem;
+  font-size: 0.8125rem;
+  color: oklch(0.45 0.01 240);
+  line-height: 1.6;
+}
+.dark .shepherd-text {
+  color: oklch(0.7 0.01 240);
+}
+.shepherd-footer {
+  padding: 0.5rem 1rem 1rem;
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  border-top: none;
+}
+.shepherd-button {
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 0.4rem 0.875rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  border: none;
+}
+.shepherd-button-primary {
+  background: oklch(0.28 0.07 240);
+  color: #fff;
+}
+.shepherd-button-primary:hover {
+  background: oklch(0.22 0.07 240);
+}
+.shepherd-button-secondary {
+  background: oklch(0.94 0.005 240);
+  color: oklch(0.35 0.01 240);
+}
+.shepherd-button-secondary:hover {
+  background: oklch(0.88 0.01 240);
+}
+.dark .shepherd-button-secondary {
+  background: oklch(0.28 0.015 240);
+  color: oklch(0.75 0.01 240);
+}
+.dark .shepherd-button-secondary:hover {
+  background: oklch(0.33 0.015 240);
+}
+.shepherd-modal-overlay-container {
+  opacity: 0.5;
+}
+.shepherd-has-cancel-icon .shepherd-cancel-icon {
+  color: oklch(0.55 0.01 240);
+}
+.shepherd-has-cancel-icon .shepherd-cancel-icon:hover {
+  color: oklch(0.25 0.01 240);
+}

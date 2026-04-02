@@ -5218,3 +5218,31 @@
 - [ ] UX-91: PDF table of contents — one-page TOC at start of exported PDF with section titles and page numbers
 - [ ] UX-92: Pinned sections share link — shareable URL with ?pins= query param encoding the pin list
 - [ ] UX-93: Pinned count in Help button tooltip title attribute (e.g. "Help & Guide — 3 pinned sections")
+
+## Round 7: Video Tutorials, Search Analytics, Guided Tours
+
+### UX-94: Video Tutorial Management (Admin-Configurable)
+- [x] Create `help_videos` DB table (id, tenantId, route, sectionTitle, embedUrl, title, description, duration, thumbnailUrl, displayOrder)
+- [x] Add tRPC router `helpVideos` with list/create/update/delete procedures
+- [x] Create admin page `/admin/help-videos` with list, add/edit form
+- [x] Update HelpPanel to merge DB videos with hardcoded data (DB overrides VIDEO_COMING_SOON)
+- [x] Write tests for UX-94
+
+### UX-95: Help Search Analytics
+- [x] Create `help_search_analytics` DB table (id, tenantId, userId, query, resultCount, clickedSection, timestamp)
+- [x] Add tRPC mutation `helpAnalytics.trackSearch` to log queries
+- [x] Integrate tracking in HelpPanel search input (debounced)
+- [x] Create admin analytics page `/admin/help-analytics` with top searches, zero-result queries, most-viewed sections
+- [x] Add date range filter (Last 7/30/90 days)
+- [x] Write tests for UX-95
+
+### UX-96: Guided Tours via Shepherd.js
+- [x] Install shepherd.js
+- [x] Create `client/src/lib/tours.ts` with tour definitions for Dashboard, Leads, Deals, Loans
+- [x] Update ToursTab to trigger actual Shepherd tours
+- [x] Style Shepherd popover to match app dark theme
+- [x] Write tests for UX-96
+
+### Round 7 Checkpoint
+- [x] Run all Round 7 tests
+- [x] Save checkpoint

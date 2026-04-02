@@ -84,6 +84,8 @@ const menuItems = [
 const adminMenuItems = [
   { icon: BarChart3, label: "Help Analytics", path: "/help-analytics" },
   { icon: FileText, label: "Help Content", path: "/help-content-management" },
+  { icon: BarChart3, label: "Help Search Insights", path: "/admin/help-analytics" },
+  { icon: FileText, label: "Help Videos", path: "/admin/help-videos" },
 ];
 
 const SIDEBAR_WIDTH_KEY = "sidebar-width";
