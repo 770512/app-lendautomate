@@ -64,6 +64,7 @@ export default function AdminHelpAnalytics() {
             </SelectContent>
           </Select>
         </div>
+      </div>
 
       {/* Summary stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
