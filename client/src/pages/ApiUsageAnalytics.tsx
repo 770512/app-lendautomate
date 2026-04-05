@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { TrendingUp, Download, BarChart3, AlertCircle } from 'lucide-react';
+import { TrendingUp, Download, BarChart3, AlertCircle, Bell, CheckCircle } from 'lucide-react';
 
 const requestTrendsData = [
   { date: 'Mon', requests: 245, errors: 8 },
@@ -26,6 +26,96 @@ const perKeyUsageData = [
   { key: 'sk_live_dev...', requests: 1203, tier: 'Professional', status: 'Active' },
   { key: 'sk_test_old...', requests: 45, tier: 'Starter', status: 'Revoked' },
 ];
+
+// Performance Alerts Component
+function PerformanceAlerts() {
+  const alerts = [
+    {
+      id: 1,
+      type: 'error_rate',
+      severity: 'high',
+      title: 'High Error Rate Detected',
+      message: 'Error rate has exceeded 5% threshold (current: 3.5%)',
+      timestamp: '2 hours ago',
+      dismissed: false,
+    },
+    {
+      id: 2,
+      type: 'response_time',
+      severity: 'medium',
+      title: 'Slow Response Time',
+      message: 'Average response time approaching 500ms threshold (current: 267ms)',
+      timestamp: '30 minutes ago',
+      dismissed: false,
+    },
+    {
+      id: 3,
+      type: 'endpoint_failure',
+      severity: 'high',
+      title: 'POST /deals Endpoint Failing',
+      message: '12 consecutive failures in the last 15 minutes',
+      timestamp: 'Just now',
+      dismissed: false,
+    },
+  ];
+
+  const [dismissedAlerts, setDismissedAlerts] = useState<number[]>([]);
+
+  const activeAlerts = alerts.filter(a => !dismissedAlerts.includes(a.id));
+  const highSeverityCount = activeAlerts.filter(a => a.severity === 'high').length;
+
+  if (activeAlerts.length === 0) {
+    return (
+      <Card className="p-6 border-l-4 border-l-green-500 bg-green-50">
+        <div className="flex items-center gap-3">
+          <CheckCircle className="w-6 h-6 text-green-600" />
+          <div>
+            <p className="font-semibold text-green-900">All Systems Operational</p>
+            <p className="text-sm text-green-700">No performance alerts at this time</p>
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2 mb-4">
+        <Bell className="w-5 h-5 text-orange-600" />
+        <h3 className="font-semibold text-lg">Performance Alerts ({activeAlerts.length})</h3>
+        {highSeverityCount > 0 && (
+          <span className="ml-auto bg-red-600 text-white text-xs font-bold px-2 py-1 rounded">
+            {highSeverityCount} Critical
+          </span>
+        )}
+      </div>
+
+      {activeAlerts.map(alert => (
+        <Card key={alert.id} className={`p-4 border-l-4 ${alert.severity === 'high' ? 'border-l-red-500 bg-red-50' : 'border-l-yellow-500 bg-yellow-50'}`}>
+          <div className="flex items-start justify-between">
+            <div className="flex-1">
+              <p className={`font-semibold ${alert.severity === 'high' ? 'text-red-900' : 'text-yellow-900'}`}>
+                {alert.title}
+              </p>
+              <p className={`text-sm mt-1 ${alert.severity === 'high' ? 'text-red-700' : 'text-yellow-700'}`}>
+                {alert.message}
+              </p>
+              <p className={`text-xs mt-2 ${alert.severity === 'high' ? 'text-red-600' : 'text-yellow-600'}`}>
+                {alert.timestamp}
+              </p>
+            </div>
+            <button
+              onClick={() => setDismissedAlerts([...dismissedAlerts, alert.id])}
+              className="text-gray-400 hover:text-gray-600 ml-4"
+            >
+              ✕
+            </button>
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+}
 
 export default function ApiUsageAnalytics() {
   const [dateRange, setDateRange] = useState('7d');
@@ -55,6 +145,9 @@ export default function ApiUsageAnalytics() {
           Export CSV
         </Button>
       </div>
+
+      {/* Performance Alerts */}
+      <PerformanceAlerts />
 
       {/* Key Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

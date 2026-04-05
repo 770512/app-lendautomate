@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Copy, Eye, EyeOff, RotateCw, Trash2, Plus, Check, AlertCircle } from 'lucide-react';
+import { Copy, Eye, EyeOff, RotateCw, Trash2, Plus, Check, AlertCircle, TrendingUp, Clock, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface ApiKey {
@@ -104,6 +104,100 @@ const mockAuditLog: AuditLog[] = [
     performedBy: 'admin@lendautomate.com',
   },
 ];
+
+// Rate Limiting Dashboard Component
+function RateLimitingDashboard() {
+  const rateLimitData = {
+    tier: 'Professional',
+    requestsRemaining: 7550,
+    requestsLimit: 10000,
+    resetTime: '2026-04-06T00:00:00Z',
+    avgResponseTime: 267,
+    errorRate: 0.8,
+    activeKeys: 3,
+  };
+
+  const usagePercentage = (rateLimitData.requestsLimit - rateLimitData.requestsRemaining) / rateLimitData.requestsLimit * 100;
+  const resetDate = new Date(rateLimitData.resetTime);
+  const hoursUntilReset = Math.ceil((resetDate.getTime() - Date.now()) / (1000 * 60 * 60));
+  const isNearLimit = usagePercentage > 80;
+
+  return (
+    <Card className="mb-6 border-l-4" style={{ borderLeftColor: isNearLimit ? '#ef4444' : '#10b981' }}>
+      <div className="p-6">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h3 className="text-lg font-semibold flex items-center gap-2">
+              <Zap className="w-5 h-5" />
+              Rate Limiting Status
+            </h3>
+            <p className="text-sm text-gray-500 mt-1">Plan: <span className="font-semibold text-gray-700">{rateLimitData.tier}</span></p>
+          </div>
+          <div className="text-right">
+            <div className="text-3xl font-bold text-gray-900">{rateLimitData.requestsRemaining.toLocaleString()}</div>
+            <p className="text-sm text-gray-500">requests remaining</p>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <div>
+            <div className="flex justify-between items-center mb-2">
+              <span className="text-sm font-medium text-gray-700">Monthly Usage</span>
+              <span className="text-sm font-semibold" style={{ color: isNearLimit ? '#ef4444' : '#10b981' }}>
+                {usagePercentage.toFixed(1)}%
+              </span>
+            </div>
+            <div className="w-full bg-gray-200 rounded-full h-2">
+              <div
+                className="h-2 rounded-full transition-all"
+                style={{
+                  width: `${Math.min(usagePercentage, 100)}%`,
+                  backgroundColor: isNearLimit ? '#ef4444' : '#10b981',
+                }}
+              />
+            </div>
+            <p className="text-xs text-gray-500 mt-1">
+              {(rateLimitData.requestsLimit - rateLimitData.requestsRemaining).toLocaleString()} / {rateLimitData.requestsLimit.toLocaleString()} requests used
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-4 pt-4 border-t">
+            <div className="text-center">
+              <div className="flex items-center justify-center gap-1 mb-1">
+                <Clock className="w-4 h-4 text-blue-600" />
+                <span className="text-2xl font-bold text-gray-900">{hoursUntilReset}h</span>
+              </div>
+              <p className="text-xs text-gray-600">Until reset</p>
+            </div>
+            <div className="text-center">
+              <div className="flex items-center justify-center gap-1 mb-1">
+                <TrendingUp className="w-4 h-4 text-purple-600" />
+                <span className="text-2xl font-bold text-gray-900">{rateLimitData.avgResponseTime}ms</span>
+              </div>
+              <p className="text-xs text-gray-600">Avg response</p>
+            </div>
+            <div className="text-center">
+              <div className="flex items-center justify-center gap-1 mb-1">
+                <AlertCircle className="w-4 h-4 text-orange-600" />
+                <span className="text-2xl font-bold text-gray-900">{rateLimitData.errorRate}%</span>
+              </div>
+              <p className="text-xs text-gray-600">Error rate</p>
+            </div>
+          </div>
+
+          {isNearLimit && (
+            <div className="bg-red-50 border border-red-200 rounded-lg p-3 mt-4">
+              <p className="text-sm text-red-800">
+                <span className="font-semibold">Approaching limit:</span> You're using {usagePercentage.toFixed(0)}% of your monthly quota. Consider upgrading.
+              </p>
+              <Button className="mt-2 w-full bg-red-600 hover:bg-red-700 text-white">Upgrade Plan</Button>
+            </div>
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+}
 
 export default function ApiKeyManagement() {
   const [apiKeys, setApiKeys] = useState<ApiKey[]>(mockApiKeys);
@@ -207,6 +301,8 @@ export default function ApiKeyManagement() {
           Generate, rotate, and manage your API keys with usage analytics and security controls
         </p>
       </div>
+
+      <RateLimitingDashboard />
 
       <Tabs defaultValue="keys" className="w-full">
         <TabsList className="grid w-full grid-cols-2">

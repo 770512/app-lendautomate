@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { CheckCircle, AlertCircle, Clock, RefreshCw, Settings } from 'lucide-react';
+import { CheckCircle, AlertCircle, Clock, RefreshCw, Settings, Calendar, Repeat2 } from 'lucide-react';
 
 const integrations = [
   {
@@ -238,6 +238,62 @@ export default function IntegrationStatus() {
               </p>
             </div>
           </div>
+
+          {/* Sync History Timeline */}
+          <div className="mt-6 p-4 bg-slate-50 rounded-lg">
+            <h3 className="font-semibold text-sm flex items-center gap-2 mb-4">
+              <Calendar className="w-4 h-4" />
+              Recent Sync History
+            </h3>
+            <div className="space-y-3">
+              {[
+                { timestamp: '2026-04-05 06:15:00', status: 'success', action: 'Sync Deals', records: 45, duration: '2.3s' },
+                { timestamp: '2026-04-05 05:15:00', status: 'success', action: 'Sync Borrowers', records: 12, duration: '1.8s' },
+                { timestamp: '2026-04-05 04:15:00', status: 'failed', action: 'Sync Contacts', records: 0, duration: '0.5s', error: 'Rate limit exceeded' },
+              ].map((sync, idx) => (
+                <div key={idx} className="flex items-start gap-3 pb-3 border-b last:border-b-0">
+                  <div className="mt-0.5">
+                    {sync.status === 'success' ? (
+                      <CheckCircle className="w-4 h-4 text-green-600" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 text-red-600" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-medium">{sync.action}</p>
+                      <span className="text-xs text-gray-500">{sync.duration}</span>
+                    </div>
+                    <p className="text-xs text-gray-600 mt-1">
+                      {sync.timestamp} • {sync.records} records
+                    </p>
+                    {sync.error && <p className="text-xs text-red-600 mt-1">Error: {sync.error}</p>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Retry Status */}
+          {integrations.find(i => i.name === selectedIntegration)?.status === 'error' && (
+            <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-lg">
+              <div className="flex items-start justify-between">
+                <div className="flex items-start gap-3">
+                  <Repeat2 className="w-5 h-5 text-red-600 mt-0.5" />
+                  <div>
+                    <p className="font-semibold text-red-900">Automatic Retry in Progress</p>
+                    <p className="text-sm text-red-700 mt-1">Attempt 2 of 5 • Next retry in 15 minutes</p>
+                    <div className="mt-2 bg-red-200 rounded-full h-1.5 w-48">
+                      <div className="bg-red-600 h-1.5 rounded-full" style={{ width: '40%' }} />
+                    </div>
+                  </div>
+                </div>
+                <Button size="sm" variant="outline" className="text-red-600 hover:text-red-700">
+                  Retry Now
+                </Button>
+              </div>
+            </div>
+          )}
 
           <div className="mt-6 space-y-3">
             <Button className="w-full" variant="outline">
