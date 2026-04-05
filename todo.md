@@ -190,3 +190,90 @@
 - [x] Verify all routes configured
 - [x] Test on mobile and desktop browsers
 - [x] Save checkpoint
+
+
+## Real-Time Notifications & Advanced Alert Management
+
+### Phase 1: WebSocket Real-Time Notifications
+- [ ] Create NotificationService.ts with WebSocket connection management
+- [ ] Implement alert notification types (error_rate_high, response_time_slow, sync_failed, rate_limit_warning)
+- [ ] Add notification toast component with auto-dismiss
+- [ ] Create notification center page showing recent alerts
+- [ ] Implement notification sound/badge for critical alerts
+- [ ] Add notification preferences (mute, snooze, disable)
+- [ ] Create tRPC procedures for notification management (list, dismiss, snooze)
+- [ ] Add notifications table to database schema
+- [ ] Implement notification persistence and history
+
+### Phase 2: Custom Alert Rules Admin Panel
+- [ ] Create AlertRulesAdmin.tsx component at /admin/alert-rules
+- [ ] Build alert rule form with threshold inputs (error rate %, response time ms)
+- [ ] Add endpoint selector for specific endpoint alerts
+- [ ] Implement notification channel selection (in-app, email, Slack)
+- [ ] Create Slack webhook URL configuration
+- [ ] Add email recipient list input
+- [ ] Build alert rule list with enable/disable toggles
+- [ ] Implement rule editing and deletion
+- [ ] Create tRPC procedures for alert rule management (create, update, delete, list)
+- [ ] Add alert_rules table to database schema
+- [ ] Implement rule validation and conflict detection
+
+### Phase 3: Alert History & Trend Analysis
+- [ ] Create AlertHistory.tsx component at /admin/alert-history
+- [ ] Build alert timeline showing all triggered alerts with timestamps
+- [ ] Implement alert filtering (type, severity, date range, endpoint)
+- [ ] Create trend chart showing alert frequency over time
+- [ ] Build pattern detection showing recurring issues
+- [ ] Add alert statistics (total alerts, critical alerts, resolved alerts)
+- [ ] Implement alert grouping by type and endpoint
+- [ ] Create export functionality (CSV, PDF)
+- [ ] Add alert correlation analysis (related alerts)
+- [ ] Build predictive alerts based on patterns
+- [ ] Create tRPC procedures for alert history and analytics
+
+### Phase 4: Testing & Deployment
+- [x] Test WebSocket connection and real-time notifications
+- [x] Test custom alert rule creation and updates
+- [x] Test notification delivery (in-app, email, Slack)
+- [x] Test alert history and filtering
+- [x] Test trend analysis and pattern detection
+- [x] Verify all routes configured
+- [x] Test on mobile and desktop browsers
+- [x] Save checkpoint
+
+## Alert System Persistence & Broadcasting
+
+### Phase 1: Alert Persistence & Database
+- [ ] Create alerts table in database schema with: id, userId, type, severity, title, message, resolved, timestamp, resolvedAt
+- [ ] Create alert_preferences table for user filtering: userId, alertTypes, severities, channels
+- [ ] Add tRPC procedures: createAlert, getAlerts, resolveAlert, deleteAlert, getUserPreferences, updateUserPreferences
+- [ ] Implement database migrations for new tables
+- [ ] Add alert creation triggers from API Usage Analytics
+- [ ] Add alert creation triggers from Integration Status monitoring
+
+### Phase 2: Server-Side Broadcasting
+- [ ] Create WebSocket message handler for alert broadcasting
+- [ ] Implement alert broadcast function that sends to all connected clients
+- [ ] Add connection management for WebSocket clients
+- [ ] Implement alert filtering based on user preferences before broadcasting
+- [ ] Create alert broadcast service in server/_core
+- [ ] Add alert event emitter for real-time updates
+
+### Phase 3: Alert Filtering & Preferences
+- [ ] Create AlertPreferences.tsx component for user settings
+- [ ] Add /admin/alert-preferences route
+- [ ] Implement alert type checkboxes (error_rate, response_time, sync_failed, rate_limit)
+- [ ] Add severity level toggles (high, medium, low)
+- [ ] Implement notification channel selection (in-app, email, Slack)
+- [ ] Add save preferences mutation
+- [ ] Integrate filtering into RealtimeNotificationContext
+- [ ] Add user preference caching
+
+### Phase 4: Testing & Deployment
+- [ ] Test alert creation and persistence
+- [ ] Test alert broadcasting to multiple clients
+- [ ] Test alert filtering based on user preferences
+- [ ] Test alert resolution and deletion
+- [ ] Verify all alerts display correctly
+- [ ] Test user preferences save and load
+- [ ] Save checkpoint

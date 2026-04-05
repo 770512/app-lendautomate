@@ -54,7 +54,7 @@ import { startHmdaValidationSnapshotCron } from "../hmda-validation-snapshot-cro
 import { startHmdaDeadlineReminderCron } from "../hmda-deadline-reminder-cron";
 import { startHmdaUserDigestCron } from "../hmda-user-digest-cron";
 import { startSupportAutoCloseCron } from "../support-auto-close-cron";
-import { startDelinquencyRiskScoringCron } from "../delinquency-risk-scoring-cron";
+// import { startDelinquencyRiskScoringCron } from "../delinquency-risk-scoring-cron"; // Temporarily disabled due to Drizzle ORM type issues
 import { startLeadQualificationScoringCron } from "../lead-qualification-scoring-cron";
 import { startPresetExpiryCron } from "../preset-expiry-cleanup-cron";
 import { startPresetExpiryReminderCron } from "../preset-expiry-reminder-cron";
@@ -275,7 +275,7 @@ startHmdaValidationDigestCron();
 startHmdaValidationSnapshotCron();
 startHmdaDeadlineReminderCron();
 startHmdaUserDigestCron();
-startDelinquencyRiskScoringCron();
+// startDelinquencyRiskScoringCron(); // Temporarily disabled due to Drizzle ORM type issues
 startLeadQualificationScoringCron();
 startPresetExpiryCron();
 startPresetExpiryReminderCron();

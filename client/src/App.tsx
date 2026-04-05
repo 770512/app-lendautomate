@@ -146,6 +146,8 @@ const ApiKeyManagement = lazy(() => import("@/pages/ApiKeyManagement"));
 const IntegrationGuides = lazy(() => import("@/pages/IntegrationGuides"));
 const ApiUsageAnalytics = lazy(() => import("@/pages/ApiUsageAnalytics"));
 const IntegrationStatus = lazy(() => import("@/pages/IntegrationStatus"));
+const AlertRulesAdmin = lazy(() => import("@/pages/AlertRulesAdmin"));
+const AlertHistory = lazy(() => import("@/pages/AlertHistory"));
 // Sprint 133: AckDisclosure — public disclosure acknowledgement page at /ack/:token
 const AckDisclosure = lazy(() => import("@/pages/AckDisclosure"));
 // Unsubscribe — public one-click digest unsubscribe page at /unsubscribe?token=...
@@ -311,7 +313,9 @@ function Router() {
       <Route path="/apidocs/integrations" component={() => <ProtectedRoute component={IntegrationGuides} skeleton={<PageSpinner />} />} />
       <Route path="/admin/api-keys" component={() => <ProtectedRoute component={ApiKeyManagement} skeleton={<PageSpinner />} />} />
       <Route path="/admin/api-analytics" component={() => <ProtectedRoute component={ApiUsageAnalytics} skeleton={<AnalyticsSkeleton />} />} />
-      <Route path="/admin/integration-status" component={() => <ProtectedRoute component={IntegrationStatus} skeleton={<TableSkeleton />} />} />
+      <Route path="/admin/integration-status" component={() => <ProtectedRoute component={IntegrationStatus} skeleton={<AnalyticsSkeleton />} />} />
+      <Route path="/admin/alert-rules" component={() => <ProtectedRoute component={AlertRulesAdmin} skeleton={<AnalyticsSkeleton />} />} />
+      <Route path="/admin/alert-history" component={() => <ProtectedRoute component={AlertHistory} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/apidocs/webhooks" component={() => <ProtectedRoute component={WebhookDocs} skeleton={<PageSpinner />} />} />
       <Route path="/apidocs/sdk" component={() => <ProtectedRoute component={ApiDocsSDK} skeleton={<PageSpinner />} />} />
 
