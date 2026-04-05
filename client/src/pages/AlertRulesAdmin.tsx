@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Plus, Edit2, Trash2, Toggle2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, ToggleRight } from 'lucide-react';
 
 interface AlertRule {
   id: number;
@@ -120,7 +120,7 @@ export default function AlertRulesAdmin() {
             </div>
             <div className="flex items-center gap-2">
               <button onClick={() => toggleRule(rule.id)} className={`p-2 rounded ${rule.enabled ? 'bg-green-100' : 'bg-gray-100'}`}>
-                <Toggle2 className="w-4 h-4" />
+                <ToggleRight className="w-4 h-4" />
               </button>
               <Button variant="ghost" size="sm"><Edit2 className="w-4 h-4" /></Button>
               <Button variant="ghost" size="sm" onClick={() => deleteRule(rule.id)}><Trash2 className="w-4 h-4 text-red-600" /></Button>
