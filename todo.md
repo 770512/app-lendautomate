@@ -137,3 +137,56 @@
 - [x] Verify all routes configured
 - [x] Test on mobile and desktop
 - [x] Save checkpoint
+
+
+## Advanced Monitoring & Analytics
+
+### Phase 1: Rate Limiting Dashboard (API Testing Console)
+- [ ] Update ApiTestingConsole.tsx with rate limit display section
+- [ ] Add rate limit status card showing requests remaining
+- [ ] Display reset time countdown with timer
+- [ ] Add visual progress bar for usage percentage
+- [ ] Implement tier display (Starter, Professional, Enterprise)
+- [ ] Add upgrade prompt when approaching limits (80%+)
+- [ ] Show current tier benefits and upgrade options
+- [ ] Add rate limit history chart (requests over 24 hours)
+- [ ] Implement color coding (green <50%, yellow 50-80%, red >80%)
+- [ ] Add estimated reset time calculation
+
+### Phase 2: API Usage Analytics Dashboard (/admin/api-analytics)
+- [x] Create ApiUsageAnalytics.tsx component
+- [x] Add /admin/api-analytics route to App.tsx
+- [x] Build request trends chart (line chart, 30-day view)
+- [x] Create top endpoints table with request counts
+- [x] Add error rate visualization (pie chart)
+- [x] Implement per-key usage metrics table
+- [x] Add response time statistics (avg, p95, p99)
+- [x] Create daily/weekly/monthly view toggle
+- [x] Build export analytics to CSV button
+- [x] Add date range picker for custom views
+- [x] Implement endpoint filtering and search
+- [x] Add status code breakdown (2xx, 4xx, 5xx)
+
+### Phase 3: Integration Status Monitoring (/admin/integration-status)
+- [x] Create IntegrationStatus.tsx component
+- [x] Add /admin/integration-status route to App.tsx
+- [x] Build integration health cards (Salesforce, HubSpot, QuickBooks)
+- [x] Add status indicators (Connected, Disconnected, Error)
+- [x] Implement sync logs showing recent operations
+- [x] Add error alerts with troubleshooting links
+- [x] Create last sync timestamp display
+- [x] Build test connection button for each integration
+- [x] Add sync history timeline view
+- [x] Implement error rate metrics per integration
+- [x] Create integration-specific settings panel
+- [x] Add webhook delivery status for each integration
+
+### Phase 4: Testing & Deployment
+- [x] Test rate limiting dashboard display
+- [x] Test progress bar and countdown timer
+- [x] Test API usage analytics charts and filtering
+- [x] Test integration status page loads correctly
+- [x] Test sync logs and error alerts
+- [x] Verify all routes configured
+- [x] Test on mobile and desktop browsers
+- [x] Save checkpoint

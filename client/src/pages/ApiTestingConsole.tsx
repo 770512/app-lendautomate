@@ -4,7 +4,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Loader2, Copy, Play, RotateCcw } from 'lucide-react';
+import { Loader2, Copy, Play, RotateCcw, AlertCircle, TrendingUp, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface RequestHistory {
@@ -92,6 +92,40 @@ export default function ApiTestingConsole() {
   const [history, setHistory] = useState<RequestHistory[]>([]);
   const [apiKey, setApiKey] = useState('');
   const responseRef = useRef<HTMLDivElement>(null);
+  const [rateLimit] = useState({
+    tier: 'professional',
+    requestsRemaining: 750,
+    requestsLimit: 1000,
+    requestsToday: 250,
+    avgResponseTime: 245,
+    resetTime: new Date(Date.now() + 3600000),
+  });
+  const [timeRemaining, setTimeRemaining] = useState('1h 0m');
+
+  // Update countdown timer
+  React.useEffect(() => {
+    const interval = setInterval(() => {
+      const now = new Date();
+      const diff = rateLimit.resetTime.getTime() - now.getTime();
+      if (diff <= 0) {
+        setTimeRemaining('Reset');
+      } else {
+        const minutes = Math.floor(diff / 60000);
+        const seconds = Math.floor((diff % 60000) / 1000);
+        setTimeRemaining(`${minutes}m ${seconds}s`);
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [rateLimit.resetTime]);
+
+  const usagePercentage = (rateLimit.requestsLimit - rateLimit.requestsRemaining) / rateLimit.requestsLimit * 100;
+  const isApproachingLimit = usagePercentage >= 80;
+
+  const getUsageColor = () => {
+    if (usagePercentage >= 100) return 'bg-red-500';
+    if (isApproachingLimit) return 'bg-yellow-500';
+    return 'bg-green-500';
+  };}
 
   const handleExecuteRequest = async () => {
     if (!apiKey) {
