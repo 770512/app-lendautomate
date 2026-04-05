@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { toast } from 'sonner';
+import { io, Socket } from 'socket.io-client';
 
 export interface RealtimeAlert {
   id: string;
@@ -34,66 +35,71 @@ export function RealtimeNotificationProvider({ children }: { children: React.Rea
   }, []);
 
   useEffect(() => {
-    // Connect to existing WebSocket at ws://localhost:3000
-    const ws = new WebSocket(`ws://${window.location.host}`);
+    // Connect using Socket.IO client
+    const socket: Socket = io(window.location.origin, {
+      reconnection: true,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
+      reconnectionAttempts: 5,
+      transports: ['websocket', 'polling'],
+    });
 
-    ws.onopen = () => {
-      console.log('[RealtimeNotification] WebSocket connected');
+    socket.on('connect', () => {
+      console.log('[RealtimeNotification] Socket.IO connected');
       setIsConnected(true);
-      // Subscribe to alert channel
-      ws.send(JSON.stringify({ type: 'subscribe', channel: 'alerts' }));
-    };
+      // Subscribe to notifications
+      socket.emit('subscribe:notifications', { types: ['error_rate', 'response_time', 'sync_failed', 'rate_limit'] });
+    });
 
-    ws.onmessage = (event) => {
+    socket.on('notification:new', (data: any) => {
       try {
-        const data = JSON.parse(event.data);
-        
-        if (data.type === 'alert') {
-          const alert: RealtimeAlert = {
-            id: `${Date.now()}-${Math.random()}`,
-            type: data.alertType || 'error_rate',
-            severity: data.severity || 'medium',
-            title: data.title || 'System Alert',
-            message: data.message || 'An alert has been triggered',
-            timestamp: new Date().toISOString(),
-          };
+        const alert: RealtimeAlert = {
+          id: `${Date.now()}-${Math.random()}`,
+          type: data.type || 'error_rate',
+          severity: data.priority || data.severity || 'medium',
+          title: data.title || 'System Alert',
+          message: data.message || 'An alert has been triggered',
+          timestamp: new Date().toISOString(),
+        };
 
-          setAlerts(prev => [alert, ...prev].slice(0, 50)); // Keep last 50 alerts
+        setAlerts(prev => [alert, ...prev].slice(0, 50)); // Keep last 50 alerts
 
-          // Show toast notification using sonner
-          if (alert.severity === 'high') {
-            toast.error(alert.title, { description: alert.message, duration: 5000 });
-          } else if (alert.severity === 'medium') {
-            toast.warning(alert.title, { description: alert.message, duration: 5000 });
-          } else {
-            toast.info(alert.title, { description: alert.message, duration: 5000 });
-          }
-
-          console.log('[RealtimeNotification] Alert received:', alert);
+        // Show toast notification using sonner
+        if (alert.severity === 'high' || alert.severity === 'critical') {
+          toast.error(alert.title, { description: alert.message, duration: 5000 });
+        } else if (alert.severity === 'medium') {
+          toast.warning(alert.title, { description: alert.message, duration: 5000 });
+        } else {
+          toast.info(alert.title, { description: alert.message, duration: 5000 });
         }
+
+        console.log('[RealtimeNotification] Alert received:', alert);
       } catch (err) {
         console.error('[RealtimeNotification] Error parsing message:', err);
       }
-    };
+    });
 
-    ws.onerror = (error) => {
-      console.error('[RealtimeNotification] WebSocket error:', error);
-      setIsConnected(false);
-    };
+    socket.on('subscribed', (data: any) => {
+      console.log('[RealtimeNotification] Subscribed to notification types:', data.types);
+    });
 
-    ws.onclose = () => {
-      console.log('[RealtimeNotification] WebSocket disconnected');
+    socket.on('disconnect', () => {
+      console.log('[RealtimeNotification] Socket.IO disconnected');
       setIsConnected(false);
-      // Attempt reconnection after 3 seconds
-      setTimeout(() => {
-        console.log('[RealtimeNotification] Attempting reconnection...');
-      }, 3000);
-    };
+    });
+
+    socket.on('error', (error: any) => {
+      console.error('[RealtimeNotification] Socket.IO error:', error);
+      setIsConnected(false);
+    });
+
+    socket.on('connect_error', (error: any) => {
+      console.error('[RealtimeNotification] Connection error:', error);
+      setIsConnected(false);
+    });
 
     return () => {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.close();
-      }
+      socket.disconnect();
     };
   }, []);
 
