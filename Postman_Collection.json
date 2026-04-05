@@ -1,0 +1,700 @@
+{
+  "info": {
+    "name": "Mortgage Automator API",
+    "description": "Complete API collection for Mortgage Automator (Lend Automate) - Private Lending Platform",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "version": "1.0.0"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{api_key}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Get Current User",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/me",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "me"]
+            }
+          }
+        },
+        {
+          "name": "Get Tenant Info",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/tenant",
+              "host": ["{{base_url}}"],
+              "path": ["tenant"]
+            }
+          }
+        },
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": ["{{base_url}}"],
+              "path": ["health"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Deals",
+      "item": [
+        {
+          "name": "List Deals",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/deals?page=1&limit=20&status=active",
+              "host": ["{{base_url}}"],
+              "path": ["deals"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "status",
+                  "value": "active"
+                },
+                {
+                  "key": "borrowerName",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "productType",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Deal Details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/deals/1",
+              "host": ["{{base_url}}"],
+              "path": ["deals", "1"]
+            }
+          }
+        },
+        {
+          "name": "Create Deal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"borrowerFirstName\": \"James\",\n  \"borrowerLastName\": \"Thornton\",\n  \"borrowerEmail\": \"j.thornton@example.com\",\n  \"borrowerPhone\": \"(310) 555-1001\",\n  \"propertyAddress\": \"1420 Sunset Blvd\",\n  \"propertyCity\": \"Los Angeles\",\n  \"propertyState\": \"CA\",\n  \"propertyZip\": \"90028\",\n  \"propertyType\": \"sfr\",\n  \"propertyValue\": \"900000\",\n  \"productType\": \"bridge_loan\",\n  \"loanAmount\": \"650000\",\n  \"interestRate\": \"9.5\",\n  \"termMonths\": 12,\n  \"ltv\": \"72.2\",\n  \"originationFee\": \"13000\",\n  \"paymentType\": \"interest_only\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/deals",
+              "host": ["{{base_url}}"],
+              "path": ["deals"]
+            }
+          }
+        },
+        {
+          "name": "Update Deal",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"interestRate\": \"9.75\",\n  \"termMonths\": 18\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/deals/1",
+              "host": ["{{base_url}}"],
+              "path": ["deals", "1"]
+            }
+          }
+        },
+        {
+          "name": "Update Deal Status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newStatus\": \"underwriting\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/deals/1/status",
+              "host": ["{{base_url}}"],
+              "path": ["deals", "1", "status"]
+            }
+          }
+        },
+        {
+          "name": "Add Deal Condition",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ptd\",\n  \"title\": \"Appraisal\",\n  \"description\": \"Property appraisal required\",\n  \"dueDate\": \"2026-03-01\",\n  \"priority\": \"high\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/deals/1/conditions",
+              "host": ["{{base_url}}"],
+              "path": ["deals", "1", "conditions"]
+            }
+          }
+        },
+        {
+          "name": "List Deal Documents",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/deals/1/documents",
+              "host": ["{{base_url}}"],
+              "path": ["deals", "1", "documents"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Loans",
+      "item": [
+        {
+          "name": "List Loans",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/loans?page=1&limit=20&status=active",
+              "host": ["{{base_url}}"],
+              "path": ["loans"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "status",
+                  "value": "active"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Loan Details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/loans/1",
+              "host": ["{{base_url}}"],
+              "path": ["loans", "1"]
+            }
+          }
+        },
+        {
+          "name": "Record Payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 5125,\n  \"date\": \"2026-04-15\",\n  \"method\": \"ach\",\n  \"reference\": \"ACH-12345\",\n  \"notes\": \"Monthly interest payment\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/loans/1/payments",
+              "host": ["{{base_url}}"],
+              "path": ["loans", "1", "payments"]
+            }
+          }
+        },
+        {
+          "name": "Get Payment History",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/loans/1/payments",
+              "host": ["{{base_url}}"],
+              "path": ["loans", "1", "payments"]
+            }
+          }
+        },
+        {
+          "name": "Create Loan Modification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"rate_reduction\",\n  \"newRate\": 9.0,\n  \"reason\": \"Market rate adjustment\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/loans/1/modifications",
+              "host": ["{{base_url}}"],
+              "path": ["loans", "1", "modifications"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Leads",
+      "item": [
+        {
+          "name": "List Leads",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/leads?page=1&limit=20&status=qualified",
+              "host": ["{{base_url}}"],
+              "path": ["leads"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "status",
+                  "value": "qualified"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Lead Details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/leads/1",
+              "host": ["{{base_url}}"],
+              "path": ["leads", "1"]
+            }
+          }
+        },
+        {
+          "name": "Create Lead",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Michael\",\n  \"lastName\": \"Torres\",\n  \"email\": \"m.torres@example.com\",\n  \"phone\": \"(310) 555-0101\",\n  \"propertyAddress\": \"1420 Sunset Blvd\",\n  \"propertyCity\": \"Los Angeles\",\n  \"propertyState\": \"CA\",\n  \"propertyValue\": \"900000\",\n  \"loanAmount\": \"650000\",\n  \"loanPurpose\": \"purchase\",\n  \"source\": \"referral\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/leads",
+              "host": ["{{base_url}}"],
+              "path": ["leads"]
+            }
+          }
+        },
+        {
+          "name": "Convert Lead to Deal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productType\": \"bridge_loan\",\n  \"assignedLO\": 100\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/leads/1/convert",
+              "host": ["{{base_url}}"],
+              "path": ["leads", "1", "convert"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Investor Relations",
+      "item": [
+        {
+          "name": "List Funds",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funds?page=1&limit=20",
+              "host": ["{{base_url}}"],
+              "path": ["funds"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Capital Calls",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/capital-calls?status=pending",
+              "host": ["{{base_url}}"],
+              "path": ["capital-calls"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "pending"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Capital Call",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fundId\": 1,\n  \"amount\": 500000,\n  \"dueDate\": \"2026-04-30\",\n  \"reason\": \"Deployment for new deal\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/capital-calls",
+              "host": ["{{base_url}}"],
+              "path": ["capital-calls"]
+            }
+          }
+        },
+        {
+          "name": "Record Capital Call Response",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"investorId\": 10,\n  \"amount\": 50000,\n  \"status\": \"committed\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/capital-calls/1/responses",
+              "host": ["{{base_url}}"],
+              "path": ["capital-calls", "1", "responses"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Collections",
+      "item": [
+        {
+          "name": "List Collections Cases",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/collections?status=open",
+              "host": ["{{base_url}}"],
+              "path": ["collections"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "open"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Collections Case Details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/collections/1",
+              "host": ["{{base_url}}"],
+              "path": ["collections", "1"]
+            }
+          }
+        },
+        {
+          "name": "Log Collection Activity",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"call\",\n  \"outcome\": \"promised_payment\",\n  \"notes\": \"Borrower promised payment by April 15\",\n  \"nextActionDate\": \"2026-04-15\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/collections/1/activities",
+              "host": ["{{base_url}}"],
+              "path": ["collections", "1", "activities"]
+            }
+          }
+        },
+        {
+          "name": "Create Payment Plan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"monthlyAmount\": 10000,\n  \"startDate\": \"2026-04-15\",\n  \"duration\": 6,\n  \"reason\": \"Temporary hardship\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/collections/1/payment-plans",
+              "host": ["{{base_url}}"],
+              "path": ["collections", "1", "payment-plans"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Compliance & Reporting",
+      "item": [
+        {
+          "name": "Generate HMDA Report",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"year\": 2025,\n  \"format\": \"csv\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/reports/hmda",
+              "host": ["{{base_url}}"],
+              "path": ["reports", "hmda"]
+            }
+          }
+        },
+        {
+          "name": "Get Audit Logs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/audit-logs?action=deal_created&page=1&limit=50",
+              "host": ["{{base_url}}"],
+              "path": ["audit-logs"],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "deal_created"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://api.lendautomate.com/v1",
+      "type": "string"
+    },
+    {
+      "key": "api_key",
+      "value": "YOUR_API_KEY_HERE",
+      "type": "string"
+    }
+  ]
+}

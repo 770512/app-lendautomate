@@ -130,8 +130,8 @@ export default function DealDetail() {
   const [showCopilot, setShowCopilot] = useState(false);
   const [memoUrl, setMemoUrl] = useState<string | null>(null);
   const { data: memoHistory, refetch: refetchMemos } = trpc.copilot.getDealMemos.useQuery(
-    { dealId: deal?.id ?? 0 },
-    { enabled: !!deal?.id }
+    { dealId },
+    { enabled: !!dealId }
   );
   const generateMemoMutation = trpc.copilot.generateDealMemo.useMutation({
     onSuccess: (data) => {

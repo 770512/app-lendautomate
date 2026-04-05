@@ -137,6 +137,7 @@ const LLMMonitoringDashboard = lazy(() => import("@/pages/LLMMonitoringDashboard
 const HelpAnalyticsDashboard = lazy(() => import("@/pages/HelpAnalyticsDashboard"));
 const HelpContentManagementCMS = lazy(() => import("@/pages/HelpContentManagementCMS"));
 const PromptLibrary = lazy(() => import("@/pages/PromptLibrary"));
+const ApiDocs = lazy(() => import("@/pages/ApiDocs"));
 // Sprint 133: AckDisclosure — public disclosure acknowledgement page at /ack/:token
 const AckDisclosure = lazy(() => import("@/pages/AckDisclosure"));
 // Unsubscribe — public one-click digest unsubscribe page at /unsubscribe?token=...
@@ -299,6 +300,7 @@ function Router() {
       <Route path="/credit-decisioning" component={() => <ProtectedRoute component={() => <ModuleGate moduleKey="creditDecisioning" skeleton={<AnalyticsSkeleton />}><CreditDecisioning /></ModuleGate>} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/policy-builder" component={() => <ProtectedRoute component={PolicyBuilder} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/prompt-library" component={() => <ProtectedRoute component={PromptLibrary} skeleton={<TableSkeleton />} />} />
+      <Route path="/apidocs" component={() => <ProtectedRoute component={ApiDocs} skeleton={<PageSpinner />} />} />
       <Route path="/leads/new" component={() => <ProtectedRoute component={LeadIntake} skeleton={<FormSkeleton />} />} />
       <Route path="/leads/:id" component={() => <ProtectedRoute component={LeadDetail} skeleton={<DetailSkeleton />} />} />
       <Route path="/leads" component={() => <ProtectedRoute component={Leads} skeleton={<TableSkeleton />} />} />
