@@ -84,3 +84,56 @@
 - [x] Verify all interactive features work
 - [x] Verify all routes are properly configured
 - [x] Save checkpoint
+
+
+## API Key Management & Integration Ecosystem
+
+### Phase 1: API Key Management UI (/admin/api-keys)
+- [x] Create ApiKeyManagement.tsx component
+- [x] Add /admin/api-keys route to App.tsx
+- [x] Implement API key generation with copy-to-clipboard
+- [x] Add key rotation functionality with confirmation dialog
+- [x] Implement key revocation with confirmation
+- [x] Display usage analytics (requests/hour, last used timestamp)
+- [x] Add IP whitelist configuration
+- [x] Create API key list with status badges (active, revoked, expired)
+- [x] Add search and filtering by key name/status
+- [x] Implement key expiry date picker
+- [x] Add audit log showing key operations (created, rotated, revoked)
+- [x] Create tRPC procedures for key management (generate, rotate, revoke, list)
+- [x] Add database schema for api_keys table
+- [x] Implement rate limit tracking per key
+
+### Phase 2: Rate Limiting Dashboard
+- [ ] Update ApiTestingConsole.tsx with rate limit display
+- [ ] Add rate limit status card showing requests remaining
+- [ ] Display reset time countdown
+- [ ] Add upgrade prompt when approaching limits
+- [ ] Implement rate limit tracking in API response headers
+- [ ] Add visual progress bar for usage
+- [ ] Show current tier and upgrade options
+- [ ] Add rate limit history chart (requests over time)
+
+### Phase 3: Integration Guides (/apidocs/integrations)
+- [x] Create IntegrationGuides.tsx component
+- [x] Add /apidocs/integrations route to App.tsx
+- [x] Build CRM sync guide (Salesforce, HubSpot)
+- [x] Create accounting software guide (QuickBooks, Xero)
+- [x] Build investor reporting automation guide
+- [x] Add step-by-step setup instructions for each
+- [x] Include pre-built API request templates
+- [x] Add code examples for each integration
+- [x] Create troubleshooting sections
+- [x] Add links to third-party documentation
+- [x] Implement integration status checker
+- [x] Add webhook configuration guide
+
+### Phase 4: Testing & Deployment
+- [x] Test API key generation and management
+- [x] Test key rotation and revocation
+- [x] Test usage analytics display
+- [x] Test integration guides page loads correctly
+- [x] Test all integration guide tabs (CRM, Accounting, Investor)
+- [x] Verify all routes configured
+- [x] Test on mobile and desktop
+- [x] Save checkpoint

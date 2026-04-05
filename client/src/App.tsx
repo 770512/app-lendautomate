@@ -142,6 +142,8 @@ const ApiDocsAuth = lazy(() => import("@/pages/ApiDocsAuth"));
 const ApiTestingConsole = lazy(() => import("@/pages/ApiTestingConsole"));
 const ApiDocsSDK = lazy(() => import("@/pages/ApiDocsSDK"));
 const WebhookDocs = lazy(() => import("@/pages/WebhookDocs"));
+const ApiKeyManagement = lazy(() => import("@/pages/ApiKeyManagement"));
+const IntegrationGuides = lazy(() => import("@/pages/IntegrationGuides"));
 // Sprint 133: AckDisclosure — public disclosure acknowledgement page at /ack/:token
 const AckDisclosure = lazy(() => import("@/pages/AckDisclosure"));
 // Unsubscribe — public one-click digest unsubscribe page at /unsubscribe?token=...
@@ -304,6 +306,8 @@ function Router() {
       <Route path="/credit-decisioning" component={() => <ProtectedRoute component={() => <ModuleGate moduleKey="creditDecisioning" skeleton={<AnalyticsSkeleton />}><CreditDecisioning /></ModuleGate>} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/policy-builder" component={() => <ProtectedRoute component={PolicyBuilder} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/prompt-library" component={() => <ProtectedRoute component={PromptLibrary} skeleton={<TableSkeleton />} />} />
+      <Route path="/apidocs/integrations" component={() => <ProtectedRoute component={IntegrationGuides} skeleton={<PageSpinner />} />} />
+      <Route path="/admin/api-keys" component={() => <ProtectedRoute component={ApiKeyManagement} skeleton={<PageSpinner />} />} />
       <Route path="/apidocs/webhooks" component={() => <ProtectedRoute component={WebhookDocs} skeleton={<PageSpinner />} />} />
       <Route path="/apidocs/sdk" component={() => <ProtectedRoute component={ApiDocsSDK} skeleton={<PageSpinner />} />} />
       <Route path="/apidocs/console" component={() => <ProtectedRoute component={ApiTestingConsole} skeleton={<PageSpinner />} />} />
