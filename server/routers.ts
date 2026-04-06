@@ -48,6 +48,7 @@ import { filterPresetsRouter } from "./routers/filterPresets";
 import { accessRequestsRouter } from "./routers/accessRequests";
 import { errorFeedbackRouter } from "./routers/errorFeedback";
 import { feedbackResponsesRouter } from "./routers/feedbackResponses";
+import { patternApprovalRouter } from "./routers/patternApproval";
 import { errorCorrelationRouter } from "./routers/errorCorrelation";
 import { aggregationAlertsRouter } from "./routers/aggregationAlerts";
 import { getLoanStats } from "./servicing.db";
@@ -1619,6 +1620,7 @@ export const appRouter = router({
   ai: aiRouter,
   errors: errorFeedbackRouter,
   feedbackResponses: feedbackResponsesRouter,
+  patternApproval: patternApprovalRouter,
   aggregationAlerts: aggregationAlertsRouter,
   errorCorrelation: errorCorrelationRouter,
   loans: router({
