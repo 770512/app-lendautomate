@@ -15,9 +15,20 @@ interface State {
   errorInfo: React.ErrorInfo | null;
 }
 
+interface ErrorTrackingData {
+  errorType: string;
+  errorMessage: string;
+  affectedPage: string;
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  componentStack: string;
+  timestamp: string;
+  userId?: number;
+}
+
 /**
  * Error Boundary specifically designed to catch context-related errors
- * and display a user-friendly message with recovery options
+ * and display a user-friendly message with recovery options.
+ * Automatically tracks errors for analytics.
  */
 export class ContextErrorBoundary extends React.Component<Props, State> {
   constructor(props: Props) {
@@ -42,11 +53,110 @@ export class ContextErrorBoundary extends React.Component<Props, State> {
     // Call optional error handler
     this.props.onError?.(error, errorInfo);
 
+    // Track error for analytics
+    this.trackError(error, errorInfo);
+
     // Log to console in development
     if (process.env.NODE_ENV === 'development') {
       console.error('Context Error Boundary caught an error:', error, errorInfo);
     }
   }
+
+  private trackError = (error: Error, errorInfo: React.ErrorInfo) => {
+    try {
+      // Determine error severity
+      const isContextError = error.message?.includes('must be used within');
+      const severity: 'low' | 'medium' | 'high' | 'critical' = isContextError ? 'high' : 'medium';
+
+      // Extract affected page from component stack
+      const componentStack = errorInfo.componentStack || '';
+      const affectedPage = this.extractPageFromStack(componentStack);
+
+      // Get user ID if available
+      const userId = (window as any).__currentUserId;
+
+      const errorData: ErrorTrackingData = {
+        errorType: error.name || 'Error',
+        errorMessage: error.message,
+        affectedPage,
+        severity,
+        componentStack,
+        timestamp: new Date().toISOString(),
+        userId,
+      };
+
+      // Log error details
+      console.log('[ErrorTracking]', errorData);
+
+      // Store in localStorage for batch reporting
+      this.storeErrorLocally(errorData);
+
+      // Send to analytics endpoint if available
+      this.sendToAnalytics(errorData);
+    } catch (trackingError) {
+      console.error('Failed to track error:', trackingError);
+    }
+  };
+
+  private extractPageFromStack = (componentStack: string): string => {
+    // Extract the first component name from the stack
+    const match = componentStack.match(/in (\w+)/);
+    if (match) {
+      return match[1];
+    }
+
+    // Try to get from current URL
+    try {
+      return window.location.pathname;
+    } catch {
+      return 'Unknown';
+    }
+  };
+
+  private storeErrorLocally = (errorData: ErrorTrackingData) => {
+    try {
+      const errors: ErrorTrackingData[] = JSON.parse(
+        localStorage.getItem('__error_tracking__') || '[]'
+      );
+      errors.push(errorData);
+
+      // Keep only last 50 errors to avoid localStorage quota issues
+      if (errors.length > 50) {
+        errors.shift();
+      }
+
+      localStorage.setItem('__error_tracking__', JSON.stringify(errors));
+    } catch (e) {
+      console.error('Failed to store error locally:', e);
+    }
+  };
+
+  private sendToAnalytics = async (errorData: ErrorTrackingData) => {
+    try {
+      // Only send in production or if explicitly configured
+      if (process.env.NODE_ENV !== 'production' && !process.env.VITE_ERROR_TRACKING_ENABLED) {
+        return;
+      }
+
+      // Send to analytics endpoint (would be implemented in real scenario)
+      const response = await fetch('/api/errors/track', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(errorData),
+      }).catch(() => {
+        // Silently fail - don't break the app if analytics fails
+        return null;
+      });
+
+      if (response && !response.ok) {
+        console.warn('Failed to send error to analytics:', response.statusText);
+      }
+    } catch (e) {
+      console.error('Error sending to analytics:', e);
+    }
+  };
 
   handleReset = () => {
     this.setState({
@@ -133,7 +243,7 @@ export class ContextErrorBoundary extends React.Component<Props, State> {
 
                 {process.env.NODE_ENV === 'development' && (
                   <p className="text-xs text-muted-foreground text-center">
-                    This error boundary is only visible in development mode
+                    Error tracking is enabled. Check localStorage for error history.
                   </p>
                 )}
               </CardContent>

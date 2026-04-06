@@ -1,8 +1,12 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ContextErrorBoundary } from './ContextErrorBoundary';
 
 describe('ContextErrorBoundary', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
   it('should render children when there is no error', () => {
     render(
       <ContextErrorBoundary>
@@ -14,7 +18,6 @@ describe('ContextErrorBoundary', () => {
   });
 
   it('should render error message when error occurs', () => {
-    // Suppress console.error for this test
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const ThrowError = () => {
@@ -84,6 +87,75 @@ describe('ContextErrorBoundary', () => {
     );
 
     expect(onErrorMock).toHaveBeenCalled();
+
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('should store errors in localStorage for tracking', () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const ThrowError = () => {
+      throw new Error('Test error for tracking');
+    };
+
+    render(
+      <ContextErrorBoundary>
+        <ThrowError />
+      </ContextErrorBoundary>
+    );
+
+    const storedErrors = JSON.parse(localStorage.getItem('__error_tracking__') || '[]');
+    expect(storedErrors.length).toBeGreaterThan(0);
+    expect(storedErrors[0].errorMessage).toContain('Test error for tracking');
+
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('should track error severity based on error type', () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const ThrowContextError = () => {
+      throw new Error('useHelp must be used within HelpProvider');
+    };
+
+    render(
+      <ContextErrorBoundary>
+        <ThrowContextError />
+      </ContextErrorBoundary>
+    );
+
+    const storedErrors = JSON.parse(localStorage.getItem('__error_tracking__') || '[]');
+    expect(storedErrors[0].severity).toBe('high');
+
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('should limit stored errors to 50 to prevent quota issues', () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    // Pre-populate with 50 errors
+    const errors = Array.from({ length: 50 }, (_, i) => ({
+      errorType: 'TestError',
+      errorMessage: `Error ${i}`,
+      affectedPage: '/test',
+      severity: 'medium',
+      componentStack: '',
+      timestamp: new Date().toISOString(),
+    }));
+    localStorage.setItem('__error_tracking__', JSON.stringify(errors));
+
+    const ThrowError = () => {
+      throw new Error('New error');
+    };
+
+    render(
+      <ContextErrorBoundary>
+        <ThrowError />
+      </ContextErrorBoundary>
+    );
+
+    const storedErrors = JSON.parse(localStorage.getItem('__error_tracking__') || '[]');
+    expect(storedErrors.length).toBeLessThanOrEqual(50);
 
     consoleErrorSpy.mockRestore();
   });
