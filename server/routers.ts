@@ -47,6 +47,7 @@ import { globalSearchRouter } from "./routers/globalSearch";
 import { filterPresetsRouter } from "./routers/filterPresets";
 import { accessRequestsRouter } from "./routers/accessRequests";
 import { errorFeedbackRouter } from "./routers/errorFeedback";
+import { feedbackResponsesRouter } from "./routers/feedbackResponses";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenantAddonSubscriptions, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog, onboardingStats, loans, auditLogExportRuns } from "../drizzle/schema";
@@ -1615,6 +1616,7 @@ export const appRouter = router({
   copilot: copilotRouter,
   ai: aiRouter,
   errors: errorFeedbackRouter,
+  feedbackResponses: feedbackResponsesRouter,
   loans: router({
     getById: protectedProcedure
       .input(z.object({ loanId: z.number().int().positive() }))
