@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { AlertCircle, Plus, Trash2, Edit2, Save, X, Toggle2 } from 'lucide-react';
+import { AlertCircle, Plus, Trash2, Edit2, Save, X, ToggleRight } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -379,7 +379,7 @@ export default function ErrorSuppressionRules() {
                       onClick={() => handleToggleRule(rule.id)}
                       title={rule.enabled ? 'Disable rule' : 'Enable rule'}
                     >
-                      <Toggle2 className={`w-4 h-4 ${rule.enabled ? 'text-green-600' : 'text-gray-400'}`} />
+                      <ToggleRight className={`w-4 h-4 ${rule.enabled ? 'text-green-600' : 'text-gray-400'}`} />
                     </Button>
                     <Button
                       size="sm"
