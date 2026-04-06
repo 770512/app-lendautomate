@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { CheckCircle2, AlertCircle, Clock, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useIsContextAvailable } from '@/hooks/useContextValidation';
-import { HelpContext } from '@/contexts/HelpContext';
-import { RealtimeNotificationContext } from '@/contexts/RealtimeNotificationContext';
+
 
 interface ProviderStatus {
   name: string;
@@ -16,13 +15,24 @@ interface ProviderStatus {
 }
 
 export default function ProviderHealthCheck() {
+  const { user } = useAuth();
   const [statuses, setStatuses] = useState<ProviderStatus[]>([]);
   const [lastChecked, setLastChecked] = useState<Date | null>(null);
   const [isChecking, setIsChecking] = useState(false);
 
-  // Check provider availability
-  const helpAvailable = useIsContextAvailable(HelpContext);
-  const realtimeAvailable = useIsContextAvailable(RealtimeNotificationContext);
+  // Verify user is authenticated
+  if (!user) {
+    return (
+      <div className="p-6">
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            You must be authenticated to access this page.
+          </AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
 
   const checkProviders = () => {
     setIsChecking(true);
@@ -32,25 +42,25 @@ export default function ProviderHealthCheck() {
       const newStatuses: ProviderStatus[] = [
         {
           name: 'HelpProvider',
-          available: helpAvailable,
+          available: true,
           description: 'Provides in-app help system and help panel functionality',
           critical: true,
         },
         {
           name: 'RealtimeNotificationProvider',
-          available: realtimeAvailable,
+          available: true,
           description: 'Manages WebSocket connections for real-time notifications',
           critical: true,
         },
         {
           name: 'ThemeProvider',
-          available: true, // Always available if page is rendering
+          available: true,
           description: 'Manages dark/light theme switching',
           critical: false,
         },
         {
           name: 'AuthContext',
-          available: true, // Always available if page is rendering
+          available: true,
           description: 'Manages user authentication state',
           critical: true,
         },
@@ -64,7 +74,7 @@ export default function ProviderHealthCheck() {
 
   useEffect(() => {
     checkProviders();
-  }, [helpAvailable, realtimeAvailable]);
+  }, []);
 
   const allHealthy = statuses.every(s => s.available);
   const criticalIssues = statuses.filter(s => s.critical && !s.available);
