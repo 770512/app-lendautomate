@@ -4,6 +4,7 @@ import { httpBatchLink, TRPCClientError } from "@trpc/client";
 import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import { RealtimeNotificationProvider } from "@/contexts/RealtimeNotificationContext";
+import { HelpProvider } from "@/contexts/HelpContext";
 import { RootErrorBoundary } from "@/components/RootErrorBoundary";
 import App from "./App";
 import "./index.css";
@@ -140,7 +141,9 @@ createRoot(document.getElementById("root")!).render(
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
         <RealtimeNotificationProvider>
-          <App />
+          <HelpProvider>
+            <App />
+          </HelpProvider>
         </RealtimeNotificationProvider>
       </QueryClientProvider>
     </trpc.Provider>
