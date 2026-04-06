@@ -1,7 +1,6 @@
 import { z } from 'zod';
-import { adminProcedure, protectedProcedure } from '../_core/trpc';
+import { adminProcedure, protectedProcedure, router } from '../_core/trpc';
 import { notifyOwner } from '../_core/notification';
-import { router } from '@trpc/server';
 
 export const patternApprovalRouter = router({
   getPatterns: adminProcedure

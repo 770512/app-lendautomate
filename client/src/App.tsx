@@ -128,6 +128,7 @@ const AggregationAlertsDashboard = lazy(() => import("@/pages/AggregationAlertsD
 const ErrorCorrelationDashboard = lazy(() => import("@/pages/ErrorCorrelationDashboard"));
 const IncidentTimelineDashboard = lazy(() => import("@/pages/IncidentTimelineDashboard"));
 const PatternReviewDashboard = lazy(() => import("@/pages/PatternReviewDashboard"));
+const PatternPerformanceDashboard = lazy(() => import("@/pages/PatternPerformanceDashboard"));
 const BrokerSubmissions = lazy(() => import("@/pages/BrokerSubmissions"));
 const ESignQueue = lazy(() => import("@/pages/ESignQueue"));
 const ReminderAnalytics = lazy(() => import("@/pages/ReminderAnalytics"));
@@ -309,6 +310,7 @@ function Router() {
       <Route path="/admin/aggregation-alerts" component={() => <ProtectedRoute component={AggregationAlertsDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/error-correlation" component={() => <ProtectedRoute component={ErrorCorrelationDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/error-incidents" component={() => <ProtectedRoute component={IncidentTimelineDashboard} skeleton={<AnalyticsSkeleton />} />} />
+      <Route path="/admin/pattern-performance" component={() => <ProtectedRoute component={PatternPerformanceDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/compliance-reports" component={() => <ProtectedRoute component={() => <ModuleGate moduleKey="compliancePack" skeleton={<TableSkeleton />}><AdminComplianceReports /></ModuleGate>} skeleton={<TableSkeleton />} />} />
       <Route path="/admin/model-comparison" component={() => <ProtectedRoute component={AdminModelComparison} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/llm-monitoring" component={() => <ProtectedRoute component={LLMMonitoringDashboard} skeleton={<AnalyticsSkeleton />} />} />
