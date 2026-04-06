@@ -6,6 +6,7 @@ import superjson from "superjson";
 import { RealtimeNotificationProvider } from "@/contexts/RealtimeNotificationContext";
 import { HelpProvider } from "@/contexts/HelpContext";
 import { RootErrorBoundary } from "@/components/RootErrorBoundary";
+import { ContextErrorBoundary } from "@/components/ContextErrorBoundary";
 import App from "./App";
 import "./index.css";
 
@@ -138,14 +139,16 @@ const trpcClient = trpc.createClient({
 
 createRoot(document.getElementById("root")!).render(
   <RootErrorBoundary>
-    <trpc.Provider client={trpcClient} queryClient={queryClient}>
-      <QueryClientProvider client={queryClient}>
-        <RealtimeNotificationProvider>
-          <HelpProvider>
-            <App />
-          </HelpProvider>
-        </RealtimeNotificationProvider>
-      </QueryClientProvider>
-    </trpc.Provider>
+    <ContextErrorBoundary>
+      <trpc.Provider client={trpcClient} queryClient={queryClient}>
+        <QueryClientProvider client={queryClient}>
+          <RealtimeNotificationProvider>
+            <HelpProvider>
+              <App />
+            </HelpProvider>
+          </RealtimeNotificationProvider>
+        </QueryClientProvider>
+      </trpc.Provider>
+    </ContextErrorBoundary>
   </RootErrorBoundary>
 );

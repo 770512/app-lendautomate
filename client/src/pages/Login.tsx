@@ -15,6 +15,8 @@ import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { getLoginUrl } from "@/const";
 import { PageHelpButton } from "@/components/PageHelpButton";
+import { LoginErrorBoundary } from '@/components/LoginErrorBoundary';
+import { useState, useEffect } from 'react';
 
 const loginSchema = z.object({
   email: z.string().email("Enter a valid email address"),
@@ -23,7 +25,7 @@ const loginSchema = z.object({
 
 type LoginForm = z.infer<typeof loginSchema>;
 
-export default function Login() {
+function LoginContent() {
   const helpTemplate = useHelpTemplate('auth');
   const [, navigate] = useLocation();
   const { setLocalAuth, localUser } = useLocalAuth();
@@ -174,5 +176,13 @@ export default function Login() {
         </p>
       </div>
     </div>
+  );
+}
+
+export default function Login() {
+  return (
+    <LoginErrorBoundary>
+      <LoginContent />
+    </LoginErrorBoundary>
   );
 }
