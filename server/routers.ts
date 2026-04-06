@@ -48,6 +48,7 @@ import { filterPresetsRouter } from "./routers/filterPresets";
 import { accessRequestsRouter } from "./routers/accessRequests";
 import { errorFeedbackRouter } from "./routers/errorFeedback";
 import { feedbackResponsesRouter } from "./routers/feedbackResponses";
+import { errorCorrelationRouter } from "./routers/errorCorrelation";
 import { aggregationAlertsRouter } from "./routers/aggregationAlerts";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
@@ -1619,6 +1620,7 @@ export const appRouter = router({
   errors: errorFeedbackRouter,
   feedbackResponses: feedbackResponsesRouter,
   aggregationAlerts: aggregationAlertsRouter,
+  errorCorrelation: errorCorrelationRouter,
   loans: router({
     getById: protectedProcedure
       .input(z.object({ loanId: z.number().int().positive() }))
