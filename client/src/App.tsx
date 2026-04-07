@@ -131,6 +131,7 @@ const PatternReviewDashboard = lazy(() => import("@/pages/PatternReviewDashboard
 const PatternPerformanceDashboard = lazy(() => import("@/pages/PatternPerformanceDashboard"));
 const PatternComparisonUI = lazy(() => import("@/pages/PatternComparisonUI"));
 const PatternBenchmarkingDashboard = lazy(() => import("@/pages/PatternBenchmarkingDashboard"));
+const PatternLifecycleDashboard = lazy(() => import("@/pages/PatternLifecycleDashboard"));
 const ErrorResolutionSLADashboard = lazy(() => import("@/pages/ErrorResolutionSLADashboard"));
 const BrokerSubmissions = lazy(() => import("@/pages/BrokerSubmissions"));
 const ESignQueue = lazy(() => import("@/pages/ESignQueue"));
@@ -316,6 +317,7 @@ function Router() {
       <Route path="/admin/error-sla" component={() => <ProtectedRoute component={ErrorResolutionSLADashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/pattern-comparison" component={() => <ProtectedRoute component={PatternComparisonUI} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/pattern-benchmarking" component={() => <ProtectedRoute component={PatternBenchmarkingDashboard} skeleton={<AnalyticsSkeleton />} />} />
+      <Route path="/admin/pattern-lifecycle" component={() => <ProtectedRoute component={PatternLifecycleDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/pattern-performance" component={() => <ProtectedRoute component={PatternPerformanceDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/compliance-reports" component={() => <ProtectedRoute component={() => <ModuleGate moduleKey="compliancePack" skeleton={<TableSkeleton />}><AdminComplianceReports /></ModuleGate>} skeleton={<TableSkeleton />} />} />
       <Route path="/admin/model-comparison" component={() => <ProtectedRoute component={AdminModelComparison} skeleton={<AnalyticsSkeleton />} />} />
