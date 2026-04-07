@@ -8,7 +8,7 @@ import {
   leadNotes,
   leads,
   users,
-} from "../../drizzle/schema";
+} from "../drizzle/schema";
 import { getDb } from "./db";
 
 // ─────────────────────────────────────────────

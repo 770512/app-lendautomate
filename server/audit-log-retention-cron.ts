@@ -10,7 +10,7 @@ import cron from "node-cron";
 import { eq } from "drizzle-orm";
 import { cleanupOldAuditLogs } from "./modules/notifications/audit/auditLog.db";
 import { getDb } from "./db";
-import { tenants, tenantSettings } from "../../drizzle/schema";
+import { tenants, tenantSettings } from "../drizzle/schema";
 
 const DEFAULT_RETENTION_DAYS = 90;
 

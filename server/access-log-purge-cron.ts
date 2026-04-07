@@ -8,7 +8,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { borrowerAccessLog, tenants } from "../../drizzle/schema";
+import { borrowerAccessLog, tenants } from "../drizzle/schema";
 import { lt, sql } from "drizzle-orm";
 
 const RETENTION_DAYS = 90;

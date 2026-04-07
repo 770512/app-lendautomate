@@ -13,7 +13,7 @@ import multer from "multer";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { validateBorrowerToken } from "./borrower.db";
 import { getDb } from "./db";
-import { borrowerSubmittedDocs } from "../../drizzle/schema";
+import { borrowerSubmittedDocs } from "../drizzle/schema";
 import { storagePut } from "./storage";
 import { notifyOwner } from "./_core/notification";
 

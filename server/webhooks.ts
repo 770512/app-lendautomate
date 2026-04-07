@@ -21,7 +21,7 @@ import {
 } from "./_core/webhookHandler";
 import { recordEmailEvent } from "./db/emailDelivery";
 import { getDb } from "./db";
-import { integrationSettings, webhookEvents, eSignEnvelopes, creditReports, deals, escrowDigestLog, syndicationParticipants, auditLogExportRuns } from "../../drizzle/schema";
+import { integrationSettings, webhookEvents, eSignEnvelopes, creditReports, deals, escrowDigestLog, syndicationParticipants, auditLogExportRuns } from "../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import { decryptValue, getIntegrationValue } from "./routers/integrations";
 import crypto from "crypto";

@@ -18,7 +18,7 @@ import {
   achMandates,
   achPayments,
   tenantSettings,
-} from "../../drizzle/schema";
+} from "../drizzle/schema";
 import { eq, and, lte, isNotNull } from "drizzle-orm";
 import { getStripeClient, initiateAchPayment } from "./services/stripeAch";
 import { isMandateEligibleForPayment } from "./services/paymentEngine";

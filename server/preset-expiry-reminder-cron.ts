@@ -9,8 +9,8 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { filterPresets } from "../../drizzle/schema";
-import { users } from "../../drizzle/schema";
+import { filterPresets } from "../drizzle/schema";
+import { users } from "../drizzle/schema";
 import { and, eq, isNotNull, gte, lte } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import { sendEmail } from "./_core/email";

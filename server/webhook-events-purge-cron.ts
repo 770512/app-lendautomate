@@ -8,7 +8,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { webhookEvents } from "../../drizzle/schema";
+import { webhookEvents } from "../drizzle/schema";
 import { sql } from "drizzle-orm";
 
 const RETENTION_DAYS = 90;

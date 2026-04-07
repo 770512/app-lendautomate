@@ -8,7 +8,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { posCases, loans, users, tenants, tenantSettings } from "../../drizzle/schema";
+import { posCases, loans, users, tenants, tenantSettings } from "../drizzle/schema";
 import { eq, and, notInArray, isNotNull } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import { sendEmail } from "./_core/email";

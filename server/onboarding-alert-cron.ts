@@ -11,7 +11,7 @@
 import cron from "node-cron";
 import { notifyOwner } from "./_core/notification";
 import { getDb } from "./db";
-import { onboardingStats } from "../../drizzle/schema";
+import { onboardingStats } from "../drizzle/schema";
 import { gte, sql, desc, and } from "drizzle-orm";
 
 const COMPLETION_THRESHOLD = 70; // percent

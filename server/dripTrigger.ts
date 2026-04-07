@@ -6,7 +6,7 @@
  *  - servicing.ts       → fires "loan_funded" campaigns when a loan is created/activated
  */
 import { eq, and, inArray } from "drizzle-orm";
-import { dripCampaigns, dripEnrollments } from "../../drizzle/schema";
+import { dripCampaigns, dripEnrollments } from "../drizzle/schema";
 import { getDb } from "./db";
 
 /**

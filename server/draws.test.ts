@@ -6,7 +6,7 @@
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { TrpcContext } from "./_core/context";
-import type { User } from "../../drizzle/schema";
+import type { User } from "../drizzle/schema";
 
 // ─── Mock all external dependencies ──────────────────────────────────────────
 vi.mock("./constructionDraws.db", () => ({

@@ -7,7 +7,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { automationRules, automationLogs, loans, loanSchedule, deals, capitalCalls, loanFees, tenants, borrowerNotifications, borrowerSessions, borrowerNotificationPrefs, smsLog } from "../../drizzle/schema";
+import { automationRules, automationLogs, loans, loanSchedule, deals, capitalCalls, loanFees, tenants, borrowerNotifications, borrowerSessions, borrowerNotificationPrefs, smsLog } from "../drizzle/schema";
 import * as crypto from "crypto";
 import { eq, and, lt, gte, desc, sql } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";

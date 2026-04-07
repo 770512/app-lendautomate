@@ -12,7 +12,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { brokerPortalSessions, brokers, tenants } from "../../drizzle/schema";
+import { brokerPortalSessions, brokers, tenants } from "../drizzle/schema";
 import { and, eq, gte, lte, isNull } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 

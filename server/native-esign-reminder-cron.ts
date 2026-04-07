@@ -21,7 +21,7 @@ import {
   nativeEnvelopes,
   nativeAuditEvents,
   tenantSettings,
-} from "../../drizzle/schema";
+} from "../drizzle/schema";
 import { sendEmail } from "./_core/email";
 
 // ─── Defaults ─────────────────────────────────────────────────────────────────

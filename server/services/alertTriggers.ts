@@ -1,7 +1,7 @@
 import { createAlert } from "../alerts";
 import { broadcastAlertViaWebSocket } from "../_core/alertWebSocketHandlers";
 import { db } from "../db";
-import { apiUsageAnalytics } from "../../drizzle/schema";
+import { apiUsageAnalytics } from "@/drizzle/schema";
 import { eq, and, gte, lte } from "drizzle-orm";
 
 /**

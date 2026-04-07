@@ -12,7 +12,7 @@
  */
 import type { Express } from "express";
 import { getDb } from "./db";
-import { dripSendLog, dripCampaigns } from "../../drizzle/schema";
+import { dripSendLog, dripCampaigns } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
 
 // 1×1 transparent GIF (43 bytes)

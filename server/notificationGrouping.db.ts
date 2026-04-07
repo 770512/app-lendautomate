@@ -1,4 +1,4 @@
-import { lenderNotifications } from "../../drizzle/schema";
+import { lenderNotifications } from "../drizzle/schema";
 
 export type NotificationCategory = "compliance" | "payments" | "system" | "messages";
 

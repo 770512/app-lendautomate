@@ -4,7 +4,7 @@
  * Mirrors investorPush.ts but targets the lender_push_subscriptions table.
  */
 import { getDb } from "./db";
-import { lenderPushSubscriptions, lenderNotifications } from "../../drizzle/schema";
+import { lenderPushSubscriptions, lenderNotifications } from "../drizzle/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import { sendPushNotification } from "./_core/webPush";
 

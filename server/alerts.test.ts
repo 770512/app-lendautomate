@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { db } from "./db";
-import { alerts, alertPreferences, alertHistory, users, tenants } from "../../drizzle/schema";
+import { alerts, alertPreferences, alertHistory, users, tenants } from "@/drizzle/schema";
 import {
   createAlert,
   getAlerts,

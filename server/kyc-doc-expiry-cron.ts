@@ -12,7 +12,7 @@
 
 import cron from "node-cron";
 import { getDb } from "./db";
-import { kycDocuments, kycVerifications, tenants, users } from "../../drizzle/schema";
+import { kycDocuments, kycVerifications, tenants, users } from "../drizzle/schema";
 import { eq, and, lt, lte, gte, inArray, or, isNotNull } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import { sendEmail } from "./_core/email";

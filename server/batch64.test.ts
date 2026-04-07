@@ -15,7 +15,7 @@ import {
   hmdaData,
   users,
   tenants,
-} from "../../drizzle/schema";
+} from "../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

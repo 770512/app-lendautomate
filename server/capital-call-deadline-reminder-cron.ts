@@ -12,7 +12,7 @@ import {
   tenants, tenantSettings,
   trancheCapitalCalls, trancheCapitalCallResponses, trancheInvestors,
   capitalCalls, capitalCallResponses, investors,
-} from "../../drizzle/schema";
+} from "../drizzle/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 import { notifyOwner } from "./_core/notification";

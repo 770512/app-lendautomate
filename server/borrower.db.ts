@@ -13,7 +13,7 @@ import {
   paymentTransactions,
   tenants,
   tenantSettings,
-} from "../../drizzle/schema";
+} from "../drizzle/schema";
 import crypto from "crypto";
 import { notifyOwner } from "./_core/notification";
 
@@ -244,7 +244,7 @@ export async function getBorrowerTransactions(loanId: number, tenantId: number) 
 }
 
 // ─── OTP helpers (Sprint B) ───────────────────────────────────────────────────
-import { borrowerOtpCodes } from "../../drizzle/schema";
+import { borrowerOtpCodes } from "../drizzle/schema";
 
 /**
  * Generate a 6-digit OTP for email-based login.

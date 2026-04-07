@@ -8,7 +8,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { helpSearchAnalytics, users } from "../../drizzle/schema";
+import { helpSearchAnalytics, users } from "../drizzle/schema";
 import { and, gte, eq, or, sql } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 

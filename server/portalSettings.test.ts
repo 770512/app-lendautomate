@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { db } from "./db";
-import { tenantSettings, tenants } from "../../drizzle/schema";
+import { tenantSettings, tenants } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
 
 /**

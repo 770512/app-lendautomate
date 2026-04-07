@@ -16,7 +16,7 @@
 import cron from "node-cron";
 import { and, eq, lte, gte, isNotNull, ne } from "drizzle-orm";
 import { getDb } from "./db";
-import { dealTasks, borrowerNotifications, tenantSettings } from "../../drizzle/schema";
+import { dealTasks, borrowerNotifications, tenantSettings } from "../drizzle/schema";
 
 export function startTaskDueReminderCron() {
   // Run every day at 08:00 server time

@@ -1,7 +1,7 @@
 import { getTenantQuota, getTodayUsage, getCurrentMonthUsage } from "../rateLimiting";
 import { createAlert } from "../alerts";
 import { db } from "../db";
-import { rateLimitEvents } from "../../drizzle/schema";
+import { rateLimitEvents } from "@/drizzle/schema";
 
 /**
  * Rate Limiting Enforcement Service

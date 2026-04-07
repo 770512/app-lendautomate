@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { db } from "./db";
-import { leads, leadActivities, auditLogs, tenants, users } from "../../drizzle/schema";
+import { leads, leadActivities, auditLogs, tenants, users } from "../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import { LEAD_STATUS_TRANSITIONS, isValidStatusTransition } from "./leads.db";
 

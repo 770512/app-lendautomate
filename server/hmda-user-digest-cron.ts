@@ -13,7 +13,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { tenants, users, hmdaData, lenderNotificationDigestPrefs } from "../../drizzle/schema";
+import { tenants, users, hmdaData, lenderNotificationDigestPrefs } from "../drizzle/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 import { notifyOwner } from "./_core/notification";

@@ -10,7 +10,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { tenants, tenantSettings, deals } from "../../drizzle/schema";
+import { tenants, tenantSettings, deals } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 

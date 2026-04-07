@@ -1,5 +1,5 @@
 import { getDb } from "./db";
-import { lenderNotifications } from "../../drizzle/schema";
+import { lenderNotifications } from "../drizzle/schema";
 import { eq, and, gt, lte } from "drizzle-orm";
 
 export type SnoozeOption = "1h" | "4h" | "1d" | "custom";

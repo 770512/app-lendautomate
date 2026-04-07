@@ -77,8 +77,6 @@ import { registerAuditLogExportSSE } from "../audit-log-export-sse";
 import { registerCollectionsActivitySSE } from "../collections-activity-sse";
 import { registerAgentCostReportUnsubscribeRoute } from "../collections-agent-unsubscribe";
 import { registerBorrowerUploadRoute } from "../borrower-upload-route";
-import { initializeApiGatewayMiddleware } from "./apiGatewayMiddleware";
-import { initializeProductionMonitoringJobs } from "../jobs/productionMonitoringJobs";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -119,11 +117,6 @@ async function startServer() {
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
-  
-  // Initialize API gateway middleware for request logging and rate limiting
-  // IMPORTANT: Must be initialized after body parser but before routes
-  initializeApiGatewayMiddleware(app);
-  console.log("[APIGateway] Middleware initialized for request logging and rate limiting");
   // OAuth callback under /api/oauth/callback
   registerOAuthRoutes(app);
   // Commission statement download endpoint
@@ -176,15 +169,6 @@ async function startServer() {
   });
   // Webhook endpoints for email service integrations
   app.use("/api/webhooks", webhookRouter);
-  
-  // Initialize production monitoring jobs
-  // Runs SLA compliance checks, metric collection, and alert generation
-  if (process.env.NODE_ENV === "production" || process.env.NODE_ENV === "staging") {
-    initializeProductionMonitoringJobs();
-    console.log("[ProductionMonitoring] Jobs initialized for " + process.env.NODE_ENV + " environment");
-  } else {
-    console.log("[ProductionMonitoring] Monitoring disabled for " + process.env.NODE_ENV + " environment");
-  }
   // SSE: bulk statement job progress (replaces 2-second client polling)
   registerBulkStatementSSE(app);
   // SSE: audit log CSV export progress

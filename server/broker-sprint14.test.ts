@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { brokers, brokerDealSubmissions } from "../../drizzle/schema";
+import { brokers, brokerDealSubmissions } from "../drizzle/schema";
 
 // --- Sprint 14: CSV Export, Import Preview, Submissions Email Filter ---
 

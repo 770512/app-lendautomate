@@ -7,7 +7,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { borrowerSupportRequests, tenantSettings } from "../../drizzle/schema";
+import { borrowerSupportRequests, tenantSettings } from "../drizzle/schema";
 import { eq, and, sql } from "drizzle-orm";
 
 export async function runSupportAutoClose(): Promise<{ closed: number; errors: string[] }> {

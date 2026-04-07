@@ -19,7 +19,7 @@ import {
   loans,
   users,
   tenants,
-} from "../../drizzle/schema";
+} from "../drizzle/schema";
 import { eq, and, inArray, notInArray } from "drizzle-orm";
 import {
   selectNextActions,

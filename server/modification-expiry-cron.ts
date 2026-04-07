@@ -17,7 +17,7 @@ import {
   loans,
   tenants,
   tenantSettings,
-} from "../../drizzle/schema";
+} from "../drizzle/schema";
 import { eq, and, lte, gte, sql } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import { sendEmail } from "./_core/email";

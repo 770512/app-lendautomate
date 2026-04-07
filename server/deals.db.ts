@@ -7,7 +7,7 @@ import {
   type DealDocument, type InsertDealDocument,
   type DealTimeline, type InsertDealTimeline,
   type DealNote, type InsertDealNote,
-} from "../../drizzle/schema";
+} from "../drizzle/schema";
 
 // ─── Loan Number Generator ────────────────────────────────────────────────────
 

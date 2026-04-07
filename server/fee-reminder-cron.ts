@@ -14,7 +14,7 @@
 import cron from "node-cron";
 import { eq, and, sql, gte } from "drizzle-orm";
 import { getDb } from "./db";
-import { tenantSettings, deals, feeReminderLog } from "../../drizzle/schema";
+import { tenantSettings, deals, feeReminderLog } from "../drizzle/schema";
 import { sendEmail } from "./_core/email";
 
 const DEFAULT_SUBJECT = "Reminder: Outstanding Fees — Loan {{loanNumber}}";

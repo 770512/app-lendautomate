@@ -1,5 +1,5 @@
 import { db } from "../db";
-import { apiUsageLogs } from "../../drizzle/schema";
+import { apiUsageLogs } from "@/drizzle/schema";
 import { eq, and, gte, desc, sql } from "drizzle-orm";
 import { createAlert } from "../alerts";
 

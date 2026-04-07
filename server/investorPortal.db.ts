@@ -12,7 +12,7 @@ import {
   investorAccessLog,
   tenants,
   tenantSettings,
-} from "../../drizzle/schema";
+} from "../drizzle/schema";
 import crypto from "crypto";
 
 // ─── Session helpers ──────────────────────────────────────────────────────────

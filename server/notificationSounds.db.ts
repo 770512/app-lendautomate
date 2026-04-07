@@ -1,5 +1,5 @@
 import { getDb } from "./db";
-import { lenderNotificationDigestPrefs } from "../../drizzle/schema";
+import { lenderNotificationDigestPrefs } from "../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 
 export type SoundType = "chime" | "bell" | "alert" | "beep" | "none";

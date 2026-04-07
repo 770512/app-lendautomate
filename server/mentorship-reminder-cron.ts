@@ -16,7 +16,7 @@ import {
   mentorshipSessions,
   mentorshipPrograms,
   users,
-} from "../../drizzle/schema";
+} from "../drizzle/schema";
 import { and, eq, gte, lte, isNull } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 

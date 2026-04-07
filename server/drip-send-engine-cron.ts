@@ -25,7 +25,7 @@ import {
   deals,
   loans,
   tenants,
-} from "../../drizzle/schema";
+} from "../drizzle/schema";
 import { eq, and, lte, isNull, or } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 import { sendSms } from "./_core/sms";

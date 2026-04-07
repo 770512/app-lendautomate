@@ -1,5 +1,5 @@
 import { getDb } from "./db";
-import { lenderNotifications, lenderNotificationDigestPrefs } from "../../drizzle/schema";
+import { lenderNotifications, lenderNotificationDigestPrefs } from "../drizzle/schema";
 import { eq, desc, and, isNull } from "drizzle-orm";
 
 /**

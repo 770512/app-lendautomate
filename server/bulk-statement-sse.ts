@@ -9,7 +9,7 @@
  */
 import type { Express, Request, Response } from "express";
 import { getDb } from "./db";
-import { bulkStatementJobs } from "../../drizzle/schema";
+import { bulkStatementJobs } from "../drizzle/schema";
 import { and, eq } from "drizzle-orm";
 import { sdk } from "./_core/sdk";
 import { verifyAccessToken } from "./auth.utils";

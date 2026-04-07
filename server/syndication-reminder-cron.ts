@@ -14,7 +14,7 @@ import {
   dealSyndications,
   syndicationParticipants,
   tenantSettings,
-} from "../../drizzle/schema";
+} from "../drizzle/schema";
 import { eq, and, lte, gte, inArray, isNull, or, lt } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 import { notifyOwner } from "./_core/notification";

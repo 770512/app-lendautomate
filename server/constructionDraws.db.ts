@@ -5,7 +5,7 @@ import {
   loans,
   type ConstructionDraw,
   type InsertConstructionDraw,
-} from "../../drizzle/schema";
+} from "../drizzle/schema";
 
 // ─── Create ───────────────────────────────────────────────────────────────────
 

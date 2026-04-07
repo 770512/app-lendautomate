@@ -12,7 +12,7 @@ import {
   loans,
   paymentLedger,
   paymentTransactions,
-} from "../../drizzle/schema";
+} from "../drizzle/schema";
 
 // ─────────────────────────────────────────────
 // LOANS

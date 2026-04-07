@@ -6,7 +6,7 @@
 
 import { and, eq, lte, or, isNull, gte, desc } from "drizzle-orm";
 import { getDb } from "./db";
-import { scheduledReports, brokerDealSubmissions, brokers, brokerages, constructionDraws, loans, deals, funds, scheduledReportDeliveries, tenantSettings } from "../../drizzle/schema";
+import { scheduledReports, brokerDealSubmissions, brokers, brokerages, constructionDraws, loans, deals, funds, scheduledReportDeliveries, tenantSettings } from "../drizzle/schema";
 import { sendEmail } from "./_core/email";
 import { notifyOwner } from "./_core/notification";
 
