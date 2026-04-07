@@ -1,6 +1,6 @@
 import { getDb } from "./db";
 import { alerts, alertPreferences, alertHistory, Alert, InsertAlert, AlertPreference, InsertAlertPreference } from "../drizzle/schema";
-import { eq, and, desc, lte, gte, inArray } from "drizzle-orm";
+import { eq, and, desc, lte, gte, inArray, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 
 /**
@@ -84,14 +84,16 @@ export async function getAlerts(input: {
       .limit(limit)
       .offset(offset),
     db
-      .select({ count: alerts.id })
+      .select({ count: sql<number>`count(*)` })
       .from(alerts)
       .where(and(...conditions)),
   ]);
 
+  const total = countResult.length > 0 ? Number(countResult[0].count) : 0;
+
   return {
     alerts: alertList,
-    total: countResult.length,
+    total,
   };
 }
 
