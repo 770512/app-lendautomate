@@ -130,6 +130,7 @@ const IncidentTimelineDashboard = lazy(() => import("@/pages/IncidentTimelineDas
 const PatternReviewDashboard = lazy(() => import("@/pages/PatternReviewDashboard"));
 const PatternPerformanceDashboard = lazy(() => import("@/pages/PatternPerformanceDashboard"));
 const PatternComparisonUI = lazy(() => import("@/pages/PatternComparisonUI"));
+const PatternBenchmarkingDashboard = lazy(() => import("@/pages/PatternBenchmarkingDashboard"));
 const ErrorResolutionSLADashboard = lazy(() => import("@/pages/ErrorResolutionSLADashboard"));
 const BrokerSubmissions = lazy(() => import("@/pages/BrokerSubmissions"));
 const ESignQueue = lazy(() => import("@/pages/ESignQueue"));
@@ -313,6 +314,8 @@ function Router() {
       <Route path="/admin/error-correlation" component={() => <ProtectedRoute component={ErrorCorrelationDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/error-incidents" component={() => <ProtectedRoute component={IncidentTimelineDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/error-sla" component={() => <ProtectedRoute component={ErrorResolutionSLADashboard} skeleton={<AnalyticsSkeleton />} />} />
+      <Route path="/admin/pattern-comparison" component={() => <ProtectedRoute component={PatternComparisonUI} skeleton={<AnalyticsSkeleton />} />} />
+      <Route path="/admin/pattern-benchmarking" component={() => <ProtectedRoute component={PatternBenchmarkingDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/pattern-performance" component={() => <ProtectedRoute component={PatternPerformanceDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/compliance-reports" component={() => <ProtectedRoute component={() => <ModuleGate moduleKey="compliancePack" skeleton={<TableSkeleton />}><AdminComplianceReports /></ModuleGate>} skeleton={<TableSkeleton />} />} />
       <Route path="/admin/model-comparison" component={() => <ProtectedRoute component={AdminModelComparison} skeleton={<AnalyticsSkeleton />} />} />
