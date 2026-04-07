@@ -1,5 +1,5 @@
-import { db } from "./db";
-import { alerts, alertPreferences, alertHistory, Alert, InsertAlert, AlertPreference, InsertAlertPreference } from "@/drizzle/schema";
+import { getDb } from "./db";
+import { alerts, alertPreferences, alertHistory, Alert, InsertAlert, AlertPreference, InsertAlertPreference } from "../drizzle/schema";
 import { eq, and, desc, lte, gte, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 
@@ -14,6 +14,9 @@ export async function createAlert(input: {
   title: string;
   message: string;
 }): Promise<Alert> {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+
   const [alert] = await db
     .insert(alerts)
     .values({
@@ -49,6 +52,9 @@ export async function getAlerts(input: {
   limit?: number;
   offset?: number;
 }): Promise<{ alerts: Alert[]; total: number }> {
+  const db = await getDb();
+  if (!db) return { alerts: [], total: 0 };
+
   const limit = input.limit || 20;
   const offset = input.offset || 0;
 
@@ -98,6 +104,9 @@ export async function resolveAlert(input: {
   resolvedBy: number;
   resolutionNotes?: string;
 }): Promise<Alert> {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+
   const [alert] = await db
     .update(alerts)
     .set({
@@ -116,15 +125,6 @@ export async function resolveAlert(input: {
     });
   }
 
-  // Log the resolution action
-  await db.insert(alertHistory).values({
-    tenantId: input.tenantId,
-    alertId: input.alertId,
-    action: "resolved",
-    performedBy: input.resolvedBy,
-    notes: input.resolutionNotes,
-  });
-
   return alert;
 }
 
@@ -135,16 +135,12 @@ export async function deleteAlert(input: {
   tenantId: number;
   alertId: number;
 }): Promise<void> {
-  const result = await db
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+
+  await db
     .delete(alerts)
     .where(and(eq(alerts.id, input.alertId), eq(alerts.tenantId, input.tenantId)));
-
-  if (result.rowsAffected === 0) {
-    throw new TRPCError({
-      code: "NOT_FOUND",
-      message: "Alert not found",
-    });
-  }
 }
 
 /**
@@ -154,39 +150,29 @@ export async function getOrCreateAlertPreferences(input: {
   tenantId: number;
   userId: number;
 }): Promise<AlertPreference> {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+
   const existing = await db
     .select()
     .from(alertPreferences)
-    .where(
-      and(
-        eq(alertPreferences.tenantId, input.tenantId),
-        eq(alertPreferences.userId, input.userId)
-      )
-    )
+    .where(and(eq(alertPreferences.tenantId, input.tenantId), eq(alertPreferences.userId, input.userId)))
     .limit(1);
 
   if (existing.length > 0) {
     return existing[0];
   }
 
-  // Create default preferences
   const [prefs] = await db
     .insert(alertPreferences)
     .values({
       tenantId: input.tenantId,
       userId: input.userId,
-      enabledAlertTypes: JSON.stringify([
-        "error_rate",
-        "response_time",
-        "sync_failed",
-        "rate_limit",
-        "api_degradation",
-      ]),
-      enabledSeverities: JSON.stringify(["high", "critical"]),
+      enabledAlertTypes: ["error_rate", "response_time", "sync_failed", "rate_limit"],
+      enabledSeverities: ["high", "critical"],
       inAppNotifications: true,
-      emailNotifications: true,
+      emailNotifications: false,
       slackNotifications: false,
-      digestFrequency: "daily",
     })
     .returning();
 
@@ -212,72 +198,34 @@ export async function updateAlertPreferences(input: {
   emailNotifications?: boolean;
   slackNotifications?: boolean;
   slackWebhookUrl?: string;
-  digestFrequency?: "off" | "daily" | "weekly";
+  digestFrequency?: "daily" | "weekly" | "off";
   quietHoursStart?: string;
   quietHoursEnd?: string;
   quietHoursTimezone?: string;
   dndEnabled?: boolean;
   dndUntil?: Date;
 }): Promise<AlertPreference> {
-  const updates: any = {};
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
 
-  if (input.enabledAlertTypes) {
-    updates.enabledAlertTypes = JSON.stringify(input.enabledAlertTypes);
-  }
-
-  if (input.enabledSeverities) {
-    updates.enabledSeverities = JSON.stringify(input.enabledSeverities);
-  }
-
-  if (input.inAppNotifications !== undefined) {
-    updates.inAppNotifications = input.inAppNotifications;
-  }
-
-  if (input.emailNotifications !== undefined) {
-    updates.emailNotifications = input.emailNotifications;
-  }
-
-  if (input.slackNotifications !== undefined) {
-    updates.slackNotifications = input.slackNotifications;
-  }
-
-  if (input.slackWebhookUrl !== undefined) {
-    updates.slackWebhookUrl = input.slackWebhookUrl;
-  }
-
-  if (input.digestFrequency !== undefined) {
-    updates.digestFrequency = input.digestFrequency;
-  }
-
-  if (input.quietHoursStart !== undefined) {
-    updates.quietHoursStart = input.quietHoursStart;
-  }
-
-  if (input.quietHoursEnd !== undefined) {
-    updates.quietHoursEnd = input.quietHoursEnd;
-  }
-
-  if (input.quietHoursTimezone !== undefined) {
-    updates.quietHoursTimezone = input.quietHoursTimezone;
-  }
-
-  if (input.dndEnabled !== undefined) {
-    updates.dndEnabled = input.dndEnabled;
-  }
-
-  if (input.dndUntil !== undefined) {
-    updates.dndUntil = input.dndUntil;
-  }
+  const updateData: any = {};
+  if (input.enabledAlertTypes !== undefined) updateData.enabledAlertTypes = input.enabledAlertTypes;
+  if (input.enabledSeverities !== undefined) updateData.enabledSeverities = input.enabledSeverities;
+  if (input.inAppNotifications !== undefined) updateData.inAppNotifications = input.inAppNotifications;
+  if (input.emailNotifications !== undefined) updateData.emailNotifications = input.emailNotifications;
+  if (input.slackNotifications !== undefined) updateData.slackNotifications = input.slackNotifications;
+  if (input.slackWebhookUrl !== undefined) updateData.slackWebhookUrl = input.slackWebhookUrl;
+  if (input.digestFrequency !== undefined) updateData.digestFrequency = input.digestFrequency;
+  if (input.quietHoursStart !== undefined) updateData.quietHoursStart = input.quietHoursStart;
+  if (input.quietHoursEnd !== undefined) updateData.quietHoursEnd = input.quietHoursEnd;
+  if (input.quietHoursTimezone !== undefined) updateData.quietHoursTimezone = input.quietHoursTimezone;
+  if (input.dndEnabled !== undefined) updateData.dndEnabled = input.dndEnabled;
+  if (input.dndUntil !== undefined) updateData.dndUntil = input.dndUntil;
 
   const [prefs] = await db
     .update(alertPreferences)
-    .set(updates)
-    .where(
-      and(
-        eq(alertPreferences.tenantId, input.tenantId),
-        eq(alertPreferences.userId, input.userId)
-      )
-    )
+    .set(updateData)
+    .where(and(eq(alertPreferences.tenantId, input.tenantId), eq(alertPreferences.userId, input.userId)))
     .returning();
 
   if (!prefs) {
@@ -297,45 +245,41 @@ export async function shouldSendAlert(input: {
   tenantId: number;
   userId: number;
   alertType: string;
-  severity: "low" | "medium" | "high" | "critical";
+  severity: string;
 }): Promise<boolean> {
   const prefs = await getOrCreateAlertPreferences({
     tenantId: input.tenantId,
     userId: input.userId,
   });
 
-  // Check if DND is enabled
-  if (prefs.dndEnabled && prefs.dndUntil && prefs.dndUntil > new Date()) {
-    return false;
-  }
-
   // Check if alert type is enabled
-  const enabledTypes = JSON.parse(prefs.enabledAlertTypes);
-  if (!enabledTypes.includes(input.alertType)) {
+  if (!prefs.enabledAlertTypes.includes(input.alertType)) {
     return false;
   }
 
   // Check if severity is enabled
-  const enabledSeverities = JSON.parse(prefs.enabledSeverities);
-  if (!enabledSeverities.includes(input.severity)) {
+  if (!prefs.enabledSeverities.includes(input.severity)) {
     return false;
   }
 
   // Check quiet hours
-  if (prefs.quietHoursStart && prefs.quietHoursEnd) {
+  if (prefs.quietHoursStart && prefs.quietHoursEnd && prefs.quietHoursTimezone) {
     const now = new Date();
-    const [startHour, startMin] = prefs.quietHoursStart.split(":").map(Number);
-    const [endHour, endMin] = prefs.quietHoursEnd.split(":").map(Number);
-
-    const startTime = new Date(now);
-    startTime.setHours(startHour, startMin, 0, 0);
-
-    const endTime = new Date(now);
-    endTime.setHours(endHour, endMin, 0, 0);
-
-    if (now >= startTime && now <= endTime) {
+    const formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: prefs.quietHoursTimezone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+    const currentTime = formatter.format(now);
+    if (currentTime >= prefs.quietHoursStart && currentTime <= prefs.quietHoursEnd) {
       return false;
     }
+  }
+
+  // Check DND
+  if (prefs.dndEnabled && prefs.dndUntil && new Date() < prefs.dndUntil) {
+    return false;
   }
 
   return true;
@@ -348,35 +292,30 @@ export async function getAlertHistory(input: {
   tenantId: number;
   alertId: number;
 }): Promise<any[]> {
+  const db = await getDb();
+  if (!db) return [];
+
   return db
     .select()
     .from(alertHistory)
-    .where(
-      and(
-        eq(alertHistory.tenantId, input.tenantId),
-        eq(alertHistory.alertId, input.alertId)
-      )
-    )
+    .where(and(eq(alertHistory.tenantId, input.tenantId), eq(alertHistory.alertId, input.alertId)))
     .orderBy(desc(alertHistory.timestamp));
 }
 
 /**
- * Get unresolved alerts count for a user
+ * Get count of unresolved alerts for a user
  */
 export async function getUnresolvedAlertCount(input: {
   tenantId: number;
   userId: number;
 }): Promise<number> {
+  const db = await getDb();
+  if (!db) return 0;
+
   const result = await db
-    .select({ count: alerts.id })
+    .select()
     .from(alerts)
-    .where(
-      and(
-        eq(alerts.tenantId, input.tenantId),
-        eq(alerts.userId, input.userId),
-        eq(alerts.resolved, false)
-      )
-    );
+    .where(and(eq(alerts.tenantId, input.tenantId), eq(alerts.userId, input.userId), eq(alerts.resolved, false)));
 
   return result.length;
 }
