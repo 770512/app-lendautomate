@@ -50,6 +50,7 @@ import { errorFeedbackRouter } from "./routers/errorFeedback";
 import { feedbackResponsesRouter } from "./routers/feedbackResponses";
 import { patternApprovalRouter } from "./routers/patternApproval";
 import { patternPerformanceRouter } from "./routers/patternPerformance";
+import { patternRollbackRouter } from "./routers/patternRollback";
 import { errorCorrelationRouter } from "./routers/errorCorrelation";
 import { aggregationAlertsRouter } from "./routers/aggregationAlerts";
 import { getLoanStats } from "./servicing.db";
@@ -1623,6 +1624,7 @@ export const appRouter = router({
   feedbackResponses: feedbackResponsesRouter,
   patternApproval: patternApprovalRouter,
   patternPerformance: patternPerformanceRouter,
+  patternRollback: patternRollbackRouter,
   aggregationAlerts: aggregationAlertsRouter,
   errorCorrelation: errorCorrelationRouter,
   loans: router({

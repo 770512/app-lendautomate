@@ -129,6 +129,7 @@ const ErrorCorrelationDashboard = lazy(() => import("@/pages/ErrorCorrelationDas
 const IncidentTimelineDashboard = lazy(() => import("@/pages/IncidentTimelineDashboard"));
 const PatternReviewDashboard = lazy(() => import("@/pages/PatternReviewDashboard"));
 const PatternPerformanceDashboard = lazy(() => import("@/pages/PatternPerformanceDashboard"));
+const PatternComparisonUI = lazy(() => import("@/pages/PatternComparisonUI"));
 const BrokerSubmissions = lazy(() => import("@/pages/BrokerSubmissions"));
 const ESignQueue = lazy(() => import("@/pages/ESignQueue"));
 const ReminderAnalytics = lazy(() => import("@/pages/ReminderAnalytics"));
