@@ -84,12 +84,16 @@ export async function getAlerts(input: {
       .limit(limit)
       .offset(offset),
     db
-      .select({ count: sql<number>`count(*)` })
+      .select({ count: sql<number>`cast(count(*) as unsigned)` })
       .from(alerts)
       .where(and(...conditions)),
   ]);
 
-  const total = countResult.length > 0 ? Number(countResult[0].count) : 0;
+  let total = 0;
+  if (countResult && countResult.length > 0 && countResult[0]) {
+    const countValue = countResult[0].count;
+    total = typeof countValue === 'number' ? countValue : Number(countValue) || 0;
+  }
 
   return {
     alerts: alertList,
