@@ -132,6 +132,30 @@ export const alertsRouter = router({
     }),
 
   /**
+   * Get unresolved alerts for the current user (for header notification counter)
+   */
+  getUnresolvedAlerts: protectedProcedure
+    .input(
+      z.object({
+        limit: z.number().int().min(1).max(100).optional(),
+        offset: z.number().int().min(0).optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const result = await getAlerts({
+        tenantId: ctx.tenant.id,
+        userId: ctx.user.id,
+        resolved: false,
+        limit: input.limit ?? 10,
+        offset: input.offset ?? 0,
+      });
+      return {
+        alerts: result.alerts,
+        total: result.total,
+      };
+    }),
+
+  /**
    * Check if an alert should be sent based on user preferences
    */
   shouldSend: protectedProcedure

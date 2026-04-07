@@ -24,6 +24,7 @@ import {
 import { SimpleSearchBar } from "./SimpleSearchBar";
 import { CommandPalette } from "./CommandPalette";
 import { useCopilotQuery } from "@/contexts/CopilotQueryContext";
+import { NotificationCounter } from "./NotificationCounter";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"; // Sprint 68: suspicious login activity badge tooltip
 import { ShortcutCheatSheet } from "./ShortcutCheatSheet";
 import { ProfileSettingsModal } from "@/components/ProfileSettingsModal";
@@ -941,6 +942,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
         <header className="hidden lg:flex items-center gap-3 px-6 py-3 border-b bg-card/80 backdrop-blur-sm sticky top-0 z-10">
           <SimpleSearchBar className="flex-1 max-w-lg" />
           <div className="flex items-center gap-1 ml-auto">
+            <NotificationCounter />
             <ShortcutCheatSheet />
             <button
               onClick={openHelp}
