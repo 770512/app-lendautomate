@@ -54,6 +54,7 @@ import { patternRollbackRouter } from "./routers/patternRollback";
 import { errorCorrelationRouter } from "./routers/errorCorrelation";
 import { aggregationAlertsRouter } from "./routers/aggregationAlerts";
 import { alertsRouter } from "./routers/alerts";
+import { alertTemplatesRouter } from "./routers/alertTemplates";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenantAddonSubscriptions, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog, onboardingStats, loans, auditLogExportRuns } from "../drizzle/schema";
@@ -1629,6 +1630,7 @@ export const appRouter = router({
   aggregationAlerts: aggregationAlertsRouter,
   errorCorrelation: errorCorrelationRouter,
   alerts: alertsRouter,
+  alertTemplates: alertTemplatesRouter,
   loans: router({
     getById: protectedProcedure
       .input(z.object({ loanId: z.number().int().positive() }))

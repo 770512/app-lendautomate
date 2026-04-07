@@ -126,6 +126,7 @@ const ErrorSuppressionRules = lazy(() => import("@/pages/ErrorSuppressionRules")
 const ErrorFeedbackDashboard = lazy(() => import("@/pages/ErrorFeedbackDashboard"));
 const AggregationAlertsDashboard = lazy(() => import("@/pages/AggregationAlertsDashboard"));
 const AlertsDashboard = lazy(() => import("@/pages/AlertsDashboard"));
+const AlertTemplateManager = lazy(() => import("@/pages/AlertTemplateManager"));
 const ErrorCorrelationDashboard = lazy(() => import("@/pages/ErrorCorrelationDashboard"));
 const IncidentTimelineDashboard = lazy(() => import("@/pages/IncidentTimelineDashboard"));
 const PatternReviewDashboard = lazy(() => import("@/pages/PatternReviewDashboard"));
@@ -314,6 +315,7 @@ function Router() {
       <Route path="/admin/error-feedback" component={() => <ProtectedRoute component={ErrorFeedbackDashboard} skeleton={<TableSkeleton />} />} />
       <Route path="/admin/aggregation-alerts" component={() => <ProtectedRoute component={AggregationAlertsDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/alerts" component={() => <ProtectedRoute component={AlertsDashboard} skeleton={<TableSkeleton />} />} />
+      <Route path="/admin/alert-templates" component={() => <ProtectedRoute component={AlertTemplateManager} skeleton={<FormSkeleton />} />} />
       <Route path="/admin/error-correlation" component={() => <ProtectedRoute component={ErrorCorrelationDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/error-incidents" component={() => <ProtectedRoute component={IncidentTimelineDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/error-sla" component={() => <ProtectedRoute component={ErrorResolutionSLADashboard} skeleton={<AnalyticsSkeleton />} />} />

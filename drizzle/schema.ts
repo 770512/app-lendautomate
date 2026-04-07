@@ -6826,3 +6826,25 @@ export const alertHistory = mysqlTable("alert_history", {
 ]);
 export type AlertHistory = typeof alertHistory.$inferSelect;
 export type InsertAlertHistory = typeof alertHistory.$inferInsert;
+
+export const alertTemplates = mysqlTable("alert_templates", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  alertType: varchar("alertType", { length: 100 }).notNull(), // error_rate, response_time, sync_failed, rate_limit, etc.
+  title: varchar("title", { length: 255 }).notNull(),
+  messageTemplate: longtext("messageTemplate").notNull(), // Template with {{variable}} placeholders
+  severity: mysqlEnum("severity", ["low", "medium", "high", "critical"]).notNull(),
+  description: text("description"),
+  variables: longtext("variables"), // JSON array of variable names: ["loanId", "borrowerName", "amount"]
+  enabled: boolean("enabled").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  createdBy: int("createdBy").notNull().references(() => users.id, { onDelete: "set null" }),
+  updatedBy: int("updatedBy").notNull().references(() => users.id, { onDelete: "set null" }),
+}, (t) => [
+  index("idx_alertTemplates_tenantId_alertType").on(t.tenantId, t.alertType),
+  index("idx_alertTemplates_tenantId_enabled").on(t.tenantId, t.enabled),
+  uniqueIndex("idx_alertTemplates_unique").on(t.tenantId, t.alertType),
+]);
+export type AlertTemplate = typeof alertTemplates.$inferSelect;
+export type InsertAlertTemplate = typeof alertTemplates.$inferInsert;
