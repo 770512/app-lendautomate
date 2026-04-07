@@ -6749,3 +6749,80 @@ export const helpSearchAnalytics = mysqlTable("help_search_analytics", {
 ]);
 export type HelpSearchAnalytic = typeof helpSearchAnalytics.$inferSelect;
 export type InsertHelpSearchAnalytic = typeof helpSearchAnalytics.$inferInsert;
+
+
+// ─────────────────────────────────────────────
+// ALERTS & ALERT SYSTEM (Phase 1.1)
+// ─────────────────────────────────────────────
+export const alerts = mysqlTable("alerts", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  userId: int("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: varchar("type", { length: 50 }).notNull(), // error_rate, response_time, sync_failed, rate_limit, api_degradation, etc.
+  severity: mysqlEnum("severity", ["low", "medium", "high", "critical"]).notNull(),
+  title: varchar("title", { length: 255 }).notNull(),
+  message: longtext("message").notNull(),
+  resolved: boolean("resolved").default(false).notNull(),
+  resolvedAt: timestamp("resolvedAt"),
+  resolvedBy: int("resolvedBy").references(() => users.id, { onDelete: "set null" }),
+  resolutionNotes: longtext("resolutionNotes"),
+  timestamp: timestamp("timestamp").defaultNow().notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_alerts_tenantId_userId").on(t.tenantId, t.userId),
+  index("idx_alerts_tenantId_resolved").on(t.tenantId, t.resolved),
+  index("idx_alerts_tenantId_severity").on(t.tenantId, t.severity),
+  index("idx_alerts_tenantId_type").on(t.tenantId, t.type),
+  index("idx_alerts_timestamp").on(t.timestamp),
+]);
+export type Alert = typeof alerts.$inferSelect;
+export type InsertAlert = typeof alerts.$inferInsert;
+
+export const alertPreferences = mysqlTable("alert_preferences", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  userId: int("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  // Alert type preferences (comma-separated or JSON array)
+  enabledAlertTypes: longtext("enabledAlertTypes").notNull(), // JSON array: ["error_rate", "response_time", "sync_failed", "rate_limit"]
+  // Severity level preferences
+  enabledSeverities: longtext("enabledSeverities").notNull(), // JSON array: ["high", "critical"] or ["low", "medium", "high", "critical"]
+  // Notification channels
+  inAppNotifications: boolean("inAppNotifications").default(true).notNull(),
+  emailNotifications: boolean("emailNotifications").default(true).notNull(),
+  slackNotifications: boolean("slackNotifications").default(false).notNull(),
+  // Slack webhook URL (encrypted in production)
+  slackWebhookUrl: text("slackWebhookUrl"),
+  // Email digest preferences
+  digestFrequency: mysqlEnum("digestFrequency", ["off", "daily", "weekly"]).default("daily").notNull(),
+  lastDigestSentAt: timestamp("lastDigestSentAt"),
+  // Quiet hours (don't send notifications between these times)
+  quietHoursStart: varchar("quietHoursStart", { length: 5 }), // HH:MM format
+  quietHoursEnd: varchar("quietHoursEnd", { length: 5 }), // HH:MM format
+  quietHoursTimezone: varchar("quietHoursTimezone", { length: 50 }), // e.g., "America/New_York"
+  // Do not disturb mode
+  dndEnabled: boolean("dndEnabled").default(false).notNull(),
+  dndUntil: timestamp("dndUntil"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_alertPrefs_tenantId_userId").on(t.tenantId, t.userId),
+  uniqueIndex("idx_alertPrefs_unique").on(t.tenantId, t.userId),
+]);
+export type AlertPreference = typeof alertPreferences.$inferSelect;
+export type InsertAlertPreference = typeof alertPreferences.$inferInsert;
+
+export const alertHistory = mysqlTable("alert_history", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  alertId: int("alertId").notNull().references(() => alerts.id, { onDelete: "cascade" }),
+  action: varchar("action", { length: 50 }).notNull(), // created, viewed, resolved, dismissed, escalated
+  performedBy: int("performedBy").references(() => users.id, { onDelete: "set null" }),
+  notes: longtext("notes"),
+  timestamp: timestamp("timestamp").defaultNow().notNull(),
+}, (t) => [
+  index("idx_alertHistory_tenantId_alertId").on(t.tenantId, t.alertId),
+  index("idx_alertHistory_timestamp").on(t.timestamp),
+]);
+export type AlertHistory = typeof alertHistory.$inferSelect;
+export type InsertAlertHistory = typeof alertHistory.$inferInsert;
