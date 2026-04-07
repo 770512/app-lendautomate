@@ -15,7 +15,7 @@
 import type { Express, Request, Response } from "express";
 import crypto from "crypto";
 import { getDb } from "./db";
-import { tenantSettings } from "../drizzle/schema";
+import { tenantSettings } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
 
 // ── Token helpers ──────────────────────────────────────────────────────────────

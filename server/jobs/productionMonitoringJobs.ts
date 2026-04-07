@@ -1,6 +1,6 @@
 import cron from "node-cron";
 import { db } from "../db";
-import { tenants } from "@/drizzle/schema";
+import { tenants } from "../../drizzle/schema";
 import {
   checkAllSLACompliance,
   generateSLAComplianceReport,

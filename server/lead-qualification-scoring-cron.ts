@@ -19,7 +19,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { leads, lenderNotifications, tenantSettings, users } from "../drizzle/schema";
+import { leads, lenderNotifications, tenantSettings, users } from "../../drizzle/schema";
 import { eq, and, notInArray, isNull, inArray } from "drizzle-orm";
 import { getTenantSettings } from "./db";
 import { sendEmail } from "./_core/email";

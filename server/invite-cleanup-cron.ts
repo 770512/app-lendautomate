@@ -14,7 +14,7 @@
 
 import cron from "node-cron";
 import { getDb } from "./db";
-import { users } from "../drizzle/schema";
+import { users } from "../../drizzle/schema";
 import { and, eq, lt, isNull } from "drizzle-orm";
 
 /**

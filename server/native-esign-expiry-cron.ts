@@ -8,7 +8,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { nativeEnvelopes, nativeSigners, nativeAuditEvents } from "../drizzle/schema";
+import { nativeEnvelopes, nativeSigners, nativeAuditEvents } from "../../drizzle/schema";
 import { eq, and, lte, inArray, ne } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 

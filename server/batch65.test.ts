@@ -11,7 +11,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { getDb } from "./db";
 import {
   tenants, users, hmdaExportLog,
-} from "../drizzle/schema";
+} from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
 
 // ── Seed helpers ──────────────────────────────────────────────────────────────

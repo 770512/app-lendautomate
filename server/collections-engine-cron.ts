@@ -21,7 +21,7 @@ import {
   collectionActivities,
   promiseToPay,
   posCases,
-} from "../drizzle/schema";
+} from "../../drizzle/schema";
 import { eq, and, inArray, isNotNull, not } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import {

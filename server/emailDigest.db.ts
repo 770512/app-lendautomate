@@ -11,7 +11,7 @@
  */
 
 import { getDb } from "./db";
-import { lenderNotifications, lenderNotificationDigestPrefs } from "../drizzle/schema";
+import { lenderNotifications, lenderNotificationDigestPrefs } from "../../drizzle/schema";
 import { eq, and, gte } from "drizzle-orm";
 
 export type DigestFrequency = "daily" | "weekly" | "disabled";

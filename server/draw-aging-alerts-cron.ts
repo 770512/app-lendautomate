@@ -17,7 +17,7 @@ import {
   loans,
   tenants,
   users,
-} from "../drizzle/schema";
+} from "../../drizzle/schema";
 import { eq, and, inArray, sql, asc } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import { sendEmail } from "./_core/email";

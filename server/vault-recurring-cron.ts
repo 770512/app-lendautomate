@@ -17,7 +17,7 @@ import {
   vaultChargeLog,
   paymentVault,
   tenants,
-} from "../drizzle/schema";
+} from "../../drizzle/schema";
 import { eq, and, lte, or, isNull } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 

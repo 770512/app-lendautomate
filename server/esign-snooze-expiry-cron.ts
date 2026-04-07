@@ -11,10 +11,10 @@
 import cron from "node-cron";
 import { eq, and, lte, isNotNull } from "drizzle-orm";
 import { getDb } from "./db";
-import { eSignEnvelopes } from "../drizzle/schema";
+import { eSignEnvelopes } from "../../drizzle/schema";
 import { notifyOwner } from "./_core/notification";
 import { sendEmail } from "./_core/email";
-import { users } from "../drizzle/schema";
+import { users } from "../../drizzle/schema";
 import { ENV } from "./_core/env";
 
 type ExpiredEnvelope = {

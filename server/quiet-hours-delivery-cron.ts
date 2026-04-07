@@ -15,7 +15,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { lenderNotifications } from "../drizzle/schema";
+import { lenderNotifications } from "../../drizzle/schema";
 import { and, eq, isNotNull, lte, sql } from "drizzle-orm";
 import { getWebSocketServer } from "./notificationWebSocket";
 

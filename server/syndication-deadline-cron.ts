@@ -11,7 +11,7 @@ import { getDb } from "./db";
 import {
   dealSyndications,
   syndicationActivity,
-} from "../drizzle/schema";
+} from "../../drizzle/schema";
 import { eq, and, lte, inArray } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 

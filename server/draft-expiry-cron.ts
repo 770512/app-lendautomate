@@ -19,7 +19,7 @@ import {
   brokerDealSubmissions,
   brokers,
   tenants,
-} from "../drizzle/schema";
+} from "../../drizzle/schema";
 import { and, eq, lt, gte, lte, isNull } from "drizzle-orm";
 import { sendEmail, getSiteUrl } from "./_core/email";
 

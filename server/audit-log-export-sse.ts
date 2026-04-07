@@ -21,7 +21,7 @@ import { sdk } from "./_core/sdk";
 import { verifyAccessToken } from "./auth.utils";
 import { getUserById, getDb } from "./db";
 import { exportAuditLogsToCSV } from "./modules/notifications/audit/auditLog.db";
-import { auditLogExportRuns } from "../drizzle/schema";
+import { auditLogExportRuns } from "../../drizzle/schema";
 
 const MAX_DURATION_MS = 5 * 60 * 1_000; // 5-minute safety cap
 const HEARTBEAT_INTERVAL_MS = 2_000;     // send a keep-alive progress tick every 2 s

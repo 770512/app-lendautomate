@@ -9,7 +9,7 @@
 import cron from "node-cron";
 import { eq, and, sql, gte, lte } from "drizzle-orm";
 import { getDb } from "./db";
-import { tenantSubscriptions, tenants, subscriptionPlans } from "../drizzle/schema";
+import { tenantSubscriptions, tenants, subscriptionPlans } from "../../drizzle/schema";
 import { notifyOwner } from "./_core/notification";
 
 interface ExpiryTier {

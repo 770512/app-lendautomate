@@ -14,7 +14,7 @@
 
 import cron from "node-cron";
 import { getDb } from "./db";
-import { auditLog, users, tenants, tenantSettings } from "../drizzle/schema";
+import { auditLog, users, tenants, tenantSettings } from "../../drizzle/schema";
 import { and, eq, gte, or } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 

@@ -12,7 +12,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { filterPresets, filterPresetUses, tenantSettings, users } from "../drizzle/schema";
+import { filterPresets, filterPresetUses, tenantSettings, users } from "../../drizzle/schema";
 import { and, eq, lt, lte, isNotNull, gte, count, sql } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import { sendEmail } from "./_core/email";

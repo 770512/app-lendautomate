@@ -8,10 +8,10 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { hmdaData, tenants, hmdaValidationSnapshots, tenantSettings } from "../drizzle/schema";
+import { hmdaData, tenants, hmdaValidationSnapshots, tenantSettings } from "../../drizzle/schema";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
-import { users } from "../drizzle/schema";
+import { users } from "../../drizzle/schema";
 
 // ── Validation field list (mirrors larValidationReport) ──────────────────────
 const REQUIRED_FIELDS = [

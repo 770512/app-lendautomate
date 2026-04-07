@@ -18,7 +18,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { loans, paymentTransactions, deals, loanRiskHistory, lenderNotifications, users } from "../drizzle/schema";
+import { loans, paymentTransactions, deals, loanRiskHistory, lenderNotifications, users } from "../../drizzle/schema";
 import { eq, and, inArray, gte } from "drizzle-orm";
 import { getTenantSettings } from "./db";
 import { sendEmail } from "./_core/email";

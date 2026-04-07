@@ -16,7 +16,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { deals, tenants, tenantSettings, loans } from "../drizzle/schema";
+import { deals, tenants, tenantSettings, loans } from "../../drizzle/schema";
 import { eq, and, sql, lte, gte } from "drizzle-orm";
 import { buildMaturityNoticePlainText } from "./maturity-notice-template";
 import { notifyOwner } from "./_core/notification";

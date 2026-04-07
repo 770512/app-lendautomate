@@ -1,5 +1,5 @@
 import { getDb } from "./db";
-import { brokerActivityLog } from "../drizzle/schema";
+import { brokerActivityLog } from "../../drizzle/schema";
 
 type EventType =
   | "portal_login"

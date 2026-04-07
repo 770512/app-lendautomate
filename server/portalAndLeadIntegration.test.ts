@@ -7,7 +7,7 @@ import {
   tenantSettings,
   leadActivities,
   auditLogs,
-} from "../drizzle/schema";
+} from "../../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import { isValidStatusTransition } from "./leads.db";
 

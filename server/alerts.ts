@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { alerts, alertPreferences, alertHistory, Alert, InsertAlert, AlertPreference, InsertAlertPreference } from "@/drizzle/schema";
+import { alerts, alertPreferences, alertHistory, Alert, InsertAlert, AlertPreference, InsertAlertPreference } from "../../drizzle/schema";
 import { eq, and, desc, lte, gte, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 

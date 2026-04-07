@@ -15,7 +15,7 @@ import {
   tenants,
   tenantSettings,
   users,
-} from "../drizzle/schema";
+} from "../../drizzle/schema";
 import { and, eq, gte, or } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 

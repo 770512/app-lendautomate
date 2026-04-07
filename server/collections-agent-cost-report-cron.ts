@@ -19,7 +19,7 @@
 
 import cron from "node-cron";
 import { getDb } from "./db";
-import { tenants, tenantSettings, users, collectionsAgentRunSummary, collectionsAgentPlaybooks } from "../drizzle/schema";
+import { tenants, tenantSettings, users, collectionsAgentRunSummary, collectionsAgentPlaybooks } from "../../drizzle/schema";
 import { eq, and, or, gte, lte } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 import { generateUnsubscribeToken } from "./collections-agent-unsubscribe";

@@ -15,7 +15,7 @@ import {
   promiseToPay,
   posCases,
   loans,
-} from "../drizzle/schema";
+} from "../../drizzle/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { sdk } from "./_core/sdk";
 import { verifyAccessToken } from "./auth.utils";

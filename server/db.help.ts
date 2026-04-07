@@ -1,7 +1,7 @@
 import { getDb } from "./db";
-import { helpAnalytics, helpContentManagement } from "../drizzle/schema";
+import { helpAnalytics, helpContentManagement } from "../../drizzle/schema";
 import { eq, and, desc, gte, lte } from "drizzle-orm";
-import type { InsertHelpAnalytic, InsertHelpContentManagement } from "../drizzle/schema";
+import type { InsertHelpAnalytic, InsertHelpContentManagement } from "../../drizzle/schema";
 
 // ─────────────────────────────────────────────
 // HELP ANALYTICS QUERIES

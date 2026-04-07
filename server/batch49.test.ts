@@ -19,7 +19,7 @@ import {
   LOAN_TAPE_FIELDS,
 } from "./services/loanTapeService";
 
-import type { Loan } from "../drizzle/schema";
+import type { Loan } from "../../drizzle/schema";
 
 // Helper: build CSV from loans using the service functions
 // rowsToCsv already includes a header row derived from object keys

@@ -7,7 +7,7 @@ import {
   deals,
   capitalCalls,
   funds,
-} from "../drizzle/schema";
+} from "../../drizzle/schema";
 
 // ─── ACTIVITY TYPES ──────────────────────────────────────────────────────────
 export type ActivityEvent = {

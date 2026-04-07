@@ -11,7 +11,7 @@
  * creating distributions, capital calls, or NAV updates.
  */
 import { getDb } from "./db";
-import { investorPushSubscriptions, investorFundNotificationPrefs } from "../drizzle/schema";
+import { investorPushSubscriptions, investorFundNotificationPrefs } from "../../drizzle/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import { sendPushNotification, PushPayload } from "./_core/webPush";
 

@@ -17,7 +17,7 @@ import {
   tenantSettings,
   esignReminderLog,
   integrationSettings,
-} from "../drizzle/schema";
+} from "../../drizzle/schema";
 import { sendEmail } from "./_core/email";
 
 // ─── Crypto helpers (mirrors esign router) ────────────────────────────────────

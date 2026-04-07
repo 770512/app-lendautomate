@@ -11,7 +11,7 @@ import {
   investorSubscriptions,
   investors,
   loans,
-} from "../drizzle/schema";
+} from "../../drizzle/schema";
 
 // ─── FUNDS ───────────────────────────────────────────────────────────────────
 

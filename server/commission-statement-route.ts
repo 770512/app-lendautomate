@@ -7,7 +7,7 @@ import { Router } from "express";
 import { getDb } from "./db";
 import {
   brokerPortalSessions, brokers, brokerCommissions, deals, brokerages, tenants,
-} from "../drizzle/schema";
+} from "../../drizzle/schema";
 import { eq, and, desc, gte, lte } from "drizzle-orm";
 
 export function registerCommissionStatementRoute(app: import("express").Express) {

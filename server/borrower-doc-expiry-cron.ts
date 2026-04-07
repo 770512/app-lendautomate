@@ -9,7 +9,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { borrowerSubmittedDocs, loans, tenants, tenantSettings, borrowerActivityLog, borrowerNotificationPrefs } from "../drizzle/schema";
+import { borrowerSubmittedDocs, loans, tenants, tenantSettings, borrowerActivityLog, borrowerNotificationPrefs } from "../../drizzle/schema";
 import { eq, and, lt, gte, isNotNull, sql } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import { sendEmail } from "./_core/email";

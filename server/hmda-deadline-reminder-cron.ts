@@ -6,7 +6,7 @@
 import cron from "node-cron";
 import { eq, and } from "drizzle-orm";
 import { getDb } from "./db";
-import { tenants, tenantSettings, users } from "../drizzle/schema";
+import { tenants, tenantSettings, users } from "../../drizzle/schema";
 import { sendEmail } from "./_core/email";
 
 async function runHmdaDeadlineReminder() {

@@ -6,7 +6,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { borrowerSupportRequests, loans, tenantSettings, tenants } from "../drizzle/schema";
+import { borrowerSupportRequests, loans, tenantSettings, tenants } from "../../drizzle/schema";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 

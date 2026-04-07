@@ -15,7 +15,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { intakeFormExportSchedules, leadIntakeForms, intakeFormSubmissions, leadIntakeFormFields } from "../drizzle/schema";
+import { intakeFormExportSchedules, leadIntakeForms, intakeFormSubmissions, leadIntakeFormFields } from "../../drizzle/schema";
 import { eq, and, gte } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 

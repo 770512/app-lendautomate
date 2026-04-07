@@ -8,7 +8,7 @@ import { getDb } from "./db";
 import {
   scheduledReengagementCampaigns, borrowerReengagementLog, loans,
   tenants, tenantSettings, borrowerAccessLog,
-} from "../drizzle/schema";
+} from "../../drizzle/schema";
 import { eq, and, lte } from "drizzle-orm";
 import { broadcastNotificationToTenant } from "./notificationWebSocket";
 

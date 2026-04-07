@@ -13,7 +13,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { tenantSettings } from "../drizzle/schema";
+import { tenantSettings } from "../../drizzle/schema";
 import { eq, and, isNotNull } from "drizzle-orm";
 
 export interface DomainCheckResult {

@@ -21,7 +21,7 @@ import cron from "node-cron";
 import { createHmac } from "node:crypto";
 import { and, eq, lt, isNotNull, ne, inArray } from "drizzle-orm";
 import { getDb } from "./db";
-import { dealTasks, borrowerNotifications, tenantSettings, auditLog, users } from "../drizzle/schema";
+import { dealTasks, borrowerNotifications, tenantSettings, auditLog, users } from "../../drizzle/schema";
 import { sendEmail } from "./_core/email";
 
 /** Generate a deterministic HMAC token for one-click unsubscribe. */
