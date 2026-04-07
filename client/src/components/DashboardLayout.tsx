@@ -75,10 +75,34 @@ function NotificationsBadge() {
   );
 }
 
+function AlertsBadge() {
+  const { data } = trpc.alerts.getUnresolvedAlerts.useQuery(
+    { limit: 1000 },
+    {
+      refetchInterval: 30_000,
+      staleTime: 15_000,
+      retry: false,
+    }
+  );
+  const count = data?.total ?? 0;
+  if (count === 0) return null;
+  
+  // Use different colors based on alert severity
+  const hasHighSeverity = data?.alerts?.some(a => a.severity === 'critical' || a.severity === 'high');
+  const badgeColor = hasHighSeverity ? 'bg-red-500' : 'bg-amber-500';
+  
+  return (
+    <SidebarMenuBadge className={`${badgeColor} text-white text-[10px] min-w-[18px] h-[18px] rounded-full flex items-center justify-center px-1`}>
+      {count > 99 ? '99+' : count}
+    </SidebarMenuBadge>
+  );
+}
+
 const menuItems = [
   { icon: LayoutDashboard, label: "Page 1", path: "/" },
   { icon: Users, label: "Page 2", path: "/some-path" },
   { icon: Bell, label: "Notifications", path: "/notifications" },
+  { icon: Bell, label: "Alerts", path: "/alerts" },
 ];
 
 const adminMenuItems = [
@@ -294,6 +318,7 @@ function DashboardLayoutContent({
                       <span>{item.label}</span>
                     </SidebarMenuButton>
                     {isNotifications && <NotificationsBadge />}
+                    {item.path === '/alerts' && <AlertsBadge />}
                   </SidebarMenuItem>
                 );
               })}
