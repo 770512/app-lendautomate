@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState, useEffect } from "react";
 import { Bell } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import {
@@ -14,14 +14,14 @@ import { useLocation } from "wouter";
 import { cn } from "@/lib/utils";
 
 interface Alert {
-  id: string;
+  id: number;
   type: string;
-  severity: "high" | "medium" | "low";
+  severity: "high" | "medium" | "low" | "critical";
   title: string;
   message: string;
   resolved: boolean;
-  timestamp: number;
-  resolvedAt?: number;
+  timestamp: Date | number;
+  resolvedAt?: Date | number;
 }
 
 /**

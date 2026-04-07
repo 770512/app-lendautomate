@@ -52,53 +52,62 @@ export async function getAlerts(input: {
   limit?: number;
   offset?: number;
 }): Promise<{ alerts: Alert[]; total: number }> {
-  const db = await getDb();
-  if (!db) return { alerts: [], total: 0 };
+  try {
+    const db = await getDb();
+    if (!db) return { alerts: [], total: 0 };
 
-  const limit = input.limit || 20;
-  const offset = input.offset || 0;
+    const limit = input.limit || 20;
+    const offset = input.offset || 0;
 
-  const conditions = [
-    eq(alerts.tenantId, input.tenantId),
-    eq(alerts.userId, input.userId),
-  ];
+    const conditions: any[] = [
+      eq(alerts.tenantId, input.tenantId),
+      eq(alerts.userId, input.userId),
+    ];
 
-  if (input.resolved !== undefined) {
-    conditions.push(eq(alerts.resolved, input.resolved));
-  }
+    if (input.resolved !== undefined) {
+      conditions.push(eq(alerts.resolved, input.resolved));
+    }
 
-  if (input.types && input.types.length > 0) {
-    conditions.push(inArray(alerts.type, input.types));
-  }
+    if (input.types && input.types.length > 0) {
+      conditions.push(inArray(alerts.type, input.types));
+    }
 
-  if (input.severities && input.severities.length > 0) {
-    conditions.push(inArray(alerts.severity, input.severities as any));
-  }
+    if (input.severities && input.severities.length > 0) {
+      conditions.push(inArray(alerts.severity, input.severities as any));
+    }
 
-  const [alertList, countResult] = await Promise.all([
-    db
+    // Fetch alerts
+    const alertList = await db
       .select()
       .from(alerts)
       .where(and(...conditions))
       .orderBy(desc(alerts.timestamp))
       .limit(limit)
-      .offset(offset),
-    db
-      .select({ count: sql<number>`cast(count(*) as unsigned)` })
+      .offset(offset);
+
+    // Fetch count - use a simpler approach
+    const countQuery = await db
+      .select({ count: sql<number>`COUNT(*) as count` })
       .from(alerts)
-      .where(and(...conditions)),
-  ]);
+      .where(and(...conditions));
 
-  let total = 0;
-  if (countResult && countResult.length > 0 && countResult[0]) {
-    const countValue = countResult[0].count;
-    total = typeof countValue === 'number' ? countValue : Number(countValue) || 0;
+    let total = 0;
+    if (countQuery && Array.isArray(countQuery) && countQuery.length > 0) {
+      const countObj = countQuery[0];
+      if (countObj && typeof countObj === 'object' && 'count' in countObj) {
+        const countValue = countObj.count;
+        total = typeof countValue === 'number' ? countValue : Number(countValue) || 0;
+      }
+    }
+
+    return {
+      alerts: alertList || [],
+      total,
+    };
+  } catch (error) {
+    console.error("[getAlerts] Error:", error);
+    return { alerts: [], total: 0 };
   }
-
-  return {
-    alerts: alertList,
-    total,
-  };
 }
 
 /**
@@ -169,7 +178,8 @@ export async function getOrCreateAlertPreferences(input: {
     return existing[0];
   }
 
-  const [prefs] = await db
+  // Create default preferences
+  const [newPrefs] = await db
     .insert(alertPreferences)
     .values({
       tenantId: input.tenantId,
@@ -177,19 +187,20 @@ export async function getOrCreateAlertPreferences(input: {
       enabledAlertTypes: ["error_rate", "response_time", "sync_failed", "rate_limit"],
       enabledSeverities: ["high", "critical"],
       inAppNotifications: true,
-      emailNotifications: false,
+      emailNotifications: true,
       slackNotifications: false,
+      digestFrequency: "daily",
     })
     .returning();
 
-  if (!prefs) {
+  if (!newPrefs) {
     throw new TRPCError({
       code: "INTERNAL_SERVER_ERROR",
       message: "Failed to create alert preferences",
     });
   }
 
-  return prefs;
+  return newPrefs;
 }
 
 /**
@@ -204,7 +215,7 @@ export async function updateAlertPreferences(input: {
   emailNotifications?: boolean;
   slackNotifications?: boolean;
   slackWebhookUrl?: string;
-  digestFrequency?: "daily" | "weekly" | "off";
+  digestFrequency?: "off" | "daily" | "weekly";
   quietHoursStart?: string;
   quietHoursEnd?: string;
   quietHoursTimezone?: string;
@@ -215,33 +226,33 @@ export async function updateAlertPreferences(input: {
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
 
   const updateData: any = {};
-  if (input.enabledAlertTypes !== undefined) updateData.enabledAlertTypes = input.enabledAlertTypes;
-  if (input.enabledSeverities !== undefined) updateData.enabledSeverities = input.enabledSeverities;
+  if (input.enabledAlertTypes) updateData.enabledAlertTypes = input.enabledAlertTypes;
+  if (input.enabledSeverities) updateData.enabledSeverities = input.enabledSeverities;
   if (input.inAppNotifications !== undefined) updateData.inAppNotifications = input.inAppNotifications;
   if (input.emailNotifications !== undefined) updateData.emailNotifications = input.emailNotifications;
   if (input.slackNotifications !== undefined) updateData.slackNotifications = input.slackNotifications;
-  if (input.slackWebhookUrl !== undefined) updateData.slackWebhookUrl = input.slackWebhookUrl;
-  if (input.digestFrequency !== undefined) updateData.digestFrequency = input.digestFrequency;
-  if (input.quietHoursStart !== undefined) updateData.quietHoursStart = input.quietHoursStart;
-  if (input.quietHoursEnd !== undefined) updateData.quietHoursEnd = input.quietHoursEnd;
-  if (input.quietHoursTimezone !== undefined) updateData.quietHoursTimezone = input.quietHoursTimezone;
+  if (input.slackWebhookUrl) updateData.slackWebhookUrl = input.slackWebhookUrl;
+  if (input.digestFrequency) updateData.digestFrequency = input.digestFrequency;
+  if (input.quietHoursStart) updateData.quietHoursStart = input.quietHoursStart;
+  if (input.quietHoursEnd) updateData.quietHoursEnd = input.quietHoursEnd;
+  if (input.quietHoursTimezone) updateData.quietHoursTimezone = input.quietHoursTimezone;
   if (input.dndEnabled !== undefined) updateData.dndEnabled = input.dndEnabled;
-  if (input.dndUntil !== undefined) updateData.dndUntil = input.dndUntil;
+  if (input.dndUntil) updateData.dndUntil = input.dndUntil;
 
-  const [prefs] = await db
+  const [updated] = await db
     .update(alertPreferences)
     .set(updateData)
     .where(and(eq(alertPreferences.tenantId, input.tenantId), eq(alertPreferences.userId, input.userId)))
     .returning();
 
-  if (!prefs) {
+  if (!updated) {
     throw new TRPCError({
       code: "NOT_FOUND",
       message: "Alert preferences not found",
     });
   }
 
-  return prefs;
+  return updated;
 }
 
 /**
@@ -251,7 +262,7 @@ export async function shouldSendAlert(input: {
   tenantId: number;
   userId: number;
   alertType: string;
-  severity: string;
+  severity: "low" | "medium" | "high" | "critical";
 }): Promise<boolean> {
   const prefs = await getOrCreateAlertPreferences({
     tenantId: input.tenantId,
@@ -259,27 +270,28 @@ export async function shouldSendAlert(input: {
   });
 
   // Check if alert type is enabled
-  if (!prefs.enabledAlertTypes.includes(input.alertType)) {
+  if (prefs.enabledAlertTypes && !prefs.enabledAlertTypes.includes(input.alertType)) {
     return false;
   }
 
   // Check if severity is enabled
-  if (!prefs.enabledSeverities.includes(input.severity)) {
+  if (prefs.enabledSeverities && !prefs.enabledSeverities.includes(input.severity)) {
     return false;
   }
 
   // Check quiet hours
-  if (prefs.quietHoursStart && prefs.quietHoursEnd && prefs.quietHoursTimezone) {
+  if (prefs.quietHoursStart && prefs.quietHoursEnd) {
     const now = new Date();
-    const formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone: prefs.quietHoursTimezone,
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    });
-    const currentTime = formatter.format(now);
-    if (currentTime >= prefs.quietHoursStart && currentTime <= prefs.quietHoursEnd) {
-      return false;
+    const currentTime = now.getHours() * 60 + now.getMinutes();
+    const [startHour, startMin] = prefs.quietHoursStart.split(":").map(Number);
+    const [endHour, endMin] = prefs.quietHoursEnd.split(":").map(Number);
+    const startTime = startHour * 60 + startMin;
+    const endTime = endHour * 60 + endMin;
+
+    if (startTime < endTime) {
+      if (currentTime >= startTime && currentTime < endTime) return false;
+    } else {
+      if (currentTime >= startTime || currentTime < endTime) return false;
     }
   }
 
@@ -294,34 +306,41 @@ export async function shouldSendAlert(input: {
 /**
  * Get alert history for an alert
  */
-export async function getAlertHistory(input: {
-  tenantId: number;
-  alertId: number;
-}): Promise<any[]> {
+export async function getAlertHistory(alertId: number): Promise<any[]> {
   const db = await getDb();
   if (!db) return [];
 
   return db
     .select()
     .from(alertHistory)
-    .where(and(eq(alertHistory.tenantId, input.tenantId), eq(alertHistory.alertId, input.alertId)))
+    .where(eq(alertHistory.alertId, alertId))
     .orderBy(desc(alertHistory.timestamp));
 }
 
 /**
  * Get count of unresolved alerts for a user
  */
-export async function getUnresolvedAlertCount(input: {
-  tenantId: number;
-  userId: number;
-}): Promise<number> {
-  const db = await getDb();
-  if (!db) return 0;
+export async function getUnresolvedAlertCount(tenantId: number, userId: number): Promise<number> {
+  try {
+    const db = await getDb();
+    if (!db) return 0;
 
-  const result = await db
-    .select()
-    .from(alerts)
-    .where(and(eq(alerts.tenantId, input.tenantId), eq(alerts.userId, input.userId), eq(alerts.resolved, false)));
+    const result = await db
+      .select({ count: sql<number>`COUNT(*) as count` })
+      .from(alerts)
+      .where(and(eq(alerts.tenantId, tenantId), eq(alerts.userId, userId), eq(alerts.resolved, false)));
 
-  return result.length;
+    if (result && Array.isArray(result) && result.length > 0) {
+      const countObj = result[0];
+      if (countObj && typeof countObj === 'object' && 'count' in countObj) {
+        const countValue = countObj.count;
+        return typeof countValue === 'number' ? countValue : Number(countValue) || 0;
+      }
+    }
+
+    return 0;
+  } catch (error) {
+    console.error("[getUnresolvedAlertCount] Error:", error);
+    return 0;
+  }
 }
