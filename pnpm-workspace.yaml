@@ -1,0 +1,13 @@
+packages:
+  - 'packages/**'
+  - '.'
+
+# Shared dependencies across all packages
+# These will be hoisted to the root node_modules
+shared-dependencies:
+  - react
+  - react-native
+  - typescript
+  - zustand
+  - '@trpc/client'
+  - '@tanstack/react-query'
