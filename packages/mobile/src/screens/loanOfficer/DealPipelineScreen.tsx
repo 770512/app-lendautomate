@@ -1,38 +1,95 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   SafeAreaView,
+  ActivityIndicator,
+  RefreshControl,
+  FlatList,
+  Alert,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { trpc } from '../../lib/trpc';
 import { DealList, Deal } from '../../components/DealList';
+import { useOfflineDeals } from '../../hooks/useOfflineDeals';
+import { useNetworkStatus, useSync, useSyncStatus } from '../../hooks/useNetworkStatus';
+import { SyncStatusBar, OfflineModeBanner, SyncProgressModal } from '../../components/SyncStatusBar';
 
 export default function DealPipelineScreen() {
   const navigation = useNavigation();
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
   const [status, setStatus] = useState<'pipeline' | 'underwriting' | 'approved' | 'funded' | 'closed' | undefined>();
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [showSyncModal, setShowSyncModal] = useState(false);
 
-  // Fetch deals using tRPC
-  const { data, isLoading, error } = trpc.mobileDeals.listForLoanOfficer.useQuery({
-    page: 1,
-    limit: 50,
-    status,
-  });
+  // Network and sync hooks
+  const networkStatus = useNetworkStatus();
+  const { isSyncing, syncProgress, syncError, startSync } = useSync();
+  const syncStatus = useSyncStatus();
 
-  const deals: Deal[] = (data?.data || []).map((deal) => ({
-    ...deal,
-    conditions: 0, // Will fetch separately if needed
-  }));
+  // Online data (from tRPC)
+  const {
+    data: onlineData,
+    isLoading: isOnlineLoading,
+    error: onlineError,
+    refetch: refetchOnlineDeals,
+  } = trpc.mobileDeals.listForLoanOfficer.useQuery(
+    { page: 1, limit: 50, status },
+    {
+      enabled: networkStatus.isConnected && networkStatus.isInternetReachable,
+      staleTime: 5 * 60 * 1000, // 5 minutes
+    }
+  );
+
+  // Offline data (from SQLite)
+  const { deals: offlineDeals, isLoading: isOfflineLoading, refreshDeals: refreshOfflineDeals } =
+    useOfflineDeals({
+      status: status as string | undefined,
+      limit: 50,
+    });
+
+  // Determine which data to display
+  const deals: Deal[] = networkStatus.isConnected && networkStatus.isInternetReachable
+    ? (onlineData?.data || []).map((deal) => ({
+        ...deal,
+        conditions: 0,
+      }))
+    : offlineDeals;
+
+  const isLoading = networkStatus.isConnected && networkStatus.isInternetReachable ? isOnlineLoading : isOfflineLoading;
+  const error = networkStatus.isConnected && networkStatus.isInternetReachable ? onlineError : null;
 
   const dealStats = {
-    total: data?.total || 0,
+    total: deals.length,
     pipeline: deals.filter((d) => d.status === 'pipeline').length,
     underwriting: deals.filter((d) => d.status === 'underwriting').length,
     approved: deals.filter((d) => d.status === 'approved').length,
-    totalAmount: deals.reduce((sum, d) => sum + d.loanAmount, 0),
+    totalAmount: deals.reduce((sum, d) => sum + (d.loanAmount || 0), 0),
+  };
+
+  // Handle refresh
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      if (networkStatus.isConnected && networkStatus.isInternetReachable) {
+        await refetchOnlineDeals();
+      } else {
+        await refreshOfflineDeals();
+      }
+    } catch (err) {
+      console.error('Refresh error:', err);
+      Alert.alert('Error', 'Failed to refresh deals');
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  // Handle sync
+  const handleSync = async () => {
+    setShowSyncModal(true);
+    await startSync();
   };
 
   const handleDealPress = (deal: Deal) => {
@@ -52,6 +109,12 @@ export default function DealPipelineScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      {/* Offline Banner */}
+      <OfflineModeBanner visible={!networkStatus.isConnected} />
+
+      {/* Sync Status Bar */}
+      <SyncStatusBar onSyncPress={handleSync} />
+
       {/* Header */}
       <View style={styles.header}>
         <View>
@@ -151,12 +214,37 @@ export default function DealPipelineScreen() {
       </View>
 
       {/* Deal List */}
-      <DealList
-        deals={deals}
-        isLoading={isLoading}
-        onDealPress={handleDealPress}
-        viewMode={viewMode}
+      {isLoading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#2563eb" />
+          <Text style={styles.loadingText}>
+            {networkStatus.isConnected ? 'Loading from server...' : 'Loading from local storage...'}
+          </Text>
+        </View>
+      ) : (
+        <DealList
+          deals={deals}
+          isLoading={false}
+          onDealPress={handleDealPress}
+          viewMode={viewMode}
+          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />}
+        />
+      )}
+
+      {/* Sync Progress Modal */}
+      <SyncProgressModal
+        visible={showSyncModal}
+        progress={syncProgress}
+        isSyncing={isSyncing}
+        onCancel={() => setShowSyncModal(false)}
       />
+
+      {/* Sync Error Alert */}
+      {syncError && (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorText}>⚠️ {syncError}</Text>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -280,5 +368,27 @@ const styles = StyleSheet.create({
   },
   viewModeButtonTextActive: {
     color: '#fff',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
+    color: '#6b7280',
+  },
+  errorBanner: {
+    backgroundColor: '#fee2e2',
+    borderTopWidth: 1,
+    borderTopColor: '#fecaca',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  errorText: {
+    fontSize: 13,
+    color: '#991b1b',
+    fontWeight: '500',
   },
 });
