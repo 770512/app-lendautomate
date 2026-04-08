@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { trpc } from '../../lib/trpc';
+import { AddNoteModal } from '../../components/AddNoteModal';
+import { useNetworkStatus } from '../../hooks/useNetworkStatus';
 
 type Tab = 'overview' | 'conditions' | 'documents' | 'notes' | 'timeline';
 
@@ -17,6 +19,9 @@ export default function DealDetailScreen() {
   const route = useRoute();
   const navigation = useNavigation();
   const [activeTab, setActiveTab] = useState<Tab>('overview');
+  const [showAddNoteModal, setShowAddNoteModal] = useState(false);
+  const [notesRefreshKey, setNotesRefreshKey] = useState(0);
+  const networkStatus = useNetworkStatus();
   const dealId = (route.params as any)?.dealId;
 
   if (!dealId) {
@@ -96,14 +101,32 @@ export default function DealDetailScreen() {
         ))}
       </ScrollView>
 
+      {/* Offline Banner */}
+      {!networkStatus.isConnected && (
+        <View style={styles.offlineBanner}>
+          <Text style={styles.offlineBannerText}>📡 Offline Mode - Changes will sync when connected</Text>
+        </View>
+      )}
+
       {/* Tab Content */}
       <ScrollView style={styles.content}>
         {activeTab === 'overview' && renderOverviewTab(deal)}
         {activeTab === 'conditions' && renderConditionsTab(conditions)}
         {activeTab === 'documents' && renderDocumentsTab(documents)}
-        {activeTab === 'notes' && renderNotesTab(notes, dealId)}
+        {activeTab === 'notes' && renderNotesTab(notes, dealId, () => setShowAddNoteModal(true))}
         {activeTab === 'timeline' && renderTimelineTab(timeline)}
       </ScrollView>
+
+      {/* Add Note Modal */}
+      <AddNoteModal
+        visible={showAddNoteModal}
+        dealId={dealId}
+        onClose={() => setShowAddNoteModal(false)}
+        onNoteAdded={() => {
+          setNotesRefreshKey((prev) => prev + 1);
+          setShowAddNoteModal(false);
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -235,10 +258,10 @@ function renderDocumentsTab(documents: any[]) {
   );
 }
 
-function renderNotesTab(notes: any[], dealId: number) {
+function renderNotesTab(notes: any[], dealId: number, onAddNote?: () => void) {
   return (
     <View style={styles.tabContent}>
-      <TouchableOpacity style={styles.addNoteButton}>
+      <TouchableOpacity style={styles.addNoteButton} onPress={onAddNote}>
         <Text style={styles.addNoteButtonText}>+ Add Note with Photo</Text>
       </TouchableOpacity>
 
@@ -323,6 +346,18 @@ function getPriorityColor(priority: string): string {
 }
 
 const styles = StyleSheet.create({
+  offlineBanner: {
+    backgroundColor: '#fef3c7',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#fcd34d',
+  },
+  offlineBannerText: {
+    fontSize: 12,
+    color: '#92400e',
+    fontWeight: '500',
+  },
   container: {
     flex: 1,
     backgroundColor: '#f8f9fa',
@@ -558,16 +593,17 @@ const styles = StyleSheet.create({
   },
   addNoteButton: {
     backgroundColor: '#2563eb',
-    borderRadius: 8,
     paddingVertical: 12,
     paddingHorizontal: 16,
+    borderRadius: 8,
     marginBottom: 16,
     alignItems: 'center',
+    marginTop: 8,
   },
   addNoteButtonText: {
+    color: '#fff',
     fontSize: 14,
     fontWeight: '600',
-    color: '#fff',
   },
   noteCard: {
     backgroundColor: '#fff',
