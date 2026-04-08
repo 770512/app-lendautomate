@@ -277,3 +277,51 @@
 - [ ] Verify all alerts display correctly
 - [ ] Test user preferences save and load
 - [ ] Save checkpoint
+
+
+## Alert System Database Migration & Integration Tests
+
+### Phase 1: Database Migration
+- [x] Create alerts table migration SQL (0096_create_alerts_tables.sql)
+- [x] Create alert_preferences table migration
+- [x] Create alert_history table migration
+- [x] Create alert_templates table migration
+- [x] Add proper indexes for query performance
+- [x] Add foreign key constraints for referential integrity
+- [ ] Execute migration on production database
+- [ ] Verify all tables created successfully
+
+### Phase 2: Integration Tests
+- [x] Write comprehensive integration tests for alerts.test.ts
+- [x] Test alert creation flow with valid input
+- [x] Test multiple alerts with different severities
+- [x] Test alert retrieval and filtering (by severity, type, resolved status)
+- [x] Test alert resolution flow with resolution notes
+- [x] Test alert deletion
+- [x] Test alert preferences management (create, update)
+- [x] Test quiet hours configuration
+- [x] Test do-not-disturb mode
+- [x] Test Slack webhook configuration
+- [x] Test notification flow and preferences
+- [x] Test concurrent alert creation
+- [x] Test long message content handling
+- [ ] Run all tests and verify passing
+- [ ] Add test coverage reporting
+
+### Phase 3: Migration Execution & Verification
+- [ ] Run migration script to create tables
+- [ ] Verify table structure in database
+- [ ] Check indexes are created correctly
+- [ ] Verify foreign key constraints
+- [ ] Test alert creation after migration
+- [ ] Verify alerts persist in database
+- [ ] Test alert retrieval from database
+- [ ] Verify no data loss
+
+### Phase 4: Testing & Deployment
+- [ ] Run full integration test suite
+- [ ] Fix any failing tests
+- [ ] Test alert system end-to-end
+- [ ] Verify notification delivery
+- [ ] Test alert preferences persistence
+- [ ] Save checkpoint
