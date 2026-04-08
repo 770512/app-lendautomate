@@ -55,6 +55,7 @@ import { errorCorrelationRouter } from "./routers/errorCorrelation";
 import { aggregationAlertsRouter } from "./routers/aggregationAlerts";
 import { alertsRouter } from "./routers/alerts";
 import { alertTemplatesRouter } from "./routers/alertTemplates";
+import { mobileDealsRouter } from "./routers/mobileDeals";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenantAddonSubscriptions, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog, onboardingStats, loans, auditLogExportRuns } from "../drizzle/schema";
@@ -1562,6 +1563,7 @@ export const appRouter = router({
   setup: setupRouter,
   leads: leadsRouter,
   deals: dealsRouter,
+  mobileDeals: mobileDealsRouter,
   filterPresets: filterPresetsRouter,
   accessRequests: accessRequestsRouter,
   dealStructuring: dealStructuringRouter,

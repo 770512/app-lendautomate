@@ -1,116 +1,54 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   SafeAreaView,
-  ActivityIndicator,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { trpc } from '../../lib/trpc';
 import { DealList, Deal } from '../../components/DealList';
 
 export default function DealPipelineScreen() {
   const navigation = useNavigation();
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
-  const [deals, setDeals] = useState<Deal[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [status, setStatus] = useState<'pipeline' | 'underwriting' | 'approved' | 'funded' | 'closed' | undefined>();
 
-  // Mock data - replace with tRPC query
-  useEffect(() => {
-    const loadDeals = async () => {
-      try {
-        setIsLoading(true);
-        // TODO: Replace with actual tRPC query
-        // const { data } = await trpc.deals.getByLoanOfficer.useQuery();
+  // Fetch deals using tRPC
+  const { data, isLoading, error } = trpc.mobileDeals.listForLoanOfficer.useQuery({
+    page: 1,
+    limit: 50,
+    status,
+  });
 
-        // Mock data for now
-        const mockDeals: Deal[] = [
-          {
-            id: 1,
-            borrowerName: 'John Smith',
-            loanAmount: 350000,
-            status: 'pipeline',
-            daysInPipeline: 5,
-            conditions: 3,
-            assignedTo: 'You',
-            createdAt: '2026-04-03',
-          },
-          {
-            id: 2,
-            borrowerName: 'Sarah Johnson',
-            loanAmount: 500000,
-            status: 'underwriting',
-            daysInPipeline: 12,
-            conditions: 2,
-            assignedTo: 'You',
-            createdAt: '2026-03-27',
-          },
-          {
-            id: 3,
-            borrowerName: 'Michael Brown',
-            loanAmount: 425000,
-            status: 'approved',
-            daysInPipeline: 18,
-            conditions: 0,
-            assignedTo: 'You',
-            createdAt: '2026-03-21',
-          },
-          {
-            id: 4,
-            borrowerName: 'Emily Davis',
-            loanAmount: 600000,
-            status: 'funded',
-            daysInPipeline: 25,
-            conditions: 0,
-            assignedTo: 'You',
-            createdAt: '2026-03-14',
-          },
-          {
-            id: 5,
-            borrowerName: 'Robert Wilson',
-            loanAmount: 375000,
-            status: 'pipeline',
-            daysInPipeline: 3,
-            conditions: 5,
-            assignedTo: 'You',
-            createdAt: '2026-04-05',
-          },
-          {
-            id: 6,
-            borrowerName: 'Jessica Martinez',
-            loanAmount: 550000,
-            status: 'underwriting',
-            daysInPipeline: 8,
-            conditions: 1,
-            assignedTo: 'You',
-            createdAt: '2026-03-31',
-          },
-        ];
-
-        setDeals(mockDeals);
-      } catch (error) {
-        console.error('Failed to load deals:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    loadDeals();
-  }, []);
-
-  const handleDealPress = (deal: Deal) => {
-    // Navigate to deal detail screen
-    navigation.navigate('DealDetail', { dealId: deal.id });
-  };
+  const deals: Deal[] = (data?.data || []).map((deal) => ({
+    ...deal,
+    conditions: 0, // Will fetch separately if needed
+  }));
 
   const dealStats = {
-    total: deals.length,
+    total: data?.total || 0,
     pipeline: deals.filter((d) => d.status === 'pipeline').length,
     underwriting: deals.filter((d) => d.status === 'underwriting').length,
     approved: deals.filter((d) => d.status === 'approved').length,
     totalAmount: deals.reduce((sum, d) => sum + d.loanAmount, 0),
   };
+
+  const handleDealPress = (deal: Deal) => {
+    navigation.navigate('DealDetail', { dealId: deal.id });
+  };
+
+  if (error) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.errorContainer}>
+          <Text style={styles.errorTitle}>Error Loading Deals</Text>
+          <Text style={styles.errorText}>{error.message}</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -140,6 +78,39 @@ export default function DealPipelineScreen() {
           <Text style={styles.statLabel}>Approved</Text>
           <Text style={styles.statValue}>{dealStats.approved}</Text>
         </View>
+      </View>
+
+      {/* Status Filter */}
+      <View style={styles.filterBar}>
+        <TouchableOpacity
+          style={[styles.filterButton, !status && styles.filterButtonActive]}
+          onPress={() => setStatus(undefined)}
+        >
+          <Text
+            style={[
+              styles.filterButtonText,
+              !status && styles.filterButtonTextActive,
+            ]}
+          >
+            All
+          </Text>
+        </TouchableOpacity>
+        {(['pipeline', 'underwriting', 'approved'] as const).map((s) => (
+          <TouchableOpacity
+            key={s}
+            style={[styles.filterButton, status === s && styles.filterButtonActive]}
+            onPress={() => setStatus(s)}
+          >
+            <Text
+              style={[
+                styles.filterButtonText,
+                status === s && styles.filterButtonTextActive,
+              ]}
+            >
+              {s.charAt(0).toUpperCase() + s.slice(1)}
+            </Text>
+          </TouchableOpacity>
+        ))}
       </View>
 
       {/* View Mode Switcher */}
@@ -195,6 +166,23 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f8f9fa',
   },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  errorTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#dc2626',
+    marginBottom: 8,
+  },
+  errorText: {
+    fontSize: 14,
+    color: '#6b7280',
+    textAlign: 'center',
+  },
   header: {
     paddingHorizontal: 16,
     paddingVertical: 16,
@@ -238,6 +226,32 @@ const styles = StyleSheet.create({
     width: 1,
     backgroundColor: '#e5e7eb',
     marginHorizontal: 8,
+  },
+  filterBar: {
+    flexDirection: 'row',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e5e7eb',
+  },
+  filterButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: '#f3f4f6',
+    marginHorizontal: 4,
+  },
+  filterButtonActive: {
+    backgroundColor: '#2563eb',
+  },
+  filterButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#6b7280',
+  },
+  filterButtonTextActive: {
+    color: '#fff',
   },
   viewModeSwitcher: {
     flexDirection: 'row',
