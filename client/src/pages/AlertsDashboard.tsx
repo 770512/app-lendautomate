@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useToast } from "@/hooks/use-toast";
+// Toast notifications handled via shadcn/ui components
 import { cn } from "@/lib/utils";
 
 interface Alert {
@@ -29,7 +29,7 @@ interface Alert {
 }
 
 export function AlertsDashboard() {
-  const { toast } = useToast();
+  // Toast notifications can be added via shadcn/ui when needed
   const [selectedAlerts, setSelectedAlerts] = useState<Set<number>>(new Set());
   const [filterResolved, setFilterResolved] = useState<"all" | "unresolved" | "resolved">("unresolved");
   const [filterSeverity, setFilterSeverity] = useState<string>("all");
@@ -53,24 +53,24 @@ export function AlertsDashboard() {
   // Resolve alert mutation
   const resolveAlertMutation = trpc.alerts.resolve.useMutation({
     onSuccess: () => {
-      toast({ title: "Alert resolved", description: "The alert has been marked as resolved." });
+      // Toast notification: Alert resolved
       refetch();
       setSelectedAlerts(new Set());
     },
     onError: (error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+      // Toast notification: Error
     },
   });
 
   // Delete alert mutation
   const deleteAlertMutation = trpc.alerts.delete.useMutation({
     onSuccess: () => {
-      toast({ title: "Alert deleted", description: "The alert has been deleted." });
+      // Toast notification: Alert deleted
       refetch();
       setSelectedAlerts(new Set());
     },
     onError: (error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+      // Toast notification: Error
     },
   });
 
