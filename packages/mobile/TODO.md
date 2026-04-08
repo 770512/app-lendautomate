@@ -9,8 +9,8 @@
 - [x] State management (Zustand)
 - [x] tRPC client setup (placeholder)
 - [ ] API client implementation
-- [ ] Database setup (SQLite)
-- [ ] Offline sync engine
+- [ ] Database setup (SQLite) - IN PROGRESS
+- [ ] Offline sync engine - IN PROGRESS
 
 ### Authentication
 - [ ] Login screen UI
@@ -58,11 +58,12 @@
 - [ ] Note editing
 - [ ] Note deletion
 
-### Offline Sync
-- [ ] Local SQLite setup
-- [ ] Sync queue management
-- [ ] Offline note creation
-- [ ] Sync on network recovery
+### Offline Sync - IN PROGRESS
+- [ ] SQLite database schema and migrations
+- [ ] Offline sync engine with conflict resolution
+- [ ] Network status detection and sync triggers
+- [ ] Sync UI components and progress tracking
+- [ ] End-to-end offline scenario testing
 
 ## Sprint 3: Loan Officer Workflows (Weeks 5-6)
 
