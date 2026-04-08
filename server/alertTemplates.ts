@@ -34,7 +34,8 @@ export async function createOrUpdateAlertTemplate(
   userId: number,
   input: AlertTemplateInput
 ): Promise<AlertTemplate> {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
   const existing = await db
     .select()
     .from(alertTemplates)
@@ -95,7 +96,8 @@ export async function getAlertTemplates(
   tenantId: number,
   enabledOnly: boolean = false
 ): Promise<AlertTemplate[]> {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) return [];
   let query = db
     .select()
     .from(alertTemplates)
@@ -115,7 +117,8 @@ export async function getAlertTemplate(
   tenantId: number,
   alertType: string
 ): Promise<AlertTemplate | null> {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) return null;
   const result = await db
     .select()
     .from(alertTemplates)
@@ -137,7 +140,8 @@ export async function deleteAlertTemplate(
   tenantId: number,
   alertType: string
 ): Promise<boolean> {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) return false;
   const result = await db
     .delete(alertTemplates)
     .where(

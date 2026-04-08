@@ -44,6 +44,9 @@ export function NotificationCounter() {
     }
   );
 
+  // Resolve alert mutation
+  const resolveMutation = trpc.alerts.resolve.useMutation();
+
   // Update alerts when data changes
   useEffect(() => {
     if (alertsData?.alerts) {
@@ -80,10 +83,10 @@ export function NotificationCounter() {
     return () => window.removeEventListener("alertUpdate", handleAlertUpdate as EventListener);
   }, []);
 
-  const handleResolveAlert = async (alertId: string) => {
+  const handleResolveAlert = async (alertId: number) => {
     try {
-      // Call resolve mutation
-      await trpc.alerts.resolveAlert.mutate({
+      // Call resolve mutation with correct procedure name
+      await resolveMutation.mutateAsync({
         alertId,
         resolutionNotes: "Resolved from notification counter",
       });
@@ -91,6 +94,8 @@ export function NotificationCounter() {
       // Update local state
       setAlerts(prev => prev.filter(a => a.id !== alertId));
       setUnreadCount(prev => Math.max(0, prev - 1));
+      // Refetch to ensure count is accurate
+      await refetchAlerts();
     } catch (error) {
       console.error("Failed to resolve alert:", error);
     }
@@ -101,10 +106,12 @@ export function NotificationCounter() {
     setIsOpen(false);
   };
 
-  const getSeverityColor = (severity: "high" | "medium" | "low") => {
+  const getSeverityColor = (severity: "high" | "medium" | "low" | "critical") => {
     switch (severity) {
       case "high":
         return "bg-red-500";
+      case "critical":
+        return "bg-red-700";
       case "medium":
         return "bg-amber-500";
       case "low":
@@ -114,9 +121,10 @@ export function NotificationCounter() {
     }
   };
 
-  const formatTime = (timestamp: number) => {
+  const formatTime = (timestamp: Date | number) => {
+    const ts = typeof timestamp === 'number' ? timestamp : new Date(timestamp).getTime();
     const now = Date.now();
-    const diff = now - timestamp;
+    const diff = now - ts;
     const minutes = Math.floor(diff / 60000);
     const hours = Math.floor(diff / 3600000);
     const days = Math.floor(diff / 86400000);
@@ -125,7 +133,7 @@ export function NotificationCounter() {
     if (minutes < 60) return `${minutes}m ago`;
     if (hours < 24) return `${hours}h ago`;
     if (days < 7) return `${days}d ago`;
-    return new Date(timestamp).toLocaleDateString();
+    return new Date(ts).toLocaleDateString();
   };
 
   return (
