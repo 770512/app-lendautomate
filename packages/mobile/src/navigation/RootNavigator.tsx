@@ -1,13 +1,16 @@
 import React from 'react';
+import { Text } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useAuth } from '../contexts/AuthContext';
 
 import LoginScreen from '../screens/auth/LoginScreen';
 import SignupScreen from '../screens/auth/SignupScreen';
+import DashboardScreen from '../screens/loanOfficer/DashboardScreen';
 import DealPipelineScreen from '../screens/loanOfficer/DealPipelineScreen';
 import DealDetailScreen from '../screens/loanOfficer/DealDetailScreen';
 import DelinquentLoansScreen from '../screens/collections/DelinquentLoansScreen';
+import CollectionsAgentDashboardScreen from '../screens/collectionsAgent/CollectionsAgentDashboardScreen';
 import LoanDetailScreen from '../screens/collections/LoanDetailScreen';
 import ProfileScreen from '../screens/common/ProfileScreen';
 
@@ -40,11 +43,21 @@ function LoanOfficerTabs() {
       }}
     >
       <Tab.Screen
+        name="Dashboard"
+        component={DashboardScreen}
+        options={{
+          title: 'Dashboard',
+          tabBarLabel: 'Dashboard',
+          tabBarIcon: ({ color }) => <Text style={{ fontSize: 20, color }}>📊</Text>,
+        }}
+      />
+      <Tab.Screen
         name="DealPipeline"
         component={DealPipelineScreen}
         options={{
           title: 'Deal Pipeline',
           tabBarLabel: 'Pipeline',
+          tabBarIcon: ({ color }) => <Text style={{ fontSize: 20, color }}>📋</Text>,
         }}
       />
       <Tab.Screen
@@ -53,6 +66,7 @@ function LoanOfficerTabs() {
         options={{
           title: 'Profile',
           tabBarLabel: 'Profile',
+          tabBarIcon: ({ color }) => <Text style={{ fontSize: 20, color }}>👤</Text>,
         }}
       />
     </Tab.Navigator>
@@ -70,11 +84,21 @@ function CollectionsAgentTabs() {
       }}
     >
       <Tab.Screen
+        name="CollectionsDashboard"
+        component={CollectionsAgentDashboardScreen}
+        options={{
+          title: 'Dashboard',
+          tabBarLabel: 'Dashboard',
+          tabBarIcon: ({ color }) => <Text style={{ fontSize: 20, color }}>📊</Text>,
+        }}
+      />
+      <Tab.Screen
         name="DelinquentLoans"
         component={DelinquentLoansScreen}
         options={{
           title: 'Delinquent Loans',
           tabBarLabel: 'Delinquent',
+          tabBarIcon: ({ color }) => <Text style={{ fontSize: 20, color }}>⚠️</Text>,
         }}
       />
       <Tab.Screen
@@ -83,6 +107,7 @@ function CollectionsAgentTabs() {
         options={{
           title: 'Profile',
           tabBarLabel: 'Profile',
+          tabBarIcon: ({ color }) => <Text style={{ fontSize: 20, color }}>👤</Text>,
         }}
       />
     </Tab.Navigator>
