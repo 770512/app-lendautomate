@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -11,9 +11,10 @@ import {
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { trpc } from '../../lib/trpc';
 import { AddNoteModal } from '../../components/AddNoteModal';
+import { DealActivityFeed } from '../../components/DealActivityFeed';
 import { useNetworkStatus } from '../../hooks/useNetworkStatus';
 
-type Tab = 'overview' | 'conditions' | 'documents' | 'notes' | 'timeline';
+type Tab = 'overview' | 'conditions' | 'documents' | 'notes' | 'timeline' | 'activity';
 
 export default function DealDetailScreen() {
   const route = useRoute();
@@ -63,6 +64,13 @@ export default function DealDetailScreen() {
 
   const { deal, conditions, documents, notes, timeline } = data;
 
+  // Auto-switch to activity tab when notes are added
+  useEffect(() => {
+    if (notesRefreshKey > 0) {
+      setActiveTab('activity');
+    }
+  }, [notesRefreshKey]);
+
   return (
     <SafeAreaView style={styles.container}>
       {/* Header */}
@@ -83,7 +91,7 @@ export default function DealDetailScreen() {
         style={styles.tabBar}
         contentContainerStyle={styles.tabBarContent}
       >
-        {(['overview', 'conditions', 'documents', 'notes', 'timeline'] as Tab[]).map((tab) => (
+        {(['overview', 'conditions', 'documents', 'notes', 'timeline', 'activity'] as Tab[]).map((tab) => (
           <TouchableOpacity
             key={tab}
             style={[styles.tab, activeTab === tab && styles.tabActive]}
@@ -95,7 +103,7 @@ export default function DealDetailScreen() {
                 activeTab === tab && styles.tabLabelActive,
               ]}
             >
-              {tab.charAt(0).toUpperCase() + tab.slice(1)}
+              {tab === 'activity' ? 'Activity' : tab.charAt(0).toUpperCase() + tab.slice(1)}
             </Text>
           </TouchableOpacity>
         ))}
@@ -109,13 +117,19 @@ export default function DealDetailScreen() {
       )}
 
       {/* Tab Content */}
-      <ScrollView style={styles.content}>
-        {activeTab === 'overview' && renderOverviewTab(deal)}
-        {activeTab === 'conditions' && renderConditionsTab(conditions)}
-        {activeTab === 'documents' && renderDocumentsTab(documents)}
-        {activeTab === 'notes' && renderNotesTab(notes, dealId, () => setShowAddNoteModal(true))}
-        {activeTab === 'timeline' && renderTimelineTab(timeline)}
-      </ScrollView>
+      {activeTab === 'activity' ? (
+        <View style={styles.activityContainer}>
+          <DealActivityFeed key={notesRefreshKey} dealId={dealId} />
+        </View>
+      ) : (
+        <ScrollView style={styles.content}>
+          {activeTab === 'overview' && renderOverviewTab(deal)}
+          {activeTab === 'conditions' && renderConditionsTab(conditions)}
+          {activeTab === 'documents' && renderDocumentsTab(documents)}
+          {activeTab === 'notes' && renderNotesTab(notes, dealId, () => setShowAddNoteModal(true))}
+          {activeTab === 'timeline' && renderTimelineTab(timeline)}
+        </ScrollView>
+      )}
 
       {/* Add Note Modal */}
       <AddNoteModal
@@ -295,16 +309,9 @@ function renderTimelineTab(timeline: any[]) {
     <View style={styles.tabContent}>
       {timeline.length > 0 ? (
         timeline.map((event, idx) => (
-          <View key={event.id} style={styles.timelineItem}>
-            <View style={styles.timelineMarker} />
-            {idx < timeline.length - 1 && <View style={styles.timelineLine} />}
-            <View style={styles.timelineContent}>
-              <Text style={styles.timelineTitle}>{event.title}</Text>
-              <Text style={styles.timelineDescription}>{event.description}</Text>
-              <Text style={styles.timelineDate}>
-                {new Date(event.createdAt).toLocaleDateString()}
-              </Text>
-            </View>
+          <View key={idx} style={styles.timelineEvent}>
+            <Text style={styles.timelineDate}>{new Date(event.date).toLocaleDateString()}</Text>
+            <Text style={styles.timelineEvent}>{event.description}</Text>
           </View>
         ))
       ) : (
@@ -316,6 +323,7 @@ function renderTimelineTab(timeline: any[]) {
   );
 }
 
+// Helper Components
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.detailRow}>
@@ -325,42 +333,46 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+// Helper Functions
 function getStatusColor(stage: string): string {
   const colors: Record<string, string> = {
-    application: '#3b82f6',
-    underwriting: '#f59e0b',
-    approved: '#10b981',
-    funded: '#8b5cf6',
+    lead: '#3b82f6',
+    application: '#8b5cf6',
+    approval: '#10b981',
+    funding: '#f59e0b',
     closed: '#6b7280',
   };
-  return colors[stage] || '#9ca3af';
+  return colors[stage.toLowerCase()] || '#6b7280';
 }
 
 function getPriorityColor(priority: string): string {
   const colors: Record<string, string> = {
-    low: '#10b981',
-    medium: '#f59e0b',
     high: '#ef4444',
+    medium: '#f59e0b',
+    low: '#10b981',
   };
-  return colors[priority] || '#9ca3af';
+  return colors[priority.toLowerCase()] || '#6b7280';
 }
 
 const styles = StyleSheet.create({
-  offlineBanner: {
-    backgroundColor: '#fef3c7',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#fcd34d',
-  },
-  offlineBannerText: {
-    fontSize: 12,
-    color: '#92400e',
-    fontWeight: '500',
-  },
   container: {
     flex: 1,
     backgroundColor: '#f8f9fa',
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  errorTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1f2937',
+    marginBottom: 8,
+  },
+  errorText: {
+    fontSize: 14,
+    color: '#6b7280',
   },
   loadingContainer: {
     flex: 1,
@@ -372,27 +384,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#6b7280',
   },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  errorTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#dc2626',
-    marginBottom: 8,
-  },
-  errorText: {
-    fontSize: 14,
-    color: '#6b7280',
-    textAlign: 'center',
-  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingVertical: 12,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
@@ -401,14 +396,15 @@ const styles = StyleSheet.create({
   backButton: {
     fontSize: 16,
     color: '#2563eb',
+    fontWeight: '600',
     marginRight: 12,
   },
   headerContent: {
     flex: 1,
   },
   dealTitle: {
-    fontSize: 18,
-    fontWeight: '600',
+    fontSize: 16,
+    fontWeight: '700',
     color: '#1f2937',
   },
   dealSubtitle: {
@@ -422,11 +418,12 @@ const styles = StyleSheet.create({
     borderBottomColor: '#e5e7eb',
   },
   tabBarContent: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   tab: {
     paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingVertical: 8,
     marginHorizontal: 4,
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
@@ -435,41 +432,63 @@ const styles = StyleSheet.create({
     borderBottomColor: '#2563eb',
   },
   tabLabel: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
     color: '#6b7280',
   },
   tabLabelActive: {
     color: '#2563eb',
   },
+  offlineBanner: {
+    backgroundColor: '#fef3c7',
+    borderBottomWidth: 1,
+    borderBottomColor: '#fcd34d',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  offlineBannerText: {
+    fontSize: 12,
+    color: '#92400e',
+    fontWeight: '500',
+  },
   content: {
     flex: 1,
+    backgroundColor: '#f8f9fa',
+  },
+  activityContainer: {
+    flex: 1,
+    backgroundColor: '#f8f9fa',
   },
   tabContent: {
-    padding: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
   },
   card: {
     backgroundColor: '#fff',
     borderRadius: 8,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: '#2563eb',
   },
   cardTitle: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#1f2937',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   detailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f3f4f6',
   },
   detailLabel: {
     fontSize: 12,
     color: '#6b7280',
+    fontWeight: '500',
   },
   detailValue: {
     fontSize: 12,
@@ -478,12 +497,13 @@ const styles = StyleSheet.create({
   },
   statusRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
   },
   statusLabel: {
     fontSize: 12,
     color: '#6b7280',
+    fontWeight: '500',
   },
   statusBadge: {
     paddingHorizontal: 8,
@@ -497,19 +517,19 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#1f2937',
-    marginBottom: 12,
+    marginBottom: 8,
+    marginTop: 12,
   },
   conditionCard: {
     backgroundColor: '#fff',
     borderRadius: 8,
-    padding: 12,
-    marginBottom: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 8,
     borderLeftWidth: 4,
-    borderLeftColor: '#ef4444',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderLeftColor: '#f59e0b',
   },
   resolvedCondition: {
     borderLeftColor: '#10b981',
@@ -530,17 +550,18 @@ const styles = StyleSheet.create({
   priorityBadge: {
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 3,
+    borderRadius: 4,
     marginLeft: 8,
   },
   priorityBadgeText: {
     fontSize: 10,
     fontWeight: '600',
     color: '#fff',
+    textTransform: 'capitalize',
   },
   conditionDescription: {
     fontSize: 12,
-    color: '#6b7280',
+    color: '#4b5563',
     marginBottom: 6,
   },
   conditionDueDate: {
@@ -550,20 +571,22 @@ const styles = StyleSheet.create({
   satisfiedDate: {
     fontSize: 11,
     color: '#10b981',
-    marginTop: 4,
+    fontWeight: '500',
   },
   documentCard: {
     backgroundColor: '#fff',
     borderRadius: 8,
-    padding: 12,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 8,
+    borderLeftWidth: 4,
+    borderLeftColor: '#8b5cf6',
   },
   documentHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    marginBottom: 8,
   },
   documentName: {
     fontSize: 13,
@@ -576,42 +599,41 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   requiredBadge: {
-    backgroundColor: '#fef3c7',
+    backgroundColor: '#fee2e2',
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 3,
+    borderRadius: 4,
   },
   requiredBadgeText: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#d97706',
+    color: '#dc2626',
   },
   documentNotes: {
-    fontSize: 11,
-    color: '#6b7280',
-    marginTop: 8,
+    fontSize: 12,
+    color: '#4b5563',
   },
   addNoteButton: {
     backgroundColor: '#2563eb',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    marginBottom: 16,
+    borderRadius: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
     alignItems: 'center',
-    marginTop: 8,
   },
   addNoteButtonText: {
-    color: '#fff',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
+    color: '#fff',
   },
   noteCard: {
     backgroundColor: '#fff',
     borderRadius: 8,
-    padding: 12,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 8,
+    borderLeftWidth: 4,
+    borderLeftColor: '#06b6d4',
   },
   noteDate: {
     fontSize: 11,
@@ -622,63 +644,41 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#1f2937',
     lineHeight: 18,
+    marginBottom: 8,
   },
   photoGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginTop: 8,
+    gap: 8,
   },
   photoPlaceholder: {
     fontSize: 12,
-    color: '#2563eb',
-    marginRight: 12,
-    marginTop: 8,
-  },
-  timelineItem: {
-    flexDirection: 'row',
-    marginBottom: 20,
-  },
-  timelineMarker: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: '#2563eb',
-    marginTop: 4,
-    marginRight: 16,
-  },
-  timelineLine: {
-    position: 'absolute',
-    left: 5,
-    top: 16,
-    width: 2,
-    height: 60,
-    backgroundColor: '#e5e7eb',
-  },
-  timelineContent: {
-    flex: 1,
-  },
-  timelineTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#1f2937',
-  },
-  timelineDescription: {
-    fontSize: 12,
     color: '#6b7280',
-    marginTop: 2,
+    backgroundColor: '#f3f4f6',
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 4,
+  },
+  timelineEvent: {
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 8,
+    borderLeftWidth: 4,
+    borderLeftColor: '#8b5cf6',
   },
   timelineDate: {
     fontSize: 11,
     color: '#9ca3af',
-    marginTop: 4,
+    marginBottom: 4,
   },
   emptyState: {
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 40,
+    paddingVertical: 32,
   },
   emptyStateText: {
     fontSize: 14,
-    color: '#9ca3af',
+    color: '#6b7280',
   },
 });
