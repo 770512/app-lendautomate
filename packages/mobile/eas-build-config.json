@@ -1,0 +1,49 @@
+{
+  "cli": {
+    "version": ">= 5.0.0"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "ios": {
+        "buildType": "development"
+      },
+      "android": {
+        "buildType": "development"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "ios": {
+        "buildType": "release"
+      },
+      "android": {
+        "buildType": "release"
+      }
+    },
+    "production": {
+      "distribution": "store",
+      "ios": {
+        "buildType": "release"
+      },
+      "android": {
+        "buildType": "release"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "ENTER_YOUR_APP_ID",
+        "appleId": "ENTER_YOUR_APPLE_ID",
+        "appleIdPassword": "@env APPLE_ID_PASSWORD",
+        "teamId": "ENTER_YOUR_TEAM_ID"
+      },
+      "android": {
+        "serviceAccount": "@env ANDROID_SERVICE_ACCOUNT",
+        "track": "internal"
+      }
+    }
+  }
+}
