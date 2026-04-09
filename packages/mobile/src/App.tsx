@@ -9,6 +9,8 @@ import superjson from 'superjson';
 import { RootNavigator } from './navigation/RootNavigator';
 import { AuthContext } from './contexts/AuthContext';
 import { useAuthStore } from './store/authStore';
+import { notificationService } from './services/notificationService';
+import { NotificationCenter } from './components/NotificationCenter';
 
 // Keep the splash screen visible while we fetch resources
 SplashScreen.preventAutoHideAsync();
@@ -25,7 +27,38 @@ const queryClient = new QueryClient({
 
 export default function App() {
   const [appIsReady, setAppIsReady] = useState(false);
+  const [notificationCenterVisible, setNotificationCenterVisible] = useState(false);
   const { user, isLoading } = useAuthStore();
+
+  // Initialize notification service on app startup
+  useEffect(() => {
+    async function initializeNotifications() {
+      try {
+        const token = await notificationService.initialize();
+        if (token && user?.id) {
+          // Register FCM token with backend
+          await notificationService.registerFCMToken(user.id, token);
+          console.log('FCM token registered successfully');
+        }
+
+        // Start listening for notifications
+        notificationService.startListening((notification) => {
+          console.log('Notification received:', notification);
+          // Show in-app notification or update badge
+        });
+      } catch (error) {
+        console.error('Error initializing notifications:', error);
+      }
+    }
+
+    if (appIsReady && user?.id) {
+      initializeNotifications();
+    }
+
+    return () => {
+      notificationService.stopListening();
+    };
+  }, [appIsReady, user?.id]);
 
   useEffect(() => {
     async function prepare() {
@@ -60,8 +93,17 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <AuthContext>
           <NavigationContainer>
-            <RootNavigator />
+            <RootNavigator onNotificationCenterPress={() => setNotificationCenterVisible(true)} />
           </NavigationContainer>
+          <NotificationCenter
+            visible={notificationCenterVisible}
+            onClose={() => setNotificationCenterVisible(false)}
+            onNotificationTap={(notification) => {
+              // Handle notification tap - navigate to relevant screen
+              console.log('Notification tapped:', notification);
+              setNotificationCenterVisible(false);
+            }}
+          />
         </AuthContext>
       </QueryClientProvider>
     </SafeAreaProvider>
