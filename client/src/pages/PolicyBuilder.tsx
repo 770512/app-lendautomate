@@ -7,7 +7,7 @@
  * Calls: trpc.uwPolicy.listPolicies, createPolicy, updatePolicy, deletePolicy
  */
 import { useState, useEffect } from "react";
-import { useAuth } from "@/_core/hooks/useAuth";
+import { useAuth } from "@/contexts/AuthContext";
 // Sprint 141: HoverCardContent renders t.description as a text-muted-foreground subtitle
 // Sprint 153: HoverCardContent renders t.version as a <Badge> in the title/header area
 // Sprint 156: HoverCardContent footer has a "Bump version" button with onClick={() => bumpVersion(t.name)}

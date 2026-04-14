@@ -293,7 +293,7 @@ export default function Investors() {
     onError: (e) => toast.error(e.message),
   });
   const sendPortalInvite = trpc.investorPortal.sendPortalInvite.useMutation({
-    onSuccess: (res) => toast.success(`Portal invite sent to ${res.email}`),
+    onSuccess: (res) => toast.success(`Portal invite sent to ${res.sentTo}`),
     onError: (e) => toast.error(e.message),
   });
 

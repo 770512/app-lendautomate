@@ -426,7 +426,35 @@ export const leadsRouter = router({
         after: { status: "converted" },
       });
 
-      return { success: true, message: "Lead converted. Deal creation coming in Phase 3." };
+      // Create a deal from the lead
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const loanNumber = `DEAL-${Date.now()}-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
+      const dealInsertResult = await db
+        .insert(deals)
+        .values({
+          tenantId: ctx.user.tenantId,
+          leadId: input.id,
+          loanNumber,
+          borrowerFirstName: existing.lead.firstName || "",
+          borrowerLastName: existing.lead.lastName || "",
+          borrowerEmail: existing.lead.email,
+          borrowerPhone: existing.lead.phone,
+          borrowerCompany: existing.lead.company,
+          propertyAddress: existing.lead.propertyAddress,
+          propertyCity: existing.lead.propertyCity,
+          propertyState: existing.lead.propertyState,
+          propertyZip: existing.lead.propertyZip,
+          propertyType: existing.lead.propertyType,
+          loanAmount: existing.lead.loanAmount || 0,
+          stage: "application",
+          assignedLO: ctx.user.id,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+
+      return { success: true, dealId: dealInsertResult.insertId, loanNumber };
     }),
 
   // Soft-delete a lead

@@ -171,6 +171,8 @@ const AckDisclosure = lazy(() => import("@/pages/AckDisclosure"));
 const Unsubscribe = lazy(() => import("@/pages/Unsubscribe"));
 // AgentCostReportUnsubscribed — one-click opt-out confirmation for monthly agent cost report email
 const AgentCostReportUnsubscribed = lazy(() => import("@/pages/AgentCostReportUnsubscribed"));
+// Settings — user settings and preferences page
+const Settings = lazy(() => import("@/pages/Settings"));
 
 // Page-level loading fallback
 const PageSpinner = () => (
@@ -303,6 +305,7 @@ function Router() {
       <Route path="/notifications" component={() => <ProtectedRoute component={LenderNotificationSettings} skeleton={<FormSkeleton />} />} />
       <Route path="/notification-settings" component={() => <ProtectedRoute component={NotificationSettings} skeleton={<FormSkeleton />} />} />
       <Route path="/notification-history" component={() => <ProtectedRoute component={NotificationHistory} skeleton={<TableSkeleton />} />} />
+      <Route path="/settings" component={() => <ProtectedRoute component={Settings} skeleton={<FormSkeleton />} />} />
       <Route path="/admin/metrics" component={() => <ProtectedRoute component={AdminMetricsDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/help-videos" component={() => <ProtectedRoute component={AdminHelpVideos} skeleton={<TableSkeleton />} />} />
       <Route path="/admin/help-analytics" component={() => <ProtectedRoute component={AdminHelpAnalytics} skeleton={<AnalyticsSkeleton />} />} />

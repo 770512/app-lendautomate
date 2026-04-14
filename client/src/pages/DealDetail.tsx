@@ -28,7 +28,7 @@ import { Streamdown } from "streamdown";
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useAuth } from "@/_core/hooks/useAuth";
+import { useAuth } from "@/contexts/AuthContext";
 import ESignTab from "@/components/ESignTab";
 import { CreditBureauTab } from "@/components/CreditBureauTab";
 import { DisclosuresTab } from "@/components/DisclosuresTab";

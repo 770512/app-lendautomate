@@ -105,7 +105,7 @@ export default function InvestorLogin() {
 
   const brandColor = branding?.primaryColor ?? "#1e3a5f";
   const companyName = branding?.companyName ?? "Investor Portal";
-  const portalEnabled = branding?.investorPortalEnabled ?? true;
+  const portalEnabled = branding === undefined ? true : (branding?.investorPortalEnabled ?? false);
 
   // ── Passkey: Authenticate ──────────────────────────────────────────────
   const handlePasskeyLogin = async (e: React.FormEvent) => {

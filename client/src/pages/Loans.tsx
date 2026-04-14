@@ -17,7 +17,7 @@ import {
   DollarSign, TrendingUp, AlertTriangle, CheckCircle,
   Search, Eye, FileText, Download, Mail, MessageSquare, ChevronDown, ChevronUp, ChevronsUpDown, ShieldAlert, Plus,
 } from "lucide-react"
-import { useAuth } from "@/_core/hooks/useAuth";
+import { useAuth } from "@/contexts/AuthContext";
 import { useMemo } from "react";
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
