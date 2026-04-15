@@ -10,6 +10,8 @@ import { appRouter } from "./routers";
 
 // ─── Mock DB ─────────────────────────────────────────────────────────────────
 vi.mock("./db", () => ({
+  getDb: vi.fn().mockResolvedValue(null),
+  requireDb: vi.fn().mockResolvedValue(null),
   db: {
     select: vi.fn().mockReturnThis(),
     from: vi.fn().mockReturnThis(),

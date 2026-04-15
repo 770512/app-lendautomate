@@ -27,7 +27,7 @@ export function RateLimitingDashboard() {
       quotaQuery.refetch();
       quotaStatusQuery.refetch();
     },
-    onError: (error) => {
+    onError: (error: any) => {
       toast.error(error.message);
     },
   });
@@ -67,7 +67,7 @@ export function RateLimitingDashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            {recommendations.map((rec) => (
+            {recommendations.map((rec: any) => (
               <div key={rec.id} className="flex items-center justify-between">
                 <div>
                   <p className="font-medium">{rec.reason}</p>
@@ -138,7 +138,7 @@ export function RateLimitingDashboard() {
                   </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-3">
-                  {plans.map((plan) => (
+                  {plans.map((plan: any) => (
                     <div
                       key={plan.id}
                       className="border rounded-lg p-4 cursor-pointer hover:bg-gray-50"

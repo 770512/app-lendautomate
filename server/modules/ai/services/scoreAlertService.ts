@@ -1,4 +1,4 @@
-import { db } from "~server/db";
+import { db, requireDb } from "../../../db";
 import { notifyOwner } from "~server/_core/notification";
 import { eq, and, gt, lt } from "drizzle-orm";
 

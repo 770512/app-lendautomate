@@ -1,4 +1,4 @@
-import { db } from "../db";
+import { db, requireDb } from "../db";
 import { apiUsageLogs } from "../../drizzle/schema";
 import { eq, and, gte, desc, sql } from "drizzle-orm";
 import { createAlert } from "../alerts";
@@ -88,7 +88,7 @@ export async function detectErrorRateAnomalies(
 
     // Calculate error rate
     const totalRequests = logs.length;
-    const errorCount = logs.filter((l) => l.statusCode && l.statusCode >= 400).length;
+    const errorCount = logs.filter((l: any) => l.statusCode && l.statusCode >= 400).length;
     const currentErrorRate = (errorCount / totalRequests) * 100;
 
     // Get historical error rate (last 7 days)
@@ -104,7 +104,7 @@ export async function detectErrorRateAnomalies(
       );
 
     const historicalErrorRate =
-      (historicalLogs.filter((l) => l.statusCode && l.statusCode >= 400).length /
+      (historicalLogs.filter((l: any) => l.statusCode && l.statusCode >= 400).length /
         historicalLogs.length) *
       100;
 
@@ -166,9 +166,9 @@ export async function detectResponseTimeAnomalies(
       return anomalies;
     }
 
-    const responseTimes = logs.map((l) => l.responseTime || 0);
+    const responseTimes = logs.map((l: any) => l.responseTime || 0);
     const currentAvgResponseTime =
-      responseTimes.reduce((a, b) => a + b, 0) / responseTimes.length;
+      responseTimes.reduce((a: any, b: any) => a + b, 0) / responseTimes.length;
 
     // Get historical response time (last 7 days)
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
@@ -182,9 +182,9 @@ export async function detectResponseTimeAnomalies(
         )
       );
 
-    const historicalResponseTimes = historicalLogs.map((l) => l.responseTime || 0);
+    const historicalResponseTimes = historicalLogs.map((l: any) => l.responseTime || 0);
     const historicalAvgResponseTime =
-      historicalResponseTimes.reduce((a, b) => a + b, 0) / historicalResponseTimes.length;
+      historicalResponseTimes.reduce((a: any, b: any) => a + b, 0) / historicalResponseTimes.length;
 
     // Detect spike (response time > 1.5x historical average)
     if (currentAvgResponseTime > historicalAvgResponseTime * 1.5) {

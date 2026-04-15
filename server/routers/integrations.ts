@@ -528,7 +528,7 @@ export async function getIntegrationValue(
 export const integrationsRouter = router({
   /** List all integrations for the tenant with their current status */
   list: protectedProcedure.query(async ({ ctx }) => {
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
@@ -579,7 +579,7 @@ export const integrationsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
@@ -644,7 +644,7 @@ export const integrationsRouter = router({
   toggle: protectedProcedure
     .input(z.object({ integrationKey: z.string(), isEnabled: z.boolean() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
@@ -664,7 +664,7 @@ export const integrationsRouter = router({
   test: protectedProcedure
     .input(z.object({ integrationKey: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
@@ -822,7 +822,7 @@ export const integrationsRouter = router({
   /** Send a mock Dropbox Sign webhook event and verify the HMAC signature inline */
   testDropboxWebhook: protectedProcedure
     .mutation(async ({ ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       // Get the stored webhook_secret for this tenant
       const secret = await getIntegrationValue(tenantId, "dropbox_sign", "webhook_secret");
@@ -873,7 +873,7 @@ export const integrationsRouter = router({
       offset: z.number().int().min(0).default(0),
     }).optional())
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) return { rows: [], total: 0 };
@@ -896,7 +896,7 @@ export const integrationsRouter = router({
   retryWebhookEvent: protectedProcedure
     .input(z.object({ eventId: z.number().int() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
@@ -935,7 +935,7 @@ export const integrationsRouter = router({
   delete: protectedProcedure
     .input(z.object({ integrationKey: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
@@ -955,7 +955,7 @@ export const integrationsRouter = router({
   /** Get Twilio SMS configuration for the tenant (masked for security) */
   getTwilioConfig: protectedProcedure
     .query(async ({ ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
@@ -988,7 +988,7 @@ export const integrationsRouter = router({
       isEnabled: z.boolean().default(true),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
@@ -1022,7 +1022,7 @@ export const integrationsRouter = router({
   testSms: protectedProcedure
     .input(z.object({ toNumber: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const { sendSms } = await import("../_core/sms");
       const accountSid = await getIntegrationValue(tenantId, "twilio", "account_sid");
@@ -1044,7 +1044,7 @@ export const integrationsRouter = router({
   listBlastReplyEvents: protectedProcedure
     .input(z.object({ limit: z.number().int().min(1).max(100).default(20) }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });

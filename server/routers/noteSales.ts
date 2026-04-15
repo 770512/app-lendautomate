@@ -8,7 +8,7 @@ import { z } from "zod";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../_core/trpc";
-import { getDb } from "../db";
+import { getDb, requireDb } from "../db";
 import { noteSales, noteSaleLoans, loans } from "../../drizzle/schema";
 import { notifyOwner } from "../_core/notification";
 
@@ -56,7 +56,7 @@ export const noteSalesRouter = router({
       offset: z.number().int().min(0).default(0),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const conditions = [eq(noteSales.tenantId, ctx.user.tenantId!)];
       if (input.status) conditions.push(eq(noteSales.status, input.status));
       return db
@@ -71,7 +71,7 @@ export const noteSalesRouter = router({
   get: protectedProcedure
     .input(z.object({ id: z.number().int() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const [sale] = await db
         .select()
         .from(noteSales)
@@ -94,7 +94,7 @@ export const noteSalesRouter = router({
       loanIds: z.array(z.number().int()).min(1).max(500),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const referenceNumber = generateReferenceNumber();
       const [result] = await db.insert(noteSales).values({
         tenantId: ctx.user.tenantId!,
@@ -143,7 +143,7 @@ export const noteSalesRouter = router({
       notes: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const { id, ...fields } = input;
       const [sale] = await db
         .select()
@@ -166,7 +166,7 @@ export const noteSalesRouter = router({
       toStatus: z.enum(NOTE_SALE_STATUSES),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const [sale] = await db
         .select()
         .from(noteSales)
@@ -196,7 +196,7 @@ export const noteSalesRouter = router({
       loanIds: z.array(z.number().int()).min(1).max(200),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const [sale] = await db
         .select()
         .from(noteSales)
@@ -228,7 +228,7 @@ export const noteSalesRouter = router({
       loanId: z.number().int(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const [sale] = await db
         .select()
         .from(noteSales)
@@ -246,7 +246,7 @@ export const noteSalesRouter = router({
   generatePackageTape: protectedProcedure
     .input(z.object({ id: z.number().int() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const [sale] = await db
         .select()
         .from(noteSales)
@@ -270,7 +270,7 @@ export const noteSalesRouter = router({
   getValidTransitions: protectedProcedure
     .input(z.object({ id: z.number().int() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const [sale] = await db
         .select()
         .from(noteSales)

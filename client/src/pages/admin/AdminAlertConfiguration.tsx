@@ -509,7 +509,7 @@ export function AdminAlertConfiguration() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
-                  {suppressionsQuery.data.map((suppression) => (
+                  {suppressionsQuery.data.map((suppression: any) => (
                     <div
                       key={suppression.id}
                       className="flex items-center justify-between p-3 border rounded-lg"

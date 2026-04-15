@@ -14,23 +14,23 @@ export default function Settings() {
   const [isSaving, setIsSaving] = useState(false);
 
   // Fetch tenant settings
-  const { data: tenantSettings, isLoading } = trpc.tenant.getSettings.useQuery();
+  const { data: tenantSettings, isLoading } = trpc.tenants.getSettings.useQuery();
   
   // Mutations
   const updateProfileMutation = trpc.auth.updateProfile.useMutation({
     onSuccess: () => {
       toast.success("Profile updated successfully");
     },
-    onError: (error) => {
+    onError: (error: any) => {
       toast.error(error.message || "Failed to update profile");
     },
   });
 
-  const updateTenantSettingsMutation = trpc.tenant.updateSettings.useMutation({
+  const updateTenantSettingsMutation = trpc.tenants.updateSettings.useMutation({
     onSuccess: () => {
       toast.success("Settings updated successfully");
     },
-    onError: (error) => {
+    onError: (error: any) => {
       toast.error(error.message || "Failed to update settings");
     },
   });

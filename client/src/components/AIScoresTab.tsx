@@ -399,7 +399,7 @@ export function AIScoresTab({ dealId, borrowerId }: AIScoresTabProps) {
                       Risk Factors
                     </h4>
                     <ul className="space-y-1">
-                      {scores.creditScore.riskFactors.map((factor, idx) => (
+                      {scores.creditScore.riskFactors.map((factor: any, idx: any) => (
                         <li
                           key={idx}
                           className="text-sm text-muted-foreground flex items-start gap-2"

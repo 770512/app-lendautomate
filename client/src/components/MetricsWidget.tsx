@@ -44,7 +44,7 @@ export function MetricsWidget({ compact = false, showTrends = true }: MetricsWid
       },
       {
         label: "Active Deals",
-        value: stats.activeDealCount || 0,
+        value: stats.activeDeals || 0,
         icon: TrendingUp,
         color: "text-blue-600",
         bgColor: "bg-blue-50",
@@ -52,7 +52,7 @@ export function MetricsWidget({ compact = false, showTrends = true }: MetricsWid
       },
       {
         label: "Delinquent Loans",
-        value: stats.delinquentLoanCount || 0,
+        value: stats.delinquentLoans || 0,
         icon: AlertCircle,
         color: "text-red-600",
         bgColor: "bg-red-50",
@@ -60,7 +60,7 @@ export function MetricsWidget({ compact = false, showTrends = true }: MetricsWid
       },
       {
         label: "Pending Reminders",
-        value: stats.pendingReminderCount || 0,
+        value: stats.pendingReminders || 0,
         icon: Clock,
         color: "text-orange-600",
         bgColor: "bg-orange-50",
@@ -114,7 +114,7 @@ export function MetricsWidget({ compact = false, showTrends = true }: MetricsWid
                 <p className="text-xs text-muted-foreground mt-1">
                   {metric.label === "Total AUM" && `${stats.fundCount || 0} active funds`}
                   {metric.label === "Active Deals" && `${stats.pipelineValue ? `$${(stats.pipelineValue / 1000000).toFixed(1)}M pipeline` : "No pipeline"}`}
-                  {metric.label === "Delinquent Loans" && `${stats.delinquentLoanCount ? `${((stats.delinquentLoanCount / (stats.activeLoanCount || 1)) * 100).toFixed(1)}% of portfolio` : "0% of portfolio"}`}
+                  {metric.label === "Delinquent Loans" && `${stats.delinquentLoans ? `${((stats.delinquentLoans / (stats.activeLoanCount || 1)) * 100).toFixed(1)}% of portfolio` : "0% of portfolio"}`}
                   {metric.label === "Pending Reminders" && `${stats.completedReminderCount || 0} completed today`}
                 </p>
               )}

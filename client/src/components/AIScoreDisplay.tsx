@@ -37,12 +37,12 @@ export function AIScoreDisplay({
 
   // Score borrower mutation
   const scoreMutation = trpc.ai.scoreBorrower.useMutation({
-    onSuccess: (data) => {
+    onSuccess: (data: any) => {
       setIsScoring(false);
       onScoreReady?.(data);
       refetch();
     },
-    onError: (error) => {
+    onError: (error: any) => {
       setIsScoring(false);
       console.error('Scoring failed:', error);
     },

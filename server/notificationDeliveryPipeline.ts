@@ -145,7 +145,7 @@ export async function broadcastNotificationToTenant(event: Omit<NotificationEven
 
     // Get all users in tenant
     const users = await db.query.users.findMany({
-      where: (users, { eq }) => eq(users.tenantId, event.tenantId),
+      where: (users: any, { eq }) => eq(users.tenantId, event.tenantId),
       columns: { id: true },
     });
 

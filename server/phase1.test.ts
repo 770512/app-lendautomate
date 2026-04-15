@@ -49,6 +49,9 @@ function makeContext(user: User | null = null): TrpcContext {
 
 // Mock the entire db module
 vi.mock("./db", () => ({
+  getDb: vi.fn().mockResolvedValue(null),
+  requireDb: vi.fn().mockResolvedValue(null),
+  db: null,
   getUserByEmail: vi.fn(),
   getUserById: vi.fn(),
   getUserByOpenId: vi.fn(),

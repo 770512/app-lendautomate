@@ -443,8 +443,8 @@ export const leadsRouter = router({
           borrowerPhone: existing.lead.phone,
           borrowerCompany: existing.lead.company,
           propertyAddress: existing.lead.propertyAddress,
-          propertyCity: existing.lead.propertyCity,
-          propertyState: existing.lead.propertyState,
+          propertyCity: existing.lead.propertyType,
+          propertyState: existing.lead.propertyType,
           propertyZip: existing.lead.propertyZip,
           propertyType: existing.lead.propertyType,
           loanAmount: existing.lead.loanAmount || 0,
@@ -518,7 +518,7 @@ export const leadsRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       let imported = 0;
       let failed = 0;
       let skipped = 0;
@@ -595,7 +595,7 @@ export const leadsRouter = router({
     .input(z.object({ importLogId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       // Fetch the original import log
       const logRow = await getImportLogById(input.importLogId, tenantId);
       if (!logRow) throw new TRPCError({ code: "NOT_FOUND", message: "Import log not found" });

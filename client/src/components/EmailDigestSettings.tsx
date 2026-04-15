@@ -35,7 +35,7 @@ export function EmailDigestSettings() {
     onSuccess: () => {
       toast.success("Digest preferences updated");
     },
-    onError: (error) => {
+    onError: (error: any) => {
       toast.error(error.message || "Failed to update preferences");
     },
   });
@@ -85,7 +85,7 @@ export function EmailDigestSettings() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {frequencyOptions?.map(opt => (
+                {frequencyOptions?.map((opt: any) => (
                   <SelectItem key={opt.value} value={opt.value}>
                     <div>
                       <div className="font-medium">{opt.label}</div>
@@ -109,7 +109,7 @@ export function EmailDigestSettings() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="max-h-[300px]">
-                  {timeOptions?.map(opt => (
+                  {timeOptions?.map((opt: any) => (
                     <SelectItem key={opt.value} value={opt.value}>
                       {opt.label}
                     </SelectItem>

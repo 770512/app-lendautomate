@@ -1,6 +1,6 @@
 import { protectedProcedure } from "../_core/trpc";
 import { z } from "zod";
-import { db } from "../db";
+import { requireDb } from "../db";
 import { TRPCError } from "@trpc/server";
 
 const ActivityFilterSchema = z.object({
@@ -17,10 +17,11 @@ export const mobileActivityRouter = {
   getActivityFeed: protectedProcedure
     .input(ActivityFilterSchema)
     .query(async ({ ctx, input }) => {
+      const db = await requireDb();
       try {
         // Verify deal ownership
         const deal = await db.query.deals.findFirst({
-          where: (deals, { eq, and }) =>
+          where: (deals: any, { eq, and }) =>
             and(
               eq(deals.id, input.dealId),
               eq(deals.tenantId, ctx.user.tenantId)
@@ -39,13 +40,13 @@ export const mobileActivityRouter = {
 
         // Get notes
         const notes = await db.query.dealNotes.findMany({
-          where: (notes, { eq }) => eq(notes.dealId, input.dealId),
-          orderBy: (notes, { desc }) => desc(notes.createdAt),
+          where: (notes: any, { eq }) => eq(notes.dealId, input.dealId),
+          orderBy: (notes: any, { desc }) => desc(notes.createdAt),
           limit: input.limit,
           offset: input.offset,
         });
 
-        notes.forEach((note) => {
+        notes.forEach((note: any) => {
           if (!input.types || input.types.includes("note")) {
             activities.push({
               id: `note-${note.id}`,
@@ -66,13 +67,13 @@ export const mobileActivityRouter = {
 
         // Get documents
         const documents = await db.query.documents.findMany({
-          where: (docs, { eq }) => eq(docs.dealId, input.dealId),
-          orderBy: (docs, { desc }) => desc(docs.uploadedAt),
+          where: (docs: any, { eq }) => eq(docs.dealId, input.dealId),
+          orderBy: (docs: any, { desc }) => desc(docs.uploadedAt),
           limit: input.limit,
           offset: input.offset,
         });
 
-        documents.forEach((doc) => {
+        documents.forEach((doc: any) => {
           if (!input.types || input.types.includes("document")) {
             activities.push({
               id: `doc-${doc.id}`,
@@ -94,13 +95,13 @@ export const mobileActivityRouter = {
 
         // Get status changes
         const statusChanges = await db.query.dealStatusHistory.findMany({
-          where: (history, { eq }) => eq(history.dealId, input.dealId),
-          orderBy: (history, { desc }) => desc(history.changedAt),
+          where: (history: any, { eq }) => eq(history.dealId, input.dealId),
+          orderBy: (history: any, { desc }) => desc(history.changedAt),
           limit: input.limit,
           offset: input.offset,
         });
 
-        statusChanges.forEach((change) => {
+        statusChanges.forEach((change: any) => {
           if (!input.types || input.types.includes("status")) {
             activities.push({
               id: `status-${change.id}`,
@@ -121,13 +122,13 @@ export const mobileActivityRouter = {
 
         // Get condition updates
         const conditionUpdates = await db.query.dealConditionHistory.findMany({
-          where: (history, { eq }) => eq(history.dealId, input.dealId),
-          orderBy: (history, { desc }) => desc(history.updatedAt),
+          where: (history: any, { eq }) => eq(history.dealId, input.dealId),
+          orderBy: (history: any, { desc }) => desc(history.updatedAt),
           limit: input.limit,
           offset: input.offset,
         });
 
-        conditionUpdates.forEach((update) => {
+        conditionUpdates.forEach((update: any) => {
           if (!input.types || input.types.includes("condition")) {
             activities.push({
               id: `condition-${update.id}`,
@@ -168,10 +169,11 @@ export const mobileActivityRouter = {
   getActivitySummary: protectedProcedure
     .input(z.object({ dealId: z.number() }))
     .query(async ({ ctx, input }) => {
+      const db = await requireDb();
       try {
         // Verify deal ownership
         const deal = await db.query.deals.findFirst({
-          where: (deals, { eq, and }) =>
+          where: (deals: any, { eq, and }) =>
             and(
               eq(deals.id, input.dealId),
               eq(deals.tenantId, ctx.user.tenantId)
@@ -187,20 +189,20 @@ export const mobileActivityRouter = {
 
         // Get counts for each activity type
         const notesCount = await db.query.dealNotes.findMany({
-          where: (notes, { eq }) => eq(notes.dealId, input.dealId),
+          where: (notes: any, { eq }) => eq(notes.dealId, input.dealId),
         });
 
         const documentsCount = await db.query.documents.findMany({
-          where: (docs, { eq }) => eq(docs.dealId, input.dealId),
+          where: (docs: any, { eq }) => eq(docs.dealId, input.dealId),
         });
 
         const statusChangesCount = await db.query.dealStatusHistory.findMany({
-          where: (history, { eq }) => eq(history.dealId, input.dealId),
+          where: (history: any, { eq }) => eq(history.dealId, input.dealId),
         });
 
         const conditionUpdatesCount =
           await db.query.dealConditionHistory.findMany({
-            where: (history, { eq }) => eq(history.dealId, input.dealId),
+            where: (history: any, { eq }) => eq(history.dealId, input.dealId),
           });
 
         // Get most recent activity

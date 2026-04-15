@@ -15,7 +15,7 @@ import { storagePut } from "../storage";
 import { notifyInvestorsOfLoanEvent } from "./investorPortal";
 import { triggerDripEnrollments } from "../dripTrigger";
 import { sendPushToLenderUsers } from "../lenderPush";
-import { getDb, stampTenantActivity } from "../db";
+import { getDb, requireDb, stampTenantActivity } from "../db";
 import { getTenantSettings } from "../db";
 import { payoffRequests, loans, users, tenants, tenantSettings, borrowerNotifications, delinquencyNotices, paymentTransactions, deals, loanRiskHistory, lenderNotifications } from "../../drizzle/schema";
 import { inArray, gte } from "drizzle-orm";
@@ -77,7 +77,7 @@ export const servicingRouter = router({
       assignedSV: z.number().int().positive().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
 
       const dealResult = await getDealById(input.dealId, tenantId);
@@ -201,7 +201,7 @@ export const servicingRouter = router({
   getByDealId: protectedProcedure
     .input(z.object({ dealId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
       const loan = await getLoanByDealId(input.dealId, tenantId);
       return { loan: loan ?? null };
@@ -218,7 +218,7 @@ export const servicingRouter = router({
       maturingSoonDays: z.number().int().min(1).max(365).optional(),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       return listLoans(tenantId, input);
     }),
@@ -227,7 +227,7 @@ export const servicingRouter = router({
   get: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const loan = await getLoanById(input.id, tenantId);
@@ -247,7 +247,7 @@ export const servicingRouter = router({
   getSchedule: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const loan = await getLoanById(input.loanId, tenantId);
@@ -271,7 +271,7 @@ export const servicingRouter = router({
       notes: z.string().max(1000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const loan = await getLoanById(input.loanId, tenantId);
@@ -437,7 +437,7 @@ export const servicingRouter = router({
       reason: z.string().min(5).max(500),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const tx = await getTransactionById(input.transactionId, tenantId);
@@ -517,7 +517,7 @@ export const servicingRouter = router({
       returnDate: z.string().datetime(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const tx = await getTransactionById(input.transactionId, tenantId);
@@ -599,7 +599,7 @@ export const servicingRouter = router({
       dueDate: z.string().datetime().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const loan = await getLoanById(input.loanId, tenantId);
@@ -639,7 +639,7 @@ export const servicingRouter = router({
       reason: z.string().min(3).max(500),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const fee = await getLoanFeeById(input.feeId, tenantId);
@@ -681,7 +681,7 @@ export const servicingRouter = router({
       offset: z.number().int().min(0).default(0),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const loan = await getLoanById(input.loanId, tenantId);
@@ -700,7 +700,7 @@ export const servicingRouter = router({
       toDate: z.string().datetime().optional(),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const loan = await getLoanById(input.loanId, tenantId);
@@ -721,7 +721,7 @@ export const servicingRouter = router({
       asOfDate: z.string().datetime(),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const loan = await getLoanById(input.loanId, tenantId);
@@ -764,7 +764,7 @@ export const servicingRouter = router({
   // ── Get Portfolio Stats ──────────────────────────────────────────────────
   getStats: protectedProcedure
     .query(async ({ ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       return getLoanStats(tenantId);
     }),
@@ -799,7 +799,7 @@ export const servicingRouter = router({
   // ── Delinquency Drill-Down ───────────────────────────────────────────────
   getDelinquentItems: protectedProcedure
     .query(async ({ ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
       const [items, settings] = await Promise.all([
         getDelinquentScheduleItems(tenantId),
@@ -820,12 +820,12 @@ export const servicingRouter = router({
       workoutPlan: z.string().max(2000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
       // Verify loan belongs to tenant
       const loan = await getLoanById(input.loanId, tenantId);
       if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
       // Log the notice to the audit table
       await db.insert(delinquencyNotices).values({
@@ -853,9 +853,9 @@ export const servicingRouter = router({
   getDelinquencyNotices: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
       const notices = await db
         .select()
@@ -878,7 +878,7 @@ export const servicingRouter = router({
       })),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
       let sent = 0;
       for (const item of input.loans) {
@@ -899,7 +899,7 @@ export const servicingRouter = router({
   getMaturityAlerts: protectedProcedure
     .input(z.object({ daysAhead: z.number().int().min(1).max(365).default(30) }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
       return getMaturityAlerts(tenantId, input.daysAhead);
     }),
@@ -912,7 +912,7 @@ export const servicingRouter = router({
       reason: z.string().min(5).max(1000),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
 
       const loan = await getLoanById(input.loanId, tenantId);
@@ -982,7 +982,7 @@ export const servicingRouter = router({
 
   // Lightweight delinquent count for sidebar badge
   getDelinquentCount: protectedProcedure.query(async ({ ctx }) => {
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     if (!tenantId) return { count: 0 };
     const stats = await getLoanStats(tenantId);
     return { count: Number(stats?.delinquentLoans ?? 0) };
@@ -990,7 +990,7 @@ export const servicingRouter = router({
 
   // Loans maturing within N days (tenant-configured) — amber badge on Loans sidebar link
   getMaturityCount: protectedProcedure.query(async ({ ctx }) => {
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     if (!tenantId) return { count: 0 };
     const settings = await getTenantSettings(tenantId);
     const maturityAlertDays = settings?.maturityAlertDays ?? 30;
@@ -1000,7 +1000,7 @@ export const servicingRouter = router({
 
   // Maturing loans for Dashboard amber banner — uses tenant's maturityAlertDays setting
   getMaturingLoansForBanner: protectedProcedure.query(async ({ ctx }) => {
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     if (!tenantId) return { loans: [], maturityAlertDays: 30 };
     const settings = await getTenantSettings(tenantId);
     const maturityAlertDays = settings?.maturityAlertDays ?? 30;
@@ -1010,7 +1010,7 @@ export const servicingRouter = router({
 
   // Portfolio status breakdown for the dashboard chart
   portfolioBreakdown: protectedProcedure.query(async ({ ctx }) => {
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
     const rows = await getLoanStatusBreakdown(tenantId);
     return rows.map((r) => ({
@@ -1028,7 +1028,7 @@ export const servicingRouter = router({
       notes: z.string().max(1000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
       const loan = await getLoanById(input.loanId, tenantId);
       if (!loan) throw new TRPCError({ code: 'NOT_FOUND', message: 'Loan not found' });
@@ -1043,7 +1043,7 @@ export const servicingRouter = router({
       const perDiem = (currentPrincipal * annualRate) / 365;
       const totalPayoff = calcPayoffAmount(currentPrincipal, accruedInterest, outstandingFees, 0);
 
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
       const [result] = await db.insert(payoffRequests).values({
         tenantId,
@@ -1073,9 +1073,9 @@ export const servicingRouter = router({
   listPayoffRequests: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
       const rows = await db
         .select()
@@ -1094,9 +1094,9 @@ export const servicingRouter = router({
       offset: z.number().int().min(0).default(0),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
       const conditions: SQL[] = [eq(payoffRequests.tenantId, tenantId)];
       if (input.status) conditions.push(eq(payoffRequests.status, input.status));
@@ -1155,9 +1155,9 @@ export const servicingRouter = router({
       notes: z.string().max(1000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
       const [existing] = await db
         .select()
@@ -1299,7 +1299,7 @@ export const servicingRouter = router({
       notes: z.string().max(1000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const loan = await getLoanById(input.loanId, tenantId);
       if (!loan) throw new TRPCError({ code: "NOT_FOUND" });
@@ -1319,9 +1319,9 @@ export const servicingRouter = router({
   previewPayoffLetterEmail: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const [req] = await db
         .select()
@@ -1368,9 +1368,9 @@ export const servicingRouter = router({
   getPayoffLetterData: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
       const [req] = await db
         .select()
@@ -1388,9 +1388,9 @@ export const servicingRouter = router({
   rescoreLoan: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = await getDb();
+      const db = await requireDb();
 
       const [loan] = await db
         .select({
@@ -1486,9 +1486,9 @@ export const servicingRouter = router({
       assignedSV: z.number().int().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { loanIds, action } = input;
       const owned = await db

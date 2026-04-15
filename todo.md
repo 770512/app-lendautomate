@@ -487,3 +487,52 @@
 - [ ] Fix value mismatch assertions (update expected values)
 - [ ] Fix logic drift assertions (update test data or thresholds)
 - [ ] Target: recover 80+ tests from the 175 remaining skipped
+
+## TypeScript Error Fixes & Integration Tests
+
+### Phase 1: Fix All TypeScript Errors
+- [ ] Analyze and categorize all 2,204 TypeScript errors
+- [ ] Fix webhooks.ts type errors (TS2345)
+- [ ] Fix remaining TypeScript errors across codebase
+- [ ] Verify tsc --noEmit passes with zero errors
+
+### Phase 2: Integration/E2E Tests for Fixed Code Paths
+- [ ] Add integration tests for convertToDeal in leads.ts
+- [ ] Add integration tests for pullReport tenant isolation in creditBureau.ts
+- [ ] Add integration tests for alerts module (createAlert, AlertMonitor)
+- [ ] Add integration tests for rateLimiting enforcement
+- [ ] Add integration tests for emailDigest service
+- [ ] Add integration tests for notification monitoring
+- [ ] Run full test suite and verify all pass
+
+## TypeScript Error Reduction & Integration Tests
+
+### TypeScript Error Fixes (2220 → 1288, 42% reduction)
+- [x] Fix db variable declaration errors (TS2304) — added synchronous `db` export to db.ts
+- [x] Fix import path errors (TS2307) — corrected 11 broken module paths
+- [x] Fix property name mismatches (TS2551) — auto-corrected 38 "did you mean" suggestions
+- [x] Fix nullable tenantId in eq() calls (TS2769) — added non-null assertions across 30 files
+- [x] Fix React UMD global errors (TS2686) — added React imports to 6 client files
+- [x] Fix HmdaLar.tsx FormData type conflict (TS2339) — added HmdaFormData type alias
+- [x] Fix webhooks.ts type errors — rawBody cast, Drizzle insert type narrowing
+- [x] Fix test mock compatibility — updated 19 test files to include requireDb/db exports
+- [x] Fix notifications module index.ts — removed non-existent module exports
+- [x] Create server/types.ts stub for missing PatternPerformanceMetrics type
+- [x] Create client/src/hooks/use-toast.ts wrapper for sonner compatibility
+
+### Remaining TypeScript Errors (1288)
+- [ ] TS2339 (537): Property access on tRPC query results with incomplete type inference
+- [ ] TS2769 (174): Drizzle ORM eq() overload mismatches in complex queries
+- [ ] TS2322 (127): Type assignment mismatches in server procedures
+- [ ] TS2345 (123): Argument type mismatches in complex function calls
+- [ ] Other (327): Various deep type issues across mobile/client components
+
+### Integration Tests
+- [x] Add convertToDeal integration tests (9 tests) — deal creation, audit log, tenant isolation, status validation
+- [x] Add pullReport tenant isolation tests (3 tests) — no tenantId, cross-tenant, hard pull consent
+- [x] Add cross-tenant isolation pattern tests (3 tests) — tenant A vs B, deal scoping, audit scoping
+- [x] All 15 new integration tests passing
+
+### Test Suite Health
+- [x] 506 test files passing, 12,874 tests passing
+- [x] 6 pre-existing file-content assertion failures (not caused by our changes)

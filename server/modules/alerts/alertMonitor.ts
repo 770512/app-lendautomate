@@ -1,4 +1,4 @@
-import { getDb } from "../../db";
+import { requireDb } from "../../db";
 import { alertThresholds, alertLogs, alertSuppressions } from "../../../drizzle/schema";
 import { and, eq, gt, lt } from "drizzle-orm";
 import { logger } from "../../_core/logger";
@@ -23,7 +23,9 @@ export class AlertMonitor {
    * Check cache hit rate against threshold
    */
   static async checkCacheHitRate(tenantId: number): Promise<AlertCheckResult | null> {
+    const db = await requireDb();
     try {
+      const db = await requireDb();
       // Get alert threshold configuration
       const config = await db.query.alertThresholds.findFirst({
         where: eq(alertThresholds.tenantId, tenantId),
@@ -73,7 +75,9 @@ export class AlertMonitor {
    * Check response time P95 against threshold
    */
   static async checkResponseTimeP95(tenantId: number): Promise<AlertCheckResult | null> {
+    const db = await requireDb();
     try {
+      const db = await requireDb();
       // Get alert threshold configuration
       const config = await db.query.alertThresholds.findFirst({
         where: eq(alertThresholds.tenantId, tenantId),
@@ -123,7 +127,9 @@ export class AlertMonitor {
    * Check slow requests against threshold
    */
   static async checkSlowRequests(tenantId: number): Promise<AlertCheckResult | null> {
+    const db = await requireDb();
     try {
+      const db = await requireDb();
       // Get alert threshold configuration
       const config = await db.query.alertThresholds.findFirst({
         where: eq(alertThresholds.tenantId, tenantId),
@@ -176,7 +182,9 @@ export class AlertMonitor {
     tenantId: number,
     alertType: string
   ): Promise<boolean> {
+    const db = await requireDb();
     try {
+      const db = await requireDb();
       // Get alert threshold configuration
       const config = await db.query.alertThresholds.findFirst({
         where: eq(alertThresholds.tenantId, tenantId),
@@ -212,7 +220,9 @@ export class AlertMonitor {
     tenantId: number,
     alertType: string
   ): Promise<boolean> {
+    const db = await requireDb();
     try {
+      const db = await requireDb();
       const now = new Date();
 
       const suppression = await db.query.alertSuppressions.findFirst({
@@ -239,6 +249,7 @@ export class AlertMonitor {
     result: AlertCheckResult
   ): Promise<number> {
     try {
+      const db = await requireDb();
       const [inserted] = await db.insert(alertLogs).values({
         tenantId,
         alertType: result.alertType as any,
@@ -314,7 +325,9 @@ export class AlertMonitor {
     tenantId: number,
     limitMinutes: number = 1440
   ): Promise<any[]> {
+    const db = await requireDb();
     try {
+      const db = await requireDb();
       const cutoffTime = new Date(Date.now() - limitMinutes * 60 * 1000);
 
       const alerts = await db.query.alertLogs.findMany({
@@ -322,7 +335,7 @@ export class AlertMonitor {
           eq(alertLogs.tenantId, tenantId),
           gt(alertLogs.createdAt, cutoffTime)
         ),
-        orderBy: (logs) => [logs.createdAt],
+        orderBy: (logs: any) => [logs.createdAt],
         limit: 100,
       });
 
@@ -346,6 +359,7 @@ export class AlertMonitor {
     slowRequestsAlerts: number;
   }> {
     try {
+      const db = await requireDb();
       const cutoffTime = new Date(Date.now() - 24 * 60 * 60 * 1000); // Last 24 hours
 
       const alerts = await db.query.alertLogs.findMany({
@@ -357,17 +371,17 @@ export class AlertMonitor {
 
       return {
         totalAlerts: alerts.length,
-        criticalAlerts: alerts.filter((a) => a.severity === "critical").length,
-        warningAlerts: alerts.filter((a) => a.severity === "warning").length,
-        infoAlerts: alerts.filter((a) => a.severity === "info").length,
+        criticalAlerts: alerts.filter((a: any) => a.severity === "critical").length,
+        warningAlerts: alerts.filter((a: any) => a.severity === "warning").length,
+        infoAlerts: alerts.filter((a: any) => a.severity === "info").length,
         cacheHitRateAlerts: alerts.filter(
-          (a) => a.alertType === "cache_hit_rate_low"
+          (a: any) => a.alertType === "cache_hit_rate_low"
         ).length,
         responseTimeAlerts: alerts.filter(
-          (a) => a.alertType === "response_time_high"
+          (a: any) => a.alertType === "response_time_high"
         ).length,
         slowRequestsAlerts: alerts.filter(
-          (a) => a.alertType === "slow_requests_high"
+          (a: any) => a.alertType === "slow_requests_high"
         ).length,
       };
     } catch (error) {

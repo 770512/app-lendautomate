@@ -59,7 +59,7 @@ export function NotificationHistory() {
   const { data: searchResults, isLoading } = trpc.notificationHistory.search.useQuery(searchParams);
 
   const exportMutation = trpc.notificationHistory.exportCSV.useMutation({
-    onSuccess: (data) => {
+    onSuccess: (data: any) => {
       // Create download link
       const element = document.createElement("a");
       element.setAttribute("href", `data:text/csv;charset=utf-8,${encodeURIComponent(data.csv)}`);
@@ -70,7 +70,7 @@ export function NotificationHistory() {
       document.body.removeChild(element);
       toast.success("Notifications exported as CSV");
     },
-    onError: (error) => {
+    onError: (error: any) => {
       toast.error(error.message || "Failed to export notifications");
     },
   });

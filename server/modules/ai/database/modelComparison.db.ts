@@ -1,4 +1,4 @@
-import { db } from "../../../db";
+import { db, requireDb } from "../../../db";
 import {
   modelConfigurations,
   modelScores,
@@ -7,7 +7,7 @@ import {
   deals,
   users,
 } from "../../../../drizzle/schema";
-import { eq, and, gte, lte, inArray, desc, asc } from "drizzle-orm";
+import { eq, and, gte, lte, inArray, desc, asc, sql } from "drizzle-orm";
 
 /**
  * Register a new AI model configuration
@@ -26,6 +26,7 @@ export async function registerModel(
     createdBy: number;
   }
 ) {
+  const db = await requireDb();
   const result = await db.insert(modelConfigurations).values({
     tenantId,
     name: data.name,
@@ -53,6 +54,7 @@ export async function listModels(
     isProduction?: boolean;
   }
 ) {
+  const db = await requireDb();
   let query = db
     .select({
       id: modelConfigurations.id,
@@ -163,6 +165,7 @@ export async function recordModelScore(
     executionTimeMs?: number;
   }
 ) {
+  const db = await requireDb();
   return db.insert(modelScores).values({
     tenantId,
     modelId: data.modelId,
@@ -269,6 +272,7 @@ export async function recordModelMetrics(
     notes?: string;
   }
 ) {
+  const db = await requireDb();
   return db.insert(modelMetrics).values({
     tenantId,
     modelId,
@@ -359,6 +363,7 @@ export async function createComparison(
     createdBy: number;
   }
 ) {
+  const db = await requireDb();
   return db.insert(modelComparisons).values({
     tenantId,
     comparisonName: data.comparisonName,
@@ -464,19 +469,20 @@ export async function getModelScoreStats(
     periodEnd?: Date;
   }
 ) {
+  const db = await requireDb();
   let query = db
     .select({
-      totalScores: db.sql<number>`COUNT(*)`.as("totalScores"),
-      avgScore: db.sql<number>`AVG(${modelScores.score})`.as("avgScore"),
-      minScore: db.sql<number>`MIN(${modelScores.score})`.as("minScore"),
-      maxScore: db.sql<number>`MAX(${modelScores.score})`.as("maxScore"),
-      avgConfidence: db.sql<number>`AVG(${modelScores.confidence})`.as("avgConfidence"),
-      lowRiskCount: db.sql<number>`SUM(CASE WHEN ${modelScores.riskRating} = 'low' THEN 1 ELSE 0 END)`.as("lowRiskCount"),
-      mediumRiskCount: db.sql<number>`SUM(CASE WHEN ${modelScores.riskRating} = 'medium' THEN 1 ELSE 0 END)`.as("mediumRiskCount"),
-      highRiskCount: db.sql<number>`SUM(CASE WHEN ${modelScores.riskRating} = 'high' THEN 1 ELSE 0 END)`.as("highRiskCount"),
-      criticalRiskCount: db.sql<number>`SUM(CASE WHEN ${modelScores.riskRating} = 'critical' THEN 1 ELSE 0 END)`.as("criticalRiskCount"),
-      approveCount: db.sql<number>`SUM(CASE WHEN ${modelScores.recommendedAction} = 'approve' THEN 1 ELSE 0 END)`.as("approveCount"),
-      declineCount: db.sql<number>`SUM(CASE WHEN ${modelScores.recommendedAction} = 'decline' THEN 1 ELSE 0 END)`.as("declineCount"),
+      totalScores: sql<number>`COUNT(*)`.as("totalScores"),
+      avgScore: sql<number>`AVG(${modelScores.score})`.as("avgScore"),
+      minScore: sql<number>`MIN(${modelScores.score})`.as("minScore"),
+      maxScore: sql<number>`MAX(${modelScores.score})`.as("maxScore"),
+      avgConfidence: sql<number>`AVG(${modelScores.confidence})`.as("avgConfidence"),
+      lowRiskCount: sql<number>`SUM(CASE WHEN ${modelScores.riskRating} = 'low' THEN 1 ELSE 0 END)`.as("lowRiskCount"),
+      mediumRiskCount: sql<number>`SUM(CASE WHEN ${modelScores.riskRating} = 'medium' THEN 1 ELSE 0 END)`.as("mediumRiskCount"),
+      highRiskCount: sql<number>`SUM(CASE WHEN ${modelScores.riskRating} = 'high' THEN 1 ELSE 0 END)`.as("highRiskCount"),
+      criticalRiskCount: sql<number>`SUM(CASE WHEN ${modelScores.riskRating} = 'critical' THEN 1 ELSE 0 END)`.as("criticalRiskCount"),
+      approveCount: sql<number>`SUM(CASE WHEN ${modelScores.recommendedAction} = 'approve' THEN 1 ELSE 0 END)`.as("approveCount"),
+      declineCount: sql<number>`SUM(CASE WHEN ${modelScores.recommendedAction} = 'decline' THEN 1 ELSE 0 END)`.as("declineCount"),
     })
     .from(modelScores)
     .where(

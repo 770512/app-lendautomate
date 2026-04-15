@@ -44,11 +44,11 @@ async function detectAggregatedFeedback(): Promise<ErrorAggregation[]> {
     if (!db) throw new Error('Database connection failed');
 
     const recentFeedback = await db.query.errorFeedback.findMany({
-      where: (feedback, { gte, and }) =>
+      where: (feedback: any, { gte, and }) =>
         and(
           gte(feedback.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)),
         ),
-      orderBy: (feedback, { desc }) => desc(feedback.createdAt),
+      orderBy: (feedback: any, { desc }) => desc(feedback.createdAt),
     });
 
     // Group by error message

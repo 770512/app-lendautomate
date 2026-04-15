@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
-import { createAuditLog, getTenantSettings, getDb } from "../db";
+import { createAuditLog, getTenantSettings, getDb, requireDb } from "../db";
 import { eligibilityOverrides, underwritingEvaluations, scoringHistory, aiDecisionLog, deals as dealsTable } from "../../drizzle/schema";
 import { RiskAssessmentEngine } from "../modules/ai/core/riskAssessment/engine";
 import { eq, and, inArray, desc as descOrd } from "drizzle-orm";
@@ -212,7 +212,7 @@ export const dealsRouter = router({
       // Auto-assign broker if provided
       if (input.assignedBroker) {
         try {
-          const db2 = await getDb();
+          const db2 = await requireDb();
           if (db2) {
             const { dealBrokerAssignments } = await import("../../drizzle/schema");
             await db2.insert(dealBrokerAssignments).values({
@@ -276,7 +276,7 @@ export const dealsRouter = router({
       const dealIds = result.data.map(d => d.id);
       const uwOutcomeMap: Record<number, string | null> = {};
       if (dealIds.length > 0) {
-        const db2 = await getDb();
+        const db2 = await requireDb();
         const evals = await db2.select({
           dealId: underwritingEvaluations.dealId,
           outcome: underwritingEvaluations.outcome,
@@ -297,7 +297,7 @@ export const dealsRouter = router({
       const uwScoreTrendMap: Record<number, "up" | "down" | "flat"> = {};
       const uwScoreValuesMap: Record<number, [number, number]> = {};
       if (dealIds.length > 0) {
-        const db3 = await getDb();
+        const db3 = await requireDb();
         const scoreRows = await db3.select({
           dealId: scoringHistory.dealId,
           scorePercent: scoringHistory.scorePercent,
@@ -355,7 +355,7 @@ export const dealsRouter = router({
 
       // Sprint 105: auto-advance stage application → review on first open
       if (!result.deal.firstOpenedAt && result.deal.stage === "application") {
-        const db = await getDb();
+        const db = await requireDb();
         const { deals: dealsTable, leadActivities } = await import("../../drizzle/schema");
         await db.update(dealsTable)
           .set({ firstOpenedAt: new Date(), stage: "review" })
@@ -478,7 +478,7 @@ export const dealsRouter = router({
             });
           }
         } else {
-          const db = await getDb();
+          const db = await requireDb();
           if (db) {
             const [approvedKyc] = await db
               .select({ id: kycVerifications.id })
@@ -513,7 +513,7 @@ export const dealsRouter = router({
         // ── Auto-create loan record on funding ────────────────────────────
         (async () => {
           try {
-            const db2 = await getDb();
+            const db2 = await requireDb();
             if (!db2) return;
             const { loans: loansTable, dealBrokerAssignments, brokerCommissions } = await import("../../drizzle/schema");
             const { and: _and, eq: _eq } = await import("drizzle-orm");
@@ -677,7 +677,7 @@ export const dealsRouter = router({
       // ── Notify assigned brokers of stage change ──────────────────────────────
       (async () => {
         try {
-          const db2 = await getDb();
+          const db2 = await requireDb();
           if (!db2) return;
           const [settings] = await db2.select({ brokerSubmissionEmailsEnabled: tenantSettings.brokerSubmissionEmailsEnabled })
             .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
@@ -744,7 +744,7 @@ export const dealsRouter = router({
       if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
       const { deal } = result;
       if (deal.eligibilityStatus !== "ineligible") throw new TRPCError({ code: "BAD_REQUEST", message: "Deal is not ineligible — no override needed" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       await db.insert(eligibilityOverrides).values({
         tenantId,
@@ -776,7 +776,7 @@ export const dealsRouter = router({
     .query(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       const rows = await db.select().from(eligibilityOverrides)
         .where(and(eq(eligibilityOverrides.dealId, input.dealId), eq(eligibilityOverrides.tenantId, tenantId)))
@@ -1283,7 +1283,7 @@ export const dealsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
       const deal = await getDealById(input.dealId, tenantId);
       if (!deal) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
       // Build minimal credit score object from deal fields
@@ -1375,7 +1375,7 @@ export const dealsRouter = router({
     .query(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
       const logs = await db.select().from(aiDecisionLog)
         .where(and(eq(aiDecisionLog.dealId, input.dealId), eq(aiDecisionLog.tenantId, tenantId)))
         .orderBy(descOrd(aiDecisionLog.createdAt))
@@ -1389,7 +1389,7 @@ export const dealsRouter = router({
     .query(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
       const rows = await db.select().from(dealsTable)
         .where(and(inArray(dealsTable.id, input.dealIds), eq(dealsTable.tenantId, tenantId)));
       const escape = (v: unknown) => {
@@ -1441,7 +1441,7 @@ export const dealsRouter = router({
         }
       }
 
-      const db = await getDb();
+      const db = await requireDb();
       // Fetch current stages for undo snapshot
       const before = await db.select({ id: dealsTable.id, stage: dealsTable.stage })
         .from(dealsTable)
@@ -1461,7 +1461,7 @@ export const dealsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
       // Restore each deal to its previous stage
       for (const { id, stage } of input.prevStages) {
         await db.update(dealsTable)
@@ -1503,7 +1503,7 @@ export const dealsRouter = router({
         .join("");
 
       // Persist the request to the database for admin queue tracking
-      const db = await getDb();
+      const db = await requireDb();
       const [inserted] = await db
         .insert(accessRequests)
         .values({

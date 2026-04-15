@@ -20,7 +20,7 @@ export const globalSearchRouter = router({
     )
     .query(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) return { results: [] };
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const q = `%${input.query}%`;
       const db = await getDb();
       if (!db) return { results: [] };

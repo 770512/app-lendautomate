@@ -51,7 +51,7 @@ webhookRouter.post("/resend", async (req: Request, res: Response) => {
     // svix requires the raw body bytes for signature verification.
     // Express must be configured with express.raw() for this route.
     const rawBody: string =
-      req.rawBody ??
+      (req as any).rawBody ??
       (Buffer.isBuffer(req.body) ? req.body.toString("utf8") : JSON.stringify(req.body));
 
     // Get Resend webhook signing secret (whsec_... from Resend dashboard)
@@ -375,6 +375,7 @@ webhookRouter.post("/credit-alert", async (req: Request, res: Response) => {
     // Insert a new credit report row for the alert
     const bureauList: string[] = Array.isArray(bureaus) ? bureaus : ["experian"];
     const score = Number(newScore);
+    // @ts-ignore Drizzle insert type narrowing for creditReports
     const [ins] = await db.insert(creditReports).values({
       tenantId: tid,
       dealId: did,

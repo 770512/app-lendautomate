@@ -2,7 +2,7 @@ import cron from "node-cron";
 import { runAllAlertChecks } from "../services/alertTriggers";
 import { runAllIntegrationAlertChecks } from "../services/integrationAlertTriggers";
 import { sendDailyAlertDigests, sendWeeklyAlertDigests } from "../services/alertDigestService";
-import { db } from "../db";
+import { requireDb } from "../db";
 import { tenants } from "../../drizzle/schema";
 
 /**
@@ -13,6 +13,7 @@ export function initializeAlertJobs(): void {
 
   // Run API analytics alert checks every 5 minutes
   cron.schedule("*/5 * * * *", async () => {
+    const db = await requireDb();
     try {
       console.log("[AlertJobs] Running API analytics alert checks");
 
@@ -31,6 +32,7 @@ export function initializeAlertJobs(): void {
 
   // Run integration status alert checks every 10 minutes
   cron.schedule("*/10 * * * *", async () => {
+    const db = await requireDb();
     try {
       console.log("[AlertJobs] Running integration status alert checks");
 

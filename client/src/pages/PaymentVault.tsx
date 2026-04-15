@@ -558,7 +558,7 @@ export default function PaymentVault() {
                       No charge history yet
                     </TableCell>
                   </TableRow>
-                ) : chargeLogData.logs.map(log => (
+                ) : chargeLogData.logs.map((log: any) => (
                   <TableRow key={log.id}>
                     <TableCell className="text-xs text-muted-foreground whitespace-nowrap">{new Date(log.createdAt).toLocaleString()}</TableCell>
                     <TableCell className="text-sm">{log.vaultId}</TableCell>

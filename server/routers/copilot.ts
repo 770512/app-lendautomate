@@ -8,7 +8,7 @@ import { jwtVerify } from 'jose';
 import { ENV } from '../_core/env';
 import { sendCopilotMessage, generateSuggestedPrompts, type DealContext, type CopilotMessage } from '../services/copilotService';
 import { invokeLLM } from '../_core/llm';
-import { getDb } from '../db';
+import { getDb, requireDb } from '../db';
 import { deals, loans, dealConditions, copilotConversations, copilotExportLogs, users, copilotSearchQueryLog, copilotClickEvent, platformConfig, tenantSettings, dealMemos, loanRiskHistory, leads, lenderNotifications } from '../../drizzle/schema';
 import { getTenantSettings } from '../db';
 import { and, desc, eq, gte, lte, like, or, sql, inArray, count } from 'drizzle-orm';
@@ -37,7 +37,7 @@ export const copilotRouter = router({
     .mutation(async ({ ctx, input }) => {
       await requireModule(ctx, 'copilotAccess');
       try {
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
         // Get deal data
@@ -62,18 +62,18 @@ export const copilotRouter = router({
         const dealContext: DealContext = {
           dealId: deal.id,
           loanNumber: deal.loanNumber || `LN-${deal.id}`,
-          borrowerName: deal.borrowerName || 'Borrower',
+          borrowerName: `${deal.borrowerFirstName ?? ''} ${deal.borrowerLastName ?? ''}`.trim() || 'Borrower',
           borrowerEmail: deal.borrowerEmail,
           loanAmount: deal.loanAmount || 0,
-          loanRate: deal.loanRate || 0,
-          loanTerm: deal.loanTerm || 0,
+          loanRate: deal.interestRate || 0,
+          loanTerm: deal.termMonths || 0,
           propertyAddress: deal.propertyAddress,
           propertyValue: deal.propertyValue,
           dealStage: deal.stage || 'application',
           dealStatus: deal.status || 'active',
           creditScore: deal.creditScore,
-          riskScore: deal.riskScore,
-          underwritingNotes: deal.underwritingNotes,
+          riskScore: deal.aiRiskScore,
+          underwritingNotes: deal.notes,
         };
 
         // Send message to copilot
@@ -114,7 +114,7 @@ export const copilotRouter = router({
     .input(z.object({ dealId: z.number().int() }))
     .query(async ({ ctx, input }) => {
       try {
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
         // Get deal data
@@ -139,17 +139,17 @@ export const copilotRouter = router({
         const dealContext: DealContext = {
           dealId: deal.id,
           loanNumber: deal.loanNumber || `LN-${deal.id}`,
-          borrowerName: deal.borrowerName || 'Borrower',
+          borrowerName: `${deal.borrowerFirstName ?? ''} ${deal.borrowerLastName ?? ''}`.trim() || 'Borrower',
           borrowerEmail: deal.borrowerEmail,
           loanAmount: deal.loanAmount || 0,
-          loanRate: deal.loanRate || 0,
-          loanTerm: deal.loanTerm || 0,
+          loanRate: deal.interestRate || 0,
+          loanTerm: deal.termMonths || 0,
           propertyAddress: deal.propertyAddress,
           propertyValue: deal.propertyValue,
           dealStage: deal.stage || 'application',
           dealStatus: deal.status || 'active',
           creditScore: deal.creditScore,
-          riskScore: deal.riskScore,
+          riskScore: deal.aiRiskScore,
         };
 
         const prompts = generateSuggestedPrompts(dealContext);
@@ -186,7 +186,7 @@ export const copilotRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       try {
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
         const loanRows = await db.select().from(loans).where(eq(loans.id, input.loanId)).limit(1);
@@ -241,7 +241,7 @@ Help draft professional borrower communications when requested.`;
     .input(z.object({ loanId: z.number().int() }))
     .query(async ({ ctx, input }) => {
       try {
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
         const loanRows = await db.select().from(loans).where(eq(loans.id, input.loanId)).limit(1);
@@ -303,7 +303,7 @@ Help draft professional borrower communications when requested.`;
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
 
@@ -350,7 +350,7 @@ Help draft professional borrower communications when requested.`;
     // Returns: { conversation: { id, messages, turnCount, sharedWithTenant, tags, updatedAt, sharedUntil, isPinned }, assignedLoEmail }
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
       const rows = await db
@@ -406,7 +406,7 @@ Help draft professional borrower communications when requested.`;
       notifyRecipient: z.boolean().optional().default(false),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
 
@@ -480,7 +480,7 @@ Help draft professional borrower communications when requested.`;
   getSharedConversations: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
 
@@ -533,7 +533,7 @@ Help draft professional borrower communications when requested.`;
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
 
@@ -641,7 +641,7 @@ Help draft professional borrower communications when requested.`;
       endDate: z.string().optional(),   // ISO date YYYY-MM-DD
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
 
@@ -705,7 +705,7 @@ Help draft professional borrower communications when requested.`;
       })
     )
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
 
@@ -793,7 +793,7 @@ Help draft professional borrower communications when requested.`;
       tags: z.array(z.string().max(30)).max(3),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       const [row] = await db
         .select({ userId: copilotConversations.userId })
@@ -815,7 +815,7 @@ Help draft professional borrower communications when requested.`;
    */
   // getSharedConversationLoanIds: filters by tenantId, sharedWithTenant, excludes own (userId != ctx.user.id)
   getSharedConversationLoanIds: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
     if (!ctx.user.tenantId) return { loanIds: [] as number[], expiryMap: {} as Record<number, string | null>, conversationIdMap: {} as Record<number, number> };
     const rows = await db
@@ -861,7 +861,7 @@ Help draft professional borrower communications when requested.`;
   getPopularTags: protectedProcedure
     .input(z.object({ limit: z.number().int().min(1).max(30).optional().default(10) }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
 
@@ -904,7 +904,7 @@ Help draft professional borrower communications when requested.`;
       tags: z.array(z.string().max(30)).min(1).max(3),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
 
@@ -959,9 +959,9 @@ Help draft professional borrower communications when requested.`;
    * with usage counts.
    */
   getAllTags: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB unavailable' });
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
     const rows = await db
       .select({ tags: copilotConversations.tags })
@@ -985,9 +985,9 @@ Help draft professional borrower communications when requested.`;
   renameTag: protectedProcedure
     .input(z.object({ oldTag: z.string().min(1).max(50), newTag: z.string().min(1).max(50) }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB unavailable' });
       const rows = await db
         .select({ id: copilotConversations.id, tags: copilotConversations.tags })
@@ -1017,9 +1017,9 @@ Help draft professional borrower communications when requested.`;
   deleteTag: protectedProcedure
     .input(z.object({ tag: z.string().min(1).max(50) }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB unavailable' });
       const rows = await db
         .select({ id: copilotConversations.id, tags: copilotConversations.tags })
@@ -1055,9 +1055,9 @@ Help draft professional borrower communications when requested.`;
       })).min(1).max(200),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
-      const db = await getDb();
+      const db = await requireDb();
       const results: { oldTag: string; newTag: string; updated: number; skipped: boolean }[] = [];
       for (const { oldTag, newTag } of input.renames) {
         if (oldTag === newTag) {
@@ -1102,7 +1102,7 @@ Help draft professional borrower communications when requested.`;
       if (input.sourceTag === input.targetTag) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Source and target tags must be different' });
       }
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       // Find all conversations in this tenant that have the sourceTag
       const rows = await db
@@ -1136,9 +1136,9 @@ Help draft professional borrower communications when requested.`;
   bulkDeleteTags: protectedProcedure
     .input(z.object({ tags: z.array(z.string().min(1).max(50)).min(1).max(100) }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB unavailable' });
       const tagsToDelete = new Set(input.tags);
       // Find all conversations in this tenant that have at least one of the tags
@@ -1177,7 +1177,7 @@ Help draft professional borrower communications when requested.`;
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
 
@@ -1230,7 +1230,7 @@ Help draft professional borrower communications when requested.`;
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       let updated = 0;
       let skipped = 0;
 
@@ -1313,7 +1313,7 @@ Help draft professional borrower communications when requested.`;
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const rows = await db
         .select({ id: copilotConversations.id, userId: copilotConversations.userId, tenantId: copilotConversations.tenantId })
         .from(copilotConversations)
@@ -1353,7 +1353,7 @@ Help draft professional borrower communications when requested.`;
       title: z.string().min(1).max(120),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       const conv = await db
         .select({ id: copilotConversations.id, userId: copilotConversations.userId })
@@ -1386,7 +1386,7 @@ Help draft professional borrower communications when requested.`;
       days: z.number().int().min(1).max(365).default(7),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
       const rows = await db
@@ -1419,7 +1419,7 @@ Help draft professional borrower communications when requested.`;
   getAssignedLoEmailForLoan: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { email: null };
       if (!ctx.user.tenantId) return { email: null };
       // loan → dealId → deal.assignedLO → users.email
@@ -1463,7 +1463,7 @@ Help draft professional borrower communications when requested.`;
   renewShareFromToken: publicProcedure
     .input(z.object({ token: z.string().min(1) }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       let conversationId: number;
       let days: number;
@@ -1502,7 +1502,7 @@ Help draft professional borrower communications when requested.`;
       pin: z.boolean(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
       // Update isPinned on all specified conversations belonging to this user
@@ -1524,7 +1524,7 @@ Help draft professional borrower communications when requested.`;
       conversationId: z.number().int().positive(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
       // Only the owner can pin/unpin their conversation
@@ -1551,7 +1551,7 @@ Help draft professional borrower communications when requested.`;
   // getPinnedCount: returns the number of pinned conversations for the current user
   getPinnedCount: protectedProcedure
     .query(async ({ ctx }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) return { pinnedCount: 0 };
       const rows = await db
@@ -1575,7 +1575,7 @@ Help draft professional borrower communications when requested.`;
       resultCount: z.number().int().min(0).default(0),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) return { queryLogId: null };
       const [result] = await db.insert(copilotSearchQueryLog).values({
@@ -1598,7 +1598,7 @@ Help draft professional borrower communications when requested.`;
       resultUrl: z.string().min(1),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) return { success: false };
       await db.insert(copilotClickEvent).values({
@@ -1621,7 +1621,7 @@ Help draft professional borrower communications when requested.`;
       limit: z.number().int().min(1).max(100).default(20),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) return { results: [], totalClicks: 0 };
       const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
@@ -1665,7 +1665,7 @@ Help draft professional borrower communications when requested.`;
       limit: z.number().int().min(1).max(100).default(20),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) return { queries: [], totalSearches: 0 };
       const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
@@ -1702,7 +1702,7 @@ Help draft professional borrower communications when requested.`;
       days: z.number().min(1).max(365).default(7),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       // Check per-tenant override first, then fall back to global platformConfig, then default 5
       let minOccurrences = 5;
       if (ctx.user?.tenantId) {
@@ -1735,24 +1735,24 @@ Help draft professional borrower communications when requested.`;
 
       const alerts = await db
         .select({
-          queryText: copilotSearchQueryLog.queryText,
+          queryText: copilotSearchQueryLog.query,
           occurrences: count(copilotSearchQueryLog.id),
-          lastSeen: sql<string>`MAX(${copilotSearchQueryLog.searchedAt})`,
+          lastSeen: sql<string>`MAX(${copilotSearchQueryLog.createdAt})`,
         })
         .from(copilotSearchQueryLog)
         .where(
           and(
             eq(copilotSearchQueryLog.resultCount, 0),
-            gte(copilotSearchQueryLog.searchedAt, since)
+            gte(copilotSearchQueryLog.createdAt, since)
           )
         )
-        .groupBy(copilotSearchQueryLog.queryText)
+        .groupBy(copilotSearchQueryLog.query)
         .having(sql`COUNT(${copilotSearchQueryLog.id}) >= ${minOccurrences}`)
         .orderBy(desc(sql`COUNT(${copilotSearchQueryLog.id})`));
 
       return {
         alerts: alerts.map(a => ({
-          queryText: a.queryText,
+          queryText: a.query,
           occurrences: Number(a.occurrences),
           lastSeen: a.lastSeen,
         })),
@@ -1763,7 +1763,7 @@ Help draft professional borrower communications when requested.`;
 
   // getSearchHealthSummary: compact 7-day summary for the Super Admin Dashboard widget
   getSearchHealthSummary: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB unavailable' });
 
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
@@ -1772,23 +1772,23 @@ Help draft professional borrower communications when requested.`;
     const [{ total }] = await db
       .select({ total: count() })
       .from(copilotSearchQueryLog)
-      .where(gte(copilotSearchQueryLog.searchedAt, since));
+      .where(gte(copilotSearchQueryLog.createdAt, since));
 
     // Zero-result searches in last 7 days
     const [{ zeroCount }] = await db
       .select({ zeroCount: count() })
       .from(copilotSearchQueryLog)
-      .where(and(eq(copilotSearchQueryLog.resultCount, 0), gte(copilotSearchQueryLog.searchedAt, since)));
+      .where(and(eq(copilotSearchQueryLog.resultCount, 0), gte(copilotSearchQueryLog.createdAt, since)));
 
     // Top knowledge gap (most frequent zero-result query)
     const topGap = await db
       .select({
-        queryText: copilotSearchQueryLog.queryText,
+        queryText: copilotSearchQueryLog.query,
         occurrences: sql<number>`COUNT(${copilotSearchQueryLog.id})`,
       })
       .from(copilotSearchQueryLog)
-      .where(and(eq(copilotSearchQueryLog.resultCount, 0), gte(copilotSearchQueryLog.searchedAt, since)))
-      .groupBy(copilotSearchQueryLog.queryText)
+      .where(and(eq(copilotSearchQueryLog.resultCount, 0), gte(copilotSearchQueryLog.createdAt, since)))
+      .groupBy(copilotSearchQueryLog.query)
       .orderBy(desc(sql`COUNT(${copilotSearchQueryLog.id})`))
       .limit(1);
 
@@ -1809,7 +1809,7 @@ Help draft professional borrower communications when requested.`;
   getSearchHealthTrend: protectedProcedure
     .input(z.object({ days: z.number().int().min(1).max(90).optional().default(7) }).optional())
     .query(async ({ input }) => {
-    const db = await getDb();
+    const db = await requireDb();
     const windowDays = input?.days ?? 7;
     const days: { date: string; rate: number; total: number; zeros: number }[] = [];
     const now = new Date();
@@ -1823,16 +1823,16 @@ Help draft professional borrower communications when requested.`;
         .select({ total: count() })
         .from(copilotSearchQueryLog)
         .where(and(
-          gte(copilotSearchQueryLog.searchedAt, dayStart),
-          lte(copilotSearchQueryLog.searchedAt, dayEnd),
+          gte(copilotSearchQueryLog.createdAt, dayStart),
+          lte(copilotSearchQueryLog.createdAt, dayEnd),
         ));
       const [{ zeros }] = await db
         .select({ zeros: count() })
         .from(copilotSearchQueryLog)
         .where(and(
           eq(copilotSearchQueryLog.resultCount, 0),
-          gte(copilotSearchQueryLog.searchedAt, dayStart),
-          lte(copilotSearchQueryLog.searchedAt, dayEnd),
+          gte(copilotSearchQueryLog.createdAt, dayStart),
+          lte(copilotSearchQueryLog.createdAt, dayEnd),
         ));
       const totalNum = Number(total);
       const zerosNum = Number(zeros);
@@ -1885,7 +1885,7 @@ Help draft professional borrower communications when requested.`;
     )
     .mutation(async ({ ctx, input }) => {
       await requireModule(ctx, 'copilotAccess');
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       // 1. Load the deal
@@ -2069,7 +2069,7 @@ Guidelines:
   getUnderwritingPrompts: protectedProcedure
     .input(z.object({ dealId: z.number().int() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       const [deal] = await db.select({
         stage: deals.stage,
@@ -2124,7 +2124,7 @@ Guidelines:
     .input(z.object({ dealId: z.number().int() }))
     .mutation(async ({ ctx, input }) => {
       await requireModule(ctx, 'copilotAccess');
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       // 1. Load deal
       const [deal] = await db.select().from(deals)
@@ -2371,7 +2371,7 @@ DEAL DATA:
   getDealMemos: protectedProcedure
     .input(z.object({ dealId: z.number() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       const memos = await db
         .select()
@@ -2392,7 +2392,7 @@ DEAL DATA:
       noticeType: z.enum(['first_notice', 'second_notice', 'final_demand', 'workout_proposal']),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       // Fetch loan
@@ -2466,9 +2466,9 @@ The letter should:
   getLoanRiskHistory: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = await getDb();
+      const db = await requireDb();
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
       const history = await db
@@ -2493,9 +2493,9 @@ The letter should:
   rescoreLeadQualification: protectedProcedure
     .input(z.object({ leadId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = await getDb();
+      const db = await requireDb();
 
       const [lead] = await db
         .select()
@@ -2577,9 +2577,9 @@ The letter should:
       noticeType: z.enum(['first_notice', 'second_notice', 'final_demand', 'workout_proposal']).default('first_notice'),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = await getDb();
+      const db = await requireDb();
 
       const results: Array<{ loanId: number; loanNumber: string; borrowerName: string; draftText: string; success: boolean; error?: string }> = [];
 
@@ -2655,7 +2655,7 @@ Write a complete, ready-to-send letter. Include date placeholder [DATE], referen
   // ─── Bulk Re-score Leads (all unscored/active leads for current tenant) ────────
   bulkRescoreLeads: protectedProcedure
     .mutation(async ({ ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
       const { runLeadQualificationScoringCronForTenant } = await import('../lead-qualification-scoring-cron');
       const result = await runLeadQualificationScoringCronForTenant(tenantId);
@@ -2666,9 +2666,9 @@ Write a complete, ready-to-send letter. Include date placeholder [DATE], referen
   getRiskHistoryCSV: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-      const db = await getDb();
+      const db = await requireDb();
       const ninetyDaysAgo = new Date();
       ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
       const history = await db

@@ -1091,7 +1091,7 @@ export const syndicationRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
 
       await db

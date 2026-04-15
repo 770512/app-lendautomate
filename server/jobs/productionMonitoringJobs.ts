@@ -1,5 +1,5 @@
 import cron from "node-cron";
-import { db } from "../db";
+import { requireDb } from "../db";
 import { tenants } from "../../drizzle/schema";
 import {
   checkAllSLACompliance,
@@ -27,6 +27,7 @@ export function initializeProductionMonitoringJobs(): void {
 
   // Run SLA compliance check every 5 minutes
   cron.schedule("*/5 * * * *", async () => {
+    const db = await requireDb();
     try {
       console.log("[ProductionMonitoring] Running SLA compliance check");
 
@@ -61,6 +62,7 @@ export function initializeProductionMonitoringJobs(): void {
 
   // Generate hourly SLA compliance report
   cron.schedule("0 * * * *", async () => {
+    const db = await requireDb();
     try {
       console.log("[ProductionMonitoring] Generating hourly SLA compliance report");
 
@@ -83,6 +85,7 @@ export function initializeProductionMonitoringJobs(): void {
 
   // Generate daily SLA compliance summary
   cron.schedule("0 0 * * *", async () => {
+    const db = await requireDb();
     try {
       console.log("[ProductionMonitoring] Generating daily SLA compliance summary");
 
@@ -122,6 +125,7 @@ ${report.violations.map((v) => `- ${v.message}`).join("\n")}
 
   // Collect metric snapshots every minute
   cron.schedule("* * * * *", async () => {
+    const db = await requireDb();
     try {
       const allTenants = await db.select().from(tenants);
 

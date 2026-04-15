@@ -140,7 +140,7 @@ export default function NativeEnvelopesList({ statusFilter: initialStatusFilter 
     },
     {
       enabled: hasFilters,
-      onSuccess: (data) => {
+      onSuccess: (data: any) => {
         setPages([data.envelopes as EnvelopeRow[]]);
         setOffset(data.envelopes.length);
         setHasMore(data.hasMore ?? false);
@@ -153,7 +153,7 @@ export default function NativeEnvelopesList({ statusFilter: initialStatusFilter 
     { limit: PAGE_SIZE, offset: 0 },
     {
       enabled: !hasFilters,
-      onSuccess: (data) => {
+      onSuccess: (data: any) => {
         setPages([data as EnvelopeRow[]]);
         setOffset(data.length);
         // listEnvelopes doesn't return hasMore — assume more if full page returned

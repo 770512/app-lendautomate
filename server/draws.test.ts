@@ -54,9 +54,7 @@ vi.mock("./_core/email", () => ({
   sendEmail: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("./db", () => ({
-  getDb: vi.fn().mockResolvedValue(null),
-}));
+vi.mock("./db", () => ({ getDb: vi.fn().mockResolvedValue(null), requireDb: vi.fn().mockResolvedValue(null), db: null }));
 
 // ─── Import router after mocks ────────────────────────────────────────────────
 import { appRouter } from "./routers";

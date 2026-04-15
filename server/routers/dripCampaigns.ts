@@ -417,8 +417,8 @@ export const dripCampaignsRouter = router({
           clickRate: pct(totalClicked),
           unsubRate: pct(totalUnsub),
           abSplit: step.abTestRatio != null ? {
-            aVariant: { sent: Number(aData?.sent ?? 0), opened: Number(aData?.opened ?? 0), clicked: Number(aData?.clicked ?? 0), subject: step.subjectLineA },
-            bVariant: { sent: Number(bData?.sent ?? 0), opened: Number(bData?.opened ?? 0), clicked: Number(bData?.clicked ?? 0), subject: step.subjectLineB },
+            aVariant: { sent: Number(aData?.sent ?? 0), opened: Number(aData?.opened ?? 0), clicked: Number(aData?.clicked ?? 0), subject: step.subjectA },
+            bVariant: { sent: Number(bData?.sent ?? 0), opened: Number(bData?.opened ?? 0), clicked: Number(bData?.clicked ?? 0), subject: step.subjectB },
           } : null,
         };
       });

@@ -35,6 +35,20 @@ let _db: ReturnType<typeof drizzle> | null = null;
 let _pool: mysql.Pool | null = null;
 
 /**
+ * Synchronous accessor for the cached database instance.
+ * IMPORTANT: Only use after the database has been initialized via getDb()/requireDb().
+ * This exists for backward compatibility with modules that import { db } from "./db".
+ */
+export const db = new Proxy({} as NonNullable<ReturnType<typeof drizzle>>, {
+  get(_target, prop, receiver) {
+    if (!_db) {
+      throw new Error("Database not initialized. Call getDb() or requireDb() first.");
+    }
+    return Reflect.get(_db, prop, receiver);
+  },
+});
+
+/**
  * Returns a Drizzle ORM instance backed by a properly configured mysql2 connection pool.
  * The pool uses:
  *  - enableKeepAlive + keepAliveInitialDelay to prevent ECONNRESET on idle connections
@@ -72,6 +86,16 @@ export async function getDb() {
     }
   }
   return _db;
+}
+
+/**
+ * Returns a non-null Drizzle ORM instance, throwing if the database is unavailable.
+ * Use this instead of getDb() when you want TypeScript to know the result is never null.
+ */
+export async function requireDb() {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  return db;
 }
 
 // ─────────────────────────────────────────────

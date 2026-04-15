@@ -26,7 +26,7 @@ export function CancellationBanner({ addonKey, moduleName }: CancellationBannerP
     onSuccess: () => {
       toast.success(`${moduleName} subscription reactivated. Your access will continue uninterrupted.`);
       utils.myProducts.getAddonSubscriptions.invalidate();
-      utils.myProducts.myProducts.invalidate();
+      utils.productConfig.getMyProducts.invalidate();
     },
     onError: (e) => toast.error(`Failed to reactivate: ${e.message}`),
   });

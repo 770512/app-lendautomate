@@ -165,7 +165,7 @@ export const docTemplatesRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const rows = await db.select().from(docTemplates)
@@ -184,7 +184,7 @@ export const docTemplatesRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const [row] = await db.select().from(docTemplates)
@@ -208,7 +208,7 @@ export const docTemplatesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       // Extract merge fields used in the template
@@ -247,7 +247,7 @@ export const docTemplatesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const [existing] = await db.select().from(docTemplates)
@@ -277,7 +277,7 @@ export const docTemplatesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       await db.update(docTemplates).set({ isActive: false })
@@ -295,7 +295,7 @@ export const docTemplatesRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const [tmpl] = await db.select().from(docTemplates)
@@ -332,7 +332,7 @@ export const docTemplatesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const [tmpl] = await db.select().from(docTemplates)
@@ -383,7 +383,7 @@ export const docTemplatesRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const conditions = [eq(generatedDocs.tenantId, tenantId)];
@@ -403,7 +403,7 @@ export const docTemplatesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       // Fetch the generated doc
       const [doc] = await db.select().from(generatedDocs)
@@ -509,7 +509,7 @@ export const docTemplatesRouter = router({
   seedDefaultTemplates: protectedProcedure.mutation(async ({ ctx }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
     const DEFAULT_TEMPLATES: Array<{

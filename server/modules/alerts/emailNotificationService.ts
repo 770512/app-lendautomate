@@ -1,4 +1,4 @@
-import { getDb } from "../../db";
+import { requireDb } from "../../db";
 import { alertNotifications, alertLogs, alertThresholds } from "../../../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import { logger } from "../../_core/logger";
@@ -84,7 +84,9 @@ export class EmailNotificationService {
     alertLogId: number,
     alertCheckResult: AlertCheckResult
   ): Promise<void> {
+    const db = await requireDb();
     try {
+      const db = await requireDb();
       // Get alert threshold configuration
       const config = await db.query.alertThresholds.findFirst({
         where: eq(alertThresholds.tenantId, tenantId),
@@ -100,8 +102,8 @@ export class EmailNotificationService {
       // Parse email recipients
       const recipients = config.emailRecipients
         .split(",")
-        .map((email) => email.trim())
-        .filter((email) => email.length > 0);
+        .map((email: any) => email.trim())
+        .filter((email: any) => email.length > 0);
 
       if (recipients.length === 0) {
         logger.warn(
@@ -140,6 +142,7 @@ export class EmailNotificationService {
   private static async createNotificationRecord(
     payload: EmailNotificationPayload
   ): Promise<number> {
+    const db = await requireDb();
     const [result] = await db.insert(alertNotifications).values({
       tenantId: payload.tenantId,
       alertLogId: payload.alertLogId,
@@ -161,6 +164,7 @@ export class EmailNotificationService {
     status: "pending" | "sent" | "failed" | "bounced",
     errorMessage: string | null
   ): Promise<void> {
+    const db = await requireDb();
     await db
       .update(alertNotifications)
       .set({
@@ -322,7 +326,9 @@ Timestamp: ${new Date().toISOString()}
    * Retry failed notifications
    */
   static async retryFailedNotifications(maxRetries: number = 3): Promise<void> {
+    const db = await requireDb();
     try {
+      const db = await requireDb();
       // Get failed notifications that haven't exceeded max retries
       const failedNotifications = await db.query.alertNotifications.findMany({
         where: and(
@@ -334,6 +340,7 @@ Timestamp: ${new Date().toISOString()}
       });
 
       for (const notification of failedNotifications) {
+        const db = await requireDb();
         if (notification.attemptCount >= maxRetries) {
           continue;
         }
@@ -381,19 +388,20 @@ Timestamp: ${new Date().toISOString()}
     bouncedNotifications: number;
   }> {
     try {
+      const db = await requireDb();
       const notifications = await db.query.alertNotifications.findMany({
         where: eq(alertNotifications.tenantId, tenantId),
       });
 
       return {
         totalNotifications: notifications.length,
-        sentNotifications: notifications.filter((n) => n.status === "sent")
+        sentNotifications: notifications.filter((n: any) => n.status === "sent")
           .length,
-        failedNotifications: notifications.filter((n) => n.status === "failed")
+        failedNotifications: notifications.filter((n: any) => n.status === "failed")
           .length,
-        pendingNotifications: notifications.filter((n) => n.status === "pending")
+        pendingNotifications: notifications.filter((n: any) => n.status === "pending")
           .length,
-        bouncedNotifications: notifications.filter((n) => n.status === "bounced")
+        bouncedNotifications: notifications.filter((n: any) => n.status === "bounced")
           .length,
       };
     } catch (error) {

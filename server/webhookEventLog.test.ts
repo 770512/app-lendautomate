@@ -28,14 +28,19 @@ vi.mock("../drizzle/schema", () => ({
   subscriptionPlans: { id: "id", code: "code" },
 }));
 
-vi.mock("../server/db", () => ({
-  getDb: vi.fn().mockResolvedValue({
+vi.mock("../server/db", () => {
+  const mockDbInstance = {
     insert: mockInsert,
     select: mockSelect,
     delete: mockDelete,
     update: mockUpdate,
-  }),
-}));
+  };
+  return {
+    getDb: vi.fn().mockResolvedValue(mockDbInstance),
+    requireDb: vi.fn().mockResolvedValue(mockDbInstance),
+    db: mockDbInstance,
+  };
+});
 
 // ── webhookLogger tests ──────────────────────────────────────────────────────
 describe("webhookLogger", () => {

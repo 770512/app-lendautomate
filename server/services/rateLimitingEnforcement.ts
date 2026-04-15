@@ -1,6 +1,6 @@
 import { getTenantQuota, getTodayUsage, getCurrentMonthUsage } from "../rateLimiting";
 import { createAlert } from "../alerts";
-import { db } from "../db";
+import { requireDb } from "../db";
 import { rateLimitEvents } from "../../drizzle/schema";
 
 /**
@@ -47,13 +47,16 @@ export async function checkDailyRequestQuota(
   tenantId: number,
   userId: number
 ): Promise<{ allowed: boolean; remaining: number; retryAfter?: number }> {
+  const db = await requireDb();
   try {
+    const db = await requireDb();
     const quota = await getTenantQuota(tenantId);
     const todayUsage = await getTodayUsage(tenantId);
 
     const remaining = Math.max(0, (quota.requestsPerDay || 0) - (todayUsage.requestsUsed || 0));
 
     if (remaining <= 0) {
+      const db = await requireDb();
       // Calculate retry-after (seconds until next day)
       const now = new Date();
       const tomorrow = new Date(now);
@@ -109,7 +112,9 @@ export async function checkMonthlyRequestQuota(
   tenantId: number,
   userId: number
 ): Promise<{ allowed: boolean; remaining: number; retryAfter?: number }> {
+  const db = await requireDb();
   try {
+    const db = await requireDb();
     const quota = await getTenantQuota(tenantId);
     const monthlyUsage = await getCurrentMonthUsage(tenantId);
 
@@ -119,6 +124,7 @@ export async function checkMonthlyRequestQuota(
     );
 
     if (remaining <= 0) {
+      const db = await requireDb();
       // Calculate retry-after (seconds until next month)
       const now = new Date();
       const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);

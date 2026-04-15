@@ -11,7 +11,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { eq, and, desc, sql, isNotNull } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
-import { getDb } from "../db";
+import { getDb, requireDb } from "../db";
 import {
   dealScreenings,
   dealDocuments,
@@ -125,7 +125,7 @@ export const dealScreeningRouter = router({
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
 
-      const db = await getDb();
+      const db = await requireDb();
 
       // Verify deal belongs to tenant
       const [deal] = await db
@@ -221,9 +221,9 @@ export const dealScreeningRouter = router({
           ? Math.min(100, Math.max(0, Math.round(parsed.confidenceScore)))
           : null;
 
-        const fieldConfidenceScores = parsed.fieldConfidenceScores && typeof parsed.fieldConfidenceScores === "object"
+        const fieldConfidenceScores = parsed.confidenceScore && typeof parsed.confidenceScore === "object"
           ? Object.fromEntries(
-              Object.entries(parsed.fieldConfidenceScores).map(([k, v]) => [
+              Object.entries(parsed.confidenceScore).map(([k, v]) => [
                 k,
                 typeof v === "number" ? Math.min(100, Math.max(0, Math.round(v as number))) : null,
               ])
@@ -293,7 +293,7 @@ export const dealScreeningRouter = router({
                       description: flag.recommendation ?? `Severity: ${flag.severity}. Detected during AI screening. Please review the Screening tab.`,
                       status: "pending",
                       priority: "critical",
-                      assignedTo: deal.assignedTo ?? null,
+                      assignedTo: deal.assignedLO ?? null,
                       createdBy: (ctx.user as any).id,
                       source: "screening",
                       screeningId,
@@ -309,7 +309,7 @@ export const dealScreeningRouter = router({
                   } as any);
                 } else if (rule.action === "notify_loan_officer") {
                   // Insert an in-app notification for the assigned loan officer
-                  const targetUserId = deal.assignedTo ?? (ctx.user as any).id;
+                  const targetUserId = deal.assignedLO ?? (ctx.user as any).id;
                   const [targetUser] = await db
                     .select({ id: users.id })
                     .from(users)
@@ -378,7 +378,7 @@ export const dealScreeningRouter = router({
     .query(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
       const [screening] = await db
         .select()
         .from(dealScreenings)
@@ -401,7 +401,7 @@ export const dealScreeningRouter = router({
     .query(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
       return db
         .select({
           id: dealScreenings.id,
@@ -429,7 +429,7 @@ export const dealScreeningRouter = router({
   getRiskDashboard: protectedProcedure.query(async ({ ctx }) => {
     const tenantId = (ctx.user as any).tenantId;
     if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-    const db = await getDb();
+    const db = await requireDb();
 
     // Fetch all active deals with financial fields
     const activeDeals = await db

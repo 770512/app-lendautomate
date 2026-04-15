@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
-import { getDb } from "../db";
+import { getDb, requireDb } from "../db";
 import { helpSearchAnalytics } from "../../drizzle/schema";
 import { eq, and, gte, desc, sql, count, isNotNull } from "drizzle-orm";
 import { sendHelpContentGapDigest } from "../help-content-gap-cron";
@@ -23,7 +23,7 @@ export const helpSearchAnalyticsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       await db.insert(helpSearchAnalytics).values({
         tenantId: ctx.user.tenantId,
         userId: ctx.user.id,
@@ -45,7 +45,7 @@ export const helpSearchAnalyticsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       await db.insert(helpSearchAnalytics).values({
         tenantId: ctx.user.tenantId,
         userId: ctx.user.id,
@@ -66,9 +66,9 @@ export const helpSearchAnalyticsRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const since = daysAgoDate(input.days);
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
 
       // Top search queries (by frequency)
       const topQueries = await db

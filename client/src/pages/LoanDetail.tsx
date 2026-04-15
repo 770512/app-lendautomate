@@ -123,7 +123,7 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
     if (accessLogOffset === 0) {
       setAllRows(data.rows);
     } else {
-      setAllRows(prev => [...prev, ...data.rows]);
+      setAllRows((prev: any) => [...prev, ...data.rows]);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
@@ -149,7 +149,7 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
   const [geoCache, setGeoCache] = useState<Map<string, { country: string; city: string; countryCode: string }>>(new Map());
   useEffect(() => {
     if (!rows.length) return;
-    const uniqueIps = [...new Set(rows.map(r => r.ipAddress).filter(Boolean) as string[])];
+    const uniqueIps = [...new Set(rows.map((r: any) => r.ipAddress).filter(Boolean) as string[])];
     uniqueIps.forEach(ip => {
       if (geoCache.has(ip)) return;
       // Skip loopback / private IPs
@@ -220,7 +220,7 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
             >
               <ShieldAlert className="h-3 w-3" />
               {/* Sprint 70: suspiciousCount label — allRows.filter(r => r.ipAddress).length */}
-              Suspicious ({allRows.filter(r => r.ipAddress).length})
+              Suspicious ({allRows.filter((r: any) => r.ipAddress).length})
             </button>
             <Button
               variant="outline"
@@ -252,7 +252,7 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((r) => {
+              {rows.map((r: any) => {
                 const geo = r.ipAddress ? geoCache.get(r.ipAddress) : undefined;
                 return (
                 <TableRow key={r.id}>

@@ -77,7 +77,7 @@ async function resolveRecipient(
       .select({
         borrowerEmail: deals.borrowerEmail,
         borrowerPhone: deals.borrowerPhone,
-        borrowerName: deals.borrowerName,
+        borrowerName: deals.coBorrowerName,
       })
       .from(deals)
       .where(eq(deals.id, entityId))

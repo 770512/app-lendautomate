@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
-import { getDb } from "../db";
+import { getDb, requireDb } from "../db";
 import { lenderPushSubscriptions, lenderNotifications, lenderNotificationDigestPrefs } from "../../drizzle/schema";
 import { eq, and, isNull, desc } from "drizzle-orm";
 import { ENV } from "../_core/env";
@@ -20,7 +20,7 @@ export const lenderPushRouter = router({
       auth: z.string().min(1),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
       // Upsert by endpoint — update keys if already exists
@@ -50,7 +50,7 @@ export const lenderPushRouter = router({
   unsubscribe: protectedProcedure
     .input(z.object({ endpoint: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       await db.delete(lenderPushSubscriptions)
         .where(
           and(
@@ -63,7 +63,7 @@ export const lenderPushRouter = router({
 
   /** Get push preferences for the current user (first subscription found) */
   getPreferences: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     const [sub] = await db
       .select()
       .from(lenderPushSubscriptions)
@@ -84,7 +84,7 @@ export const lenderPushRouter = router({
       quietHoursEnd: z.number().int().min(0).max(23).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const update: Record<string, number> = {};
       if (input.notifyNewDeals !== undefined) update.notifyNewDeals = input.notifyNewDeals ? 1 : 0;
       if (input.notifyLoanPayments !== undefined) update.notifyLoanPayments = input.notifyLoanPayments ? 1 : 0;
@@ -107,7 +107,7 @@ export const lenderPushRouter = router({
 
   /** Send a test push notification to the current user's subscribed devices */
   sendTestNotification: protectedProcedure.mutation(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     const subs = await db
       .select()
       .from(lenderPushSubscriptions)
@@ -135,7 +135,7 @@ export const lenderPushRouter = router({
 
   /** Get unread notification count for the sidebar badge */
   getUnreadNotificationCount: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     const rows = await db
       .select({ id: lenderNotifications.id })
       .from(lenderNotifications)
@@ -150,7 +150,7 @@ export const lenderPushRouter = router({
 
   /** Get last 30 notifications for the current user */
   getNotificationHistory: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     const rows = await db
       .select()
       .from(lenderNotifications)
@@ -164,7 +164,7 @@ export const lenderPushRouter = router({
   markNotificationsRead: protectedProcedure
     .input(z.object({ ids: z.array(z.number()).optional() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const now = new Date();
       if (input.ids && input.ids.length > 0) {
         for (const id of input.ids) {
@@ -188,7 +188,7 @@ export const lenderPushRouter = router({
 
   /** Get the current user's digest preference */
   getDigestPreference: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
     const tenantId = ctx.user.tenantId ?? ctx.user.id;
     const pref = await db
@@ -211,7 +211,7 @@ export const lenderPushRouter = router({
       digestFrequency: z.enum(["daily", "weekly", "disabled"]),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const existing = await db
@@ -240,7 +240,7 @@ export const lenderPushRouter = router({
 
   /** Unsubscribe from digest emails */
   unsubscribeFromDigest: protectedProcedure.mutation(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
     const tenantId = ctx.user.tenantId ?? ctx.user.id;
     await db.update(lenderNotificationDigestPrefs)

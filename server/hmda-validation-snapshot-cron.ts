@@ -7,7 +7,7 @@
  * tab fills in continuously even when no user opens the page that week.
  */
 import cron from "node-cron";
-import { getDb } from "./db";
+import { getDb, requireDb } from "./db";
 import { hmdaData, tenants, hmdaValidationSnapshots, tenantSettings } from "../drizzle/schema";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
@@ -33,7 +33,7 @@ function calcCompleteness(record: Record<string, unknown>): number {
 }
 
 async function runHmdaValidationSnapshot() {
-  const db = await getDb();
+  const db = await requireDb();
   const filingYear = new Date().getFullYear();
 
   // Fetch all tenants

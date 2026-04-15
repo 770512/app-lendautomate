@@ -5,7 +5,7 @@
  * and tracks investor responses (accepted / declined / partial).
  */
 
-import { db } from "../db";
+import { requireDb } from "../db";
 import { sendEmail } from "../_core/email";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -43,6 +43,7 @@ export interface RecordResponseInput {
 export async function detectUnderFundedTranches(
   tenantId: number
 ): Promise<CapitalCallSummary[]> {
+  const db = await requireDb();
   const rows = await db.query<any[]>(
     `SELECT lt.id AS trancheId, lt.loanId, lt.name AS trancheName,
             COALESCE(lt.totalCommitted, 0) AS committed,
@@ -53,7 +54,7 @@ export async function detectUnderFundedTranches(
     [tenantId]
   );
 
-  return rows.map((r) => ({
+  return rows.map((r: any) => ({
     trancheId: r.trancheId,
     loanId: r.loanId,
     trancheName: r.trancheName,
@@ -73,6 +74,7 @@ function generateReferenceCode(trancheId: number): string {
 // ─── Create Capital Call ──────────────────────────────────────────────────────
 
 export async function createCapitalCall(input: CreateCapitalCallInput): Promise<number> {
+  const db = await requireDb();
   const refCode = generateReferenceCode(input.trancheId);
   const now = Date.now();
 
@@ -109,6 +111,7 @@ export async function listCapitalCalls(
     params.push(trancheId);
   }
   sql += ` ORDER BY issuedAt DESC`;
+  const db = await requireDb();
   return db.query<any[]>(sql, params);
 }
 
@@ -118,6 +121,7 @@ export async function getCapitalCall(
   tenantId: number,
   callId: number
 ): Promise<any | null> {
+  const db = await requireDb();
   const rows = await db.query<any[]>(
     `SELECT * FROM tranche_capital_calls WHERE id = ? AND tenantId = ?`,
     [callId, tenantId]
@@ -128,6 +132,7 @@ export async function getCapitalCall(
 // ─── Record Investor Response ─────────────────────────────────────────────────
 
 export async function recordInvestorResponse(input: RecordResponseInput): Promise<number> {
+  const db = await requireDb();
   const now = Date.now();
 
   // Upsert: one response row per investor per call
@@ -176,6 +181,7 @@ export async function listResponses(
   tenantId: number,
   capitalCallId: number
 ): Promise<any[]> {
+  const db = await requireDb();
   return db.query<any[]>(
     `SELECT r.*, ti.name AS investorName
        FROM tranche_capital_call_responses r
@@ -193,6 +199,7 @@ export async function updateCapitalCallStatus(
   callId: number,
   status: "pending" | "partially_funded" | "fully_funded" | "cancelled"
 ): Promise<void> {
+  const db = await requireDb();
   await db.query(
     `UPDATE tranche_capital_calls SET status = ? WHERE id = ? AND tenantId = ?`,
     [status, callId, tenantId]
@@ -222,6 +229,7 @@ export async function recalcCapitalCallStatus(
     status = "pending";
   }
 
+  const db = await requireDb();
   await db.query(
     `UPDATE tranche_capital_calls SET status = ?, totalCommitted = ?, shortfallRemaining = ? WHERE id = ? AND tenantId = ?`,
     [status, totalCommitted, Math.max(0, Number(call.amountCalled) - totalCommitted), callId, tenantId]
@@ -240,6 +248,7 @@ export async function sendCapitalCallNotice(
   if (!call) throw new Error(`Capital call ${callId} not found`);
 
   // Fetch investors for the tranche
+  const db = await requireDb();
   const investors = await db.query<any[]>(
     `SELECT ti.id, ti.name, ti.email, ti.allocationAmount
        FROM trancheInvestors ti

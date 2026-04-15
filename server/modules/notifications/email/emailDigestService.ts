@@ -231,7 +231,7 @@ export async function sendScheduledDigests(digestType: "daily" | "weekly"): Prom
       .select({
         userId: lenderNotificationDigestPrefs.userId,
         tenantId: lenderNotificationDigestPrefs.tenantId,
-        emailDigestFrequency: lenderNotificationDigestPrefs.emailDigestFrequency,
+        emailDigestFrequency: lenderNotificationDigestPrefs.digestFrequency,
       })
       .from(lenderNotificationDigestPrefs)
       .where(eq(lenderNotificationDigestPrefs.emailDigestEnabled, true));

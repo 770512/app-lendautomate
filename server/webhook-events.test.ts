@@ -16,7 +16,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // ── Mock heavy dependencies before any imports ────────────────────────────────
 
-vi.mock("./db", () => ({ getDb: vi.fn() }));
+vi.mock("./db", () => ({ getDb: vi.fn(), requireDb: vi.fn(), db: null }));
 vi.mock("node-cron", () => ({
   default: { schedule: vi.fn() },
   schedule: vi.fn(),

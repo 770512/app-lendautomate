@@ -365,7 +365,7 @@ export default function Loans() {
           {maturingSoon && <span className="ml-1 opacity-80">({maturityAlertDays}d)</span>}
         </button>
         <button
-          onClick={() => { setNoNotice14((v) => !v); setOffset(0); }}
+          onClick={() => { setNoNotice14((v: any) => !v); setOffset(0); }}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
             noNotice14
               ? "bg-rose-600 text-white border-rose-600"

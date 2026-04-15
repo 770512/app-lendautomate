@@ -2,7 +2,7 @@ import { router, protectedProcedure, publicProcedure } from '../_core/trpc';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { createHmac, timingSafeEqual } from 'crypto';
-import { getDb } from '../db';
+import { getDb, requireDb } from '../db';
 import {
   bonusPayrollBatches,
   bonusPayrollItems,
@@ -55,7 +55,7 @@ export const bonusPayoutAutomationRouter = router({
       payrollProvider: z.enum(['adp', 'guidepoint', 'bamboohr', 'rippling', 'manual']).default('manual'),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       // Calculate totals (simplified - would aggregate from bonus records)
@@ -97,7 +97,7 @@ export const bonusPayoutAutomationRouter = router({
       })),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const items = input.bonusItems.map(item => {
@@ -158,7 +158,7 @@ export const bonusPayoutAutomationRouter = router({
       batchId: z.number(),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const batch = await db
@@ -218,7 +218,7 @@ export const bonusPayoutAutomationRouter = router({
       notes: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const batchRow = await db.select().from(bonusPayrollBatches).where(eq(bonusPayrollBatches.id, input.batchId)).limit(1);
@@ -265,7 +265,7 @@ export const bonusPayoutAutomationRouter = router({
       payrollIntegrationId: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       // Update batch status
@@ -299,7 +299,7 @@ export const bonusPayoutAutomationRouter = router({
       batchId: z.number(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const batch = await db
@@ -389,7 +389,7 @@ export const bonusPayoutAutomationRouter = router({
       officerIds: z.array(z.number()).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       // Get all completed bonus items for the year
@@ -460,7 +460,7 @@ export const bonusPayoutAutomationRouter = router({
       officerId: z.number().optional(),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       let query = db
@@ -502,7 +502,7 @@ export const bonusPayoutAutomationRouter = router({
       batchId: z.number(),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const items = await db
@@ -542,7 +542,7 @@ export const bonusPayoutAutomationRouter = router({
       filedDate: z.date().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       await db
@@ -563,7 +563,7 @@ export const bonusPayoutAutomationRouter = router({
       tenantId: z.number(),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const batches = await db
@@ -597,7 +597,7 @@ export const bonusPayoutAutomationRouter = router({
       offset: z.number().default(0),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       let query = db
@@ -648,7 +648,7 @@ export const bonusPayoutAutomationRouter = router({
       signature: z.string().optional(),
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const now = new Date();
@@ -785,7 +785,7 @@ export const bonusPayoutAutomationRouter = router({
       limit: z.number().default(20),
     }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       let q = db
@@ -828,7 +828,7 @@ export const bonusPayoutAutomationRouter = router({
       description: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       // Upsert: insert or update existing secret for this provider+tenant
@@ -876,7 +876,7 @@ export const bonusPayoutAutomationRouter = router({
   getWebhookSecrets: protectedProcedure
     .input(z.object({ tenantId: z.number() }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const secrets = await db
@@ -917,7 +917,7 @@ export const bonusPayoutAutomationRouter = router({
       provider: z.enum(['adp', 'guidepoint', 'bamboohr', 'rippling', 'manual']),
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       await db
@@ -949,7 +949,7 @@ export const bonusPayoutAutomationRouter = router({
       eventType: z.string().default('batch.completed'),
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       // 1. Look up the active secret for this provider+tenant
@@ -1064,7 +1064,7 @@ export const bonusPayoutAutomationRouter = router({
       tenantId: z.number(),
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const MAX_RETRIES = 5;
 
       // Fetch the original log entry

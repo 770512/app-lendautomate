@@ -240,7 +240,7 @@ function DigestSendHistoryPanel({ userId }: { userId: number }) {
   const { data, isLoading, isFetching } = trpc.superAdmin.getDigestSendLog.useQuery(
     { userId, cursor, limit: 20 },
     {
-      onSuccess: (result) => {
+      onSuccess: (result: any) => {
         // Always update totalCount from the latest response (it's the same across pages)
         setTotalCount(result.totalCount);
         if (cursor === undefined) {

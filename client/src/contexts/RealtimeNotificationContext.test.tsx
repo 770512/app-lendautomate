@@ -65,7 +65,7 @@ describe('RealtimeNotificationContext', () => {
     );
 
     // Simulate socket connect
-    const connectHandler = mockSocket.on.mock.calls.find(call => call[0] === 'connect')?.[1];
+    const connectHandler = mockSocket.on.mock.calls.find((call: any) => call[0] === 'connect')?.[1];
     expect(connectHandler).toBeDefined();
     connectHandler?.();
 
@@ -94,7 +94,7 @@ describe('RealtimeNotificationContext', () => {
     );
 
     // Simulate receiving a notification
-    const notificationHandler = mockSocket.on.mock.calls.find(call => call[0] === 'notification:new')?.[1];
+    const notificationHandler = mockSocket.on.mock.calls.find((call: any) => call[0] === 'notification:new')?.[1];
     expect(notificationHandler).toBeDefined();
 
     const testAlert = {
@@ -128,7 +128,7 @@ describe('RealtimeNotificationContext', () => {
       </RealtimeNotificationProvider>
     );
 
-    const notificationHandler = mockSocket.on.mock.calls.find(call => call[0] === 'notification:new')?.[1];
+    const notificationHandler = mockSocket.on.mock.calls.find((call: any) => call[0] === 'notification:new')?.[1];
 
     const criticalAlert = {
       type: 'sync_failed',
@@ -158,7 +158,7 @@ describe('RealtimeNotificationContext', () => {
       </RealtimeNotificationProvider>
     );
 
-    const notificationHandler = mockSocket.on.mock.calls.find(call => call[0] === 'notification:new')?.[1];
+    const notificationHandler = mockSocket.on.mock.calls.find((call: any) => call[0] === 'notification:new')?.[1];
 
     // Add 60 alerts
     for (let i = 0; i < 60; i++) {
@@ -189,7 +189,7 @@ describe('RealtimeNotificationContext', () => {
       </RealtimeNotificationProvider>
     );
 
-    const notificationHandler = mockSocket.on.mock.calls.find(call => call[0] === 'notification:new')?.[1];
+    const notificationHandler = mockSocket.on.mock.calls.find((call: any) => call[0] === 'notification:new')?.[1];
 
     notificationHandler?.({
       type: 'error_rate',
@@ -224,7 +224,7 @@ describe('RealtimeNotificationContext', () => {
       </RealtimeNotificationProvider>
     );
 
-    const notificationHandler = mockSocket.on.mock.calls.find(call => call[0] === 'notification:new')?.[1];
+    const notificationHandler = mockSocket.on.mock.calls.find((call: any) => call[0] === 'notification:new')?.[1];
 
     // Add 3 alerts
     for (let i = 0; i < 3; i++) {
@@ -262,7 +262,7 @@ describe('RealtimeNotificationContext', () => {
     );
 
     // Connect first
-    const connectHandler = mockSocket.on.mock.calls.find(call => call[0] === 'connect')?.[1];
+    const connectHandler = mockSocket.on.mock.calls.find((call: any) => call[0] === 'connect')?.[1];
     connectHandler?.();
 
     await waitFor(() => {
@@ -270,7 +270,7 @@ describe('RealtimeNotificationContext', () => {
     });
 
     // Now disconnect
-    const disconnectHandler = mockSocket.on.mock.calls.find(call => call[0] === 'disconnect')?.[1];
+    const disconnectHandler = mockSocket.on.mock.calls.find((call: any) => call[0] === 'disconnect')?.[1];
     disconnectHandler?.();
 
     await waitFor(() => {
@@ -292,7 +292,7 @@ describe('RealtimeNotificationContext', () => {
       </RealtimeNotificationProvider>
     );
 
-    const errorHandler = mockSocket.on.mock.calls.find(call => call[0] === 'error')?.[1];
+    const errorHandler = mockSocket.on.mock.calls.find((call: any) => call[0] === 'error')?.[1];
     expect(errorHandler).toBeDefined();
 
     errorHandler?.(new Error('Socket error'));
@@ -333,7 +333,7 @@ describe('RealtimeNotificationContext', () => {
       </RealtimeNotificationProvider>
     );
 
-    const notificationHandler = mockSocket.on.mock.calls.find(call => call[0] === 'notification:new')?.[1];
+    const notificationHandler = mockSocket.on.mock.calls.find((call: any) => call[0] === 'notification:new')?.[1];
 
     // Send malformed data
     notificationHandler?.({

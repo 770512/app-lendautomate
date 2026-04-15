@@ -20,7 +20,7 @@ export const fireSubmissionsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED", message: "No tenant context" });
 
       const conditions = [eq(fireSubmissions.tenantId, tenantId)];
@@ -64,7 +64,7 @@ export const fireSubmissionsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED", message: "No tenant context" });
 
       const [row] = await db
@@ -116,7 +116,7 @@ export const fireSubmissionsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED", message: "No tenant context" });
 
       const [result] = await db.insert(fireSubmissions).values({
@@ -153,7 +153,7 @@ export const fireSubmissionsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED", message: "No tenant context" });
 
       // Validate the submission exists and belongs to tenant
@@ -206,7 +206,7 @@ export const fireSubmissionsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED", message: "No tenant context" });
 
       const [existing] = await db
@@ -246,7 +246,7 @@ export const fireSubmissionsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED", message: "No tenant context" });
 
       const rows = await db

@@ -11,6 +11,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // ── Mock DB ──────────────────────────────────────────────────────────────────
 vi.mock("./db", () => ({
   getDb: vi.fn(),
+  requireDb: vi.fn(),
+  db: null,
   listAuditLogs: vi.fn(),
 }));
 

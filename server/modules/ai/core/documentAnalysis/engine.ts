@@ -3,9 +3,9 @@
  * Analyzes financial documents using Claude Vision API
  */
 
-import { invokeLLM } from '~server/_core/llm';
-import { getLLMRateLimiter } from '~server/_core/llmRateLimiter';
-import { getABTestingFramework } from '~server/_core/llmABTesting';
+import { invokeLLM } from '../../../../_core/llm';
+import { getLLMRateLimiter } from '../../../../_core/llmRateLimiter';
+import { getABTestingFramework } from '../../../../_core/llmABTesting';
 import { aiConfig } from '../../config';
 import type { DocumentAnalysisInput, DocumentAnalysisOutput } from '../../types';
 import { BankStatementExtractor } from './extractors/bankStatement';

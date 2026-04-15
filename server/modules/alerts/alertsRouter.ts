@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { publicProcedure, router } from "../../_core/trpc";
-import { getDb } from "../../db";
+import { requireDb } from "../../db";
 import {
   alertThresholds,
   alertLogs,
@@ -19,6 +19,7 @@ export const alertsRouter = router({
    * Get alert threshold configuration for current tenant
    */
   getThresholds: publicProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
     if (!ctx.user?.tenantId) {
       throw new TRPCError({
         code: "UNAUTHORIZED",
@@ -72,6 +73,7 @@ export const alertsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
       if (!ctx.user?.tenantId) {
         throw new TRPCError({
           code: "UNAUTHORIZED",
@@ -85,6 +87,7 @@ export const alertsRouter = router({
       });
 
       if (existing) {
+        const db = await requireDb();
         // Update existing
         await db
           .update(alertThresholds)
@@ -155,6 +158,7 @@ export const alertsRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
+      const db = await requireDb();
       if (!ctx.user?.tenantId) {
         throw new TRPCError({
           code: "UNAUTHORIZED",
@@ -169,7 +173,7 @@ export const alertsRouter = router({
           eq(alertLogs.tenantId, ctx.user.tenantId),
           gt(alertLogs.createdAt, cutoffTime)
         ),
-        orderBy: (logs) => [logs.createdAt],
+        orderBy: (logs: any) => [logs.createdAt],
         limit: input.limit,
       });
 
@@ -214,6 +218,7 @@ export const alertsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
       if (!ctx.user?.tenantId) {
         throw new TRPCError({
           code: "UNAUTHORIZED",
@@ -241,6 +246,7 @@ export const alertsRouter = router({
    * List active alert suppressions
    */
   listSuppressions: publicProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
     if (!ctx.user?.tenantId) {
       throw new TRPCError({
         code: "UNAUTHORIZED",
@@ -256,7 +262,7 @@ export const alertsRouter = router({
         lt(alertSuppressions.startTime, now),
         gt(alertSuppressions.endTime, now)
       ),
-      orderBy: (s) => [s.endTime],
+      orderBy: (s: any) => [s.endTime],
     });
 
     return suppressions;
@@ -268,6 +274,7 @@ export const alertsRouter = router({
   cancelSuppression: publicProcedure
     .input(z.object({ suppressionId: z.number().int() }))
     .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
       if (!ctx.user?.tenantId) {
         throw new TRPCError({
           code: "UNAUTHORIZED",
@@ -300,6 +307,7 @@ export const alertsRouter = router({
   getSuppressionHistory: publicProcedure
     .input(z.object({ limitDays: z.number().int().positive().default(30) }))
     .query(async ({ ctx, input }) => {
+      const db = await requireDb();
       if (!ctx.user?.tenantId) {
         throw new TRPCError({
           code: "UNAUTHORIZED",
@@ -314,7 +322,7 @@ export const alertsRouter = router({
           eq(alertSuppressions.tenantId, ctx.user.tenantId),
           gt(alertSuppressions.createdAt, cutoffTime)
         ),
-        orderBy: (s) => [s.createdAt],
+        orderBy: (s: any) => [s.createdAt],
         limit: 100,
       });
 

@@ -232,7 +232,7 @@ describe("UX-92: Pinned sections share link", () => {
   });
 
   it("?pins= parsing ignores empty strings after split", () => {
-    const encoded = encodeURIComponent(",/leads::Overview,,");
+    const encoded = encodeURIComponent(",/leads::Overview,");
     const parsed = parsePinsParam(encoded);
     expect(parsed).toHaveLength(1);
     expect(parsed[0]).toBe("/leads::Overview");

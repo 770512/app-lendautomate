@@ -140,7 +140,7 @@ export const drawsRouter = router({
   list: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const loan = await getLoanById(input.loanId, tenantId);
       if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
@@ -155,7 +155,7 @@ export const drawsRouter = router({
   getStats: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       return getDrawStats(input.loanId, tenantId);
     }),
@@ -168,7 +168,7 @@ export const drawsRouter = router({
       notes: z.string().max(2000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const loan = await getLoanById(input.loanId, tenantId);
       if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
@@ -224,7 +224,7 @@ export const drawsRouter = router({
   submitForReview: protectedProcedure
     .input(z.object({ drawId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const draw = await getDrawById(input.drawId, tenantId);
       if (!draw) throw new TRPCError({ code: "NOT_FOUND", message: "Draw not found" });
@@ -259,7 +259,7 @@ export const drawsRouter = router({
       inspectorReport: z.string().max(5000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const draw = await getDrawById(input.drawId, tenantId);
       if (!draw) throw new TRPCError({ code: "NOT_FOUND", message: "Draw not found" });
@@ -294,7 +294,7 @@ export const drawsRouter = router({
       notes: z.string().max(2000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const draw = await getDrawById(input.drawId, tenantId);
       if (!draw) throw new TRPCError({ code: "NOT_FOUND", message: "Draw not found" });
@@ -363,7 +363,7 @@ export const drawsRouter = router({
       disbursedDate: z.string().datetime(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const draw = await getDrawById(input.drawId, tenantId);
       if (!draw) throw new TRPCError({ code: "NOT_FOUND", message: "Draw not found" });
@@ -474,7 +474,7 @@ export const drawsRouter = router({
       notes: z.string().max(500).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const draw = await getDrawById(input.drawId, tenantId);
       if (!draw) throw new TRPCError({ code: "NOT_FOUND", message: "Draw not found" });
@@ -505,7 +505,7 @@ export const drawsRouter = router({
   listAttachments: protectedProcedure
     .input(z.object({ drawId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -518,7 +518,7 @@ export const drawsRouter = router({
   deleteAttachment: protectedProcedure
     .input(z.object({ attachmentId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -531,7 +531,7 @@ export const drawsRouter = router({
   listScheduleTemplates: protectedProcedure
     .input(z.object({ loanProductId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -551,7 +551,7 @@ export const drawsRouter = router({
       })),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -582,7 +582,7 @@ export const drawsRouter = router({
   getSuggestedDrawAmount: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) return { suggestedAmount: null, templateLabel: null, drawNumber: null };
@@ -620,7 +620,7 @@ export const drawsRouter = router({
       rejectionReason: z.string().max(2000),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const draw = await getDrawById(input.drawId, tenantId);
       if (!draw) throw new TRPCError({ code: "NOT_FOUND", message: "Draw not found" });
@@ -677,7 +677,7 @@ export const drawsRouter = router({
   // ── Portfolio Disbursement Reportt ───────────────────────────────────────────
   disbursementReport: protectedProcedure
     .query(async ({ ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       const empty = { loans: [], summary: { totalBudget: 0, totalDisbursed: 0, totalHoldback: 0, totalApproved: 0, activeLoanCount: 0, disbursedCount: 0 } };
@@ -768,7 +768,7 @@ export const drawsRouter = router({
   getAgingDraws: protectedProcedure
     .input(z.object({ thresholdDays: z.number().min(1).max(365).default(5) }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) return [];
@@ -819,7 +819,7 @@ export const drawsRouter = router({
   getBudgetVarianceAlerts: protectedProcedure
     .input(z.object({ thresholdPct: z.number().min(1).max(100).optional() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) return [];
@@ -868,7 +868,7 @@ export const drawsRouter = router({
   getStatusHistory: protectedProcedure
     .input(z.object({ drawId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) return [];
@@ -882,7 +882,7 @@ export const drawsRouter = router({
   // ── Draw Comments ────────────────────────────────────────────────────────────
   getMentionableUsers: protectedProcedure
     .query(async ({ ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) return [];
@@ -895,7 +895,7 @@ export const drawsRouter = router({
   listComments: protectedProcedure
     .input(z.object({ drawId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) return [];
@@ -912,7 +912,7 @@ export const drawsRouter = router({
       body: z.string().min(1).max(2000),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -963,7 +963,7 @@ export const drawsRouter = router({
   deleteComment: protectedProcedure
     .input(z.object({ commentId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -977,7 +977,7 @@ export const drawsRouter = router({
   // ── Disbursement report with full status history (for bulk export) ──────────
   disbursementReportWithHistory: protectedProcedure
     .query(async ({ ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) return [];
@@ -1053,7 +1053,7 @@ export const drawsRouter = router({
   // ── Disbursement trend (monthly cumulative per loan) ──────────────────────
   disbursementTrend: protectedProcedure
     .query(async ({ ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) return [];
@@ -1122,7 +1122,7 @@ export const drawsRouter = router({
   addReaction: protectedProcedure
     .input(z.object({ commentId: z.number().int().positive(), drawId: z.number().int().positive(), emoji: z.string().max(10) }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -1148,7 +1148,7 @@ export const drawsRouter = router({
   removeReaction: protectedProcedure
     .input(z.object({ commentId: z.number().int().positive(), emoji: z.string().max(10) }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -1166,7 +1166,7 @@ export const drawsRouter = router({
   listReactions: protectedProcedure
     .input(z.object({ drawId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });

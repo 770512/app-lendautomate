@@ -176,11 +176,11 @@ async function generateScoresForDeal(
     const alertThreshold = defaultSc.alertThresholdPercent !== null && defaultSc.alertThresholdPercent !== undefined
       ? parseFloat(String(defaultSc.alertThresholdPercent))
       : null;
-    if (alertThreshold !== null && scorePercent < alertThreshold && deal.assignedTo) {
+    if (alertThreshold !== null && scorePercent < alertThreshold && deal.assignedLO) {
       try {
         const [loanOfficer] = await db.select({ name: users.name, email: users.email })
           .from(users)
-          .where(eq(users.id, deal.assignedTo))
+          .where(eq(users.id, deal.assignedLO))
           .limit(1);
         if (loanOfficer?.email) {
           await sendEmail({
@@ -384,7 +384,7 @@ export const aiRouter = router({
       borrowerId: z.number().int().min(0).optional(),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       // Check for a recent cached decision (within 24h)
@@ -475,7 +475,7 @@ export const aiRouter = router({
       borrowerId: z.number().int().min(0).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       return generateScoresForDeal(tenantId, input.dealId, ctx.user.id);
     }),
@@ -490,7 +490,7 @@ export const aiRouter = router({
       limit: z.number().int().min(1).max(50).optional().default(20),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -531,7 +531,7 @@ export const aiRouter = router({
   getPortfolioComparison: protectedProcedure
     .input(z.object({ dealId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -606,7 +606,7 @@ export const aiRouter = router({
     .input(z.object({ dealIds: z.array(z.number().int().positive()).max(200) }))
     .query(async ({ ctx, input }) => {
       if (input.dealIds.length === 0) return {};
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });

@@ -12,7 +12,7 @@ import {
   getTopEndpoints,
   generateUpgradeRecommendation,
 } from "../rateLimiting";
-import { db } from "../db";
+import { db, requireDb } from "../db";
 import { upgradeRecommendations } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
 

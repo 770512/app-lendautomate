@@ -14,7 +14,7 @@ import {
   createBorrowerOtp,
   verifyBorrowerOtp,
 } from "../borrower.db";
-import { getDb } from "../db";
+import { getDb, requireDb } from "../db";
 import {
   tenants, tenantSettings, borrowerMessages, borrowerDocRequests, borrowerNotifications, loans,
   borrowerSubmittedDocs, paymentTransactions, payoffRequests, loanModifications, modificationHistory,
@@ -61,7 +61,7 @@ function randomSuffix() {
 export const borrowerRouter = router({
   getDefaultTenant: publicProcedure
     .query(async () => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return null;
       const [tenant] = await db.select({
         id: tenants.id,
@@ -89,7 +89,7 @@ export const borrowerRouter = router({
     }))
     .mutation(async ({ input }) => {
       // Check portal enabled
-      const db = await getDb();
+      const db = await requireDb();
       if (db) {
         const tid = input.tenantId;
         if (tid) {
@@ -124,7 +124,7 @@ export const borrowerRouter = router({
       channel: z.enum(["email", "sms"]).optional().default("email"),
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // Check portal enabled before revealing any loan info
       if (input.tenantId) {
@@ -270,7 +270,7 @@ export const borrowerRouter = router({
       if (!result) {
         // Brute-force detection: count failed attempts in the last 10 minutes
         try {
-          const db = await getDb();
+          const db = await requireDb();
           if (db) {
             const { borrowerOtpCodes: otpTable } = await import("../../drizzle/schema");
             const { and: andBf, eq: eqBf, gte: gteBf, sql: sqlBf, count: countBf } = await import("drizzle-orm");
@@ -382,7 +382,7 @@ export const borrowerRouter = router({
   getSessionExpiry: publicProcedure
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { borrowerSessions: bSessions } = await import("../../drizzle/schema");
       const [row] = await db
@@ -412,7 +412,7 @@ export const borrowerRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const [loan] = await db.select({
         id: loans.id,
@@ -473,7 +473,7 @@ export const borrowerRouter = router({
     }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const [loan] = await db.select({
         currentPrincipal: loans.currentPrincipal,
@@ -509,7 +509,7 @@ export const borrowerRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { totalPaid: 0, totalPrincipalPaid: 0, totalInterestPaid: 0, totalFeesPaid: 0, paymentCount: 0 };
       const rows = await db.select({
         amount: paymentTransactions.amount,
@@ -573,7 +573,7 @@ export const borrowerRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: `File type "${input.mimeType}" is not allowed. Please upload a PDF, JPEG, PNG, or WebP file.` });
       }
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const fileBuffer = Buffer.from(input.fileBase64, "base64");
       const fileKey = `borrower-submitted/${session.tenantId}/${session.loanId}/${randomSuffix()}-${input.fileName}`;
@@ -601,7 +601,7 @@ export const borrowerRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       return db.select().from(borrowerSubmittedDocs)
         .where(and(
@@ -615,7 +615,7 @@ export const borrowerRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       return db.select().from(borrowerDocRequests)
         .where(and(eq(borrowerDocRequests.loanId, session.loanId), eq(borrowerDocRequests.tenantId, session.tenantId)))
@@ -640,7 +640,7 @@ export const borrowerRouter = router({
         });
       }
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const [req] = await db.select({ id: borrowerDocRequests.id })
         .from(borrowerDocRequests)
@@ -661,7 +661,7 @@ export const borrowerRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       return db.select().from(borrowerMessages)
         .where(and(eq(borrowerMessages.loanId, session.loanId), eq(borrowerMessages.tenantId, session.tenantId)))
@@ -672,7 +672,7 @@ export const borrowerRouter = router({
     .input(z.object({ token: z.string(), subject: z.string().max(300).optional(), body: z.string().min(1).max(5000) }))
     .mutation(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const [loan] = await db.select({
         borrowerFirstName: loans.borrowerFirstName,
@@ -707,7 +707,7 @@ export const borrowerRouter = router({
     .input(z.object({ token: z.string(), messageId: z.number().int().positive() }))
     .mutation(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { success: false };
       await db.update(borrowerMessages).set({ isRead: true, readAt: new Date() }).where(and(eq(borrowerMessages.id, input.messageId), eq(borrowerMessages.loanId, session.loanId)));
       return { success: true };
@@ -717,7 +717,7 @@ export const borrowerRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       return db.select().from(borrowerNotifications)
         .where(and(eq(borrowerNotifications.loanId, session.loanId), eq(borrowerNotifications.tenantId, session.tenantId)))
@@ -728,7 +728,7 @@ export const borrowerRouter = router({
     .input(z.object({ token: z.string(), notificationId: z.number().int().positive() }))
     .mutation(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { success: false };
       await db.update(borrowerNotifications).set({ isRead: true, readAt: new Date() }).where(and(eq(borrowerNotifications.id, input.notificationId), eq(borrowerNotifications.loanId, session.loanId)));
       return { success: true };
@@ -739,7 +739,7 @@ export const borrowerRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { count: 0 };
       const { count: countFn } = await import("drizzle-orm");
       const [row] = await db
@@ -756,7 +756,7 @@ export const borrowerRouter = router({
     .input(z.object({ token: z.string() }))
     .mutation(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { success: false };
       await db
         .update(borrowerNotifications)
@@ -773,7 +773,7 @@ export const borrowerRouter = router({
   createDocRequest: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive(), dealId: z.number().int().positive().optional(), documentName: z.string().min(1).max(300), description: z.string().max(2000).optional(), dueDate: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       await db.insert(borrowerDocRequests).values({ loanId: input.loanId, dealId: input.dealId ?? null, tenantId, requestedBy: ctx.user.id, documentName: input.documentName, description: input.description ?? null, dueDate: input.dueDate ? new Date(input.dueDate) : null, status: "pending" });
@@ -786,7 +786,7 @@ export const borrowerRouter = router({
   listDocRequests: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       return db.select().from(borrowerDocRequests).where(and(eq(borrowerDocRequests.loanId, input.loanId), eq(borrowerDocRequests.tenantId, tenantId))).orderBy(desc(borrowerDocRequests.createdAt));
@@ -795,7 +795,7 @@ export const borrowerRouter = router({
   reviewDocRequest: protectedProcedure
     .input(z.object({ requestId: z.number().int().positive(), status: z.enum(["approved", "rejected", "waived"]), reviewNote: z.string().max(1000).optional() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const [req] = await db.select({ id: borrowerDocRequests.id, loanId: borrowerDocRequests.loanId, documentName: borrowerDocRequests.documentName }).from(borrowerDocRequests).where(and(eq(borrowerDocRequests.id, input.requestId), eq(borrowerDocRequests.tenantId, tenantId))).limit(1);
@@ -820,7 +820,7 @@ export const borrowerRouter = router({
   lenderSendMessage: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive(), subject: z.string().max(300).optional(), body: z.string().min(1).max(5000) }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const senderName = ctx.user.name ?? ctx.user.email ?? "Lender";
@@ -852,7 +852,7 @@ export const borrowerRouter = router({
   lenderListMessages: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       return db.select().from(borrowerMessages).where(and(eq(borrowerMessages.loanId, input.loanId), eq(borrowerMessages.tenantId, tenantId))).orderBy(asc(borrowerMessages.createdAt));
@@ -861,7 +861,7 @@ export const borrowerRouter = router({
   lenderMarkMessageRead: protectedProcedure
     .input(z.object({ messageId: z.number().int().positive(), loanId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { success: false };
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       await db.update(borrowerMessages).set({ isRead: true, readAt: new Date() }).where(and(eq(borrowerMessages.id, input.messageId), eq(borrowerMessages.tenantId, tenantId)));
@@ -871,7 +871,7 @@ export const borrowerRouter = router({
   getDownloadUrl: protectedProcedure
     .input(z.object({ requestId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const [req] = await db.select({
@@ -892,7 +892,7 @@ export const borrowerRouter = router({
   getPortalLink: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const [loan] = await db.select({ loanNumber: loans.loanNumber, borrowerFirstName: loans.borrowerFirstName, borrowerLastName: loans.borrowerLastName, borrowerEmail: loans.borrowerEmail }).from(loans).where(and(eq(loans.id, input.loanId), eq(loans.tenantId, tenantId))).limit(1);
@@ -912,7 +912,7 @@ export const borrowerRouter = router({
       origin: z.string().url(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       // Load loan
@@ -958,7 +958,7 @@ export const borrowerRouter = router({
       limit: z.number().int().min(1).max(200).optional().default(50),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const conditions = [eq(borrowerMessages.tenantId, tenantId)];
@@ -992,7 +992,7 @@ export const borrowerRouter = router({
   markAllMessagesRead: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive().optional() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { success: false };
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const conditions = [eq(borrowerMessages.tenantId, tenantId), eq(borrowerMessages.isRead, false)];
@@ -1003,7 +1003,7 @@ export const borrowerRouter = router({
 
   getPortalStats: protectedProcedure
     .query(async ({ ctx }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { activePortals: 0, unreadMessages: 0, pendingDocRequests: 0, recentLogins: 0 };
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const now = new Date();
@@ -1032,7 +1032,7 @@ export const borrowerRouter = router({
   getBranding: publicProcedure
     .input(z.object({ tenantId: z.number().int().positive().optional() }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return null;
       let tenantId = input.tenantId;
       if (!tenantId) {
@@ -1087,7 +1087,7 @@ export const borrowerRouter = router({
       borrowerPortalFooterText: z.string().max(500).nullable().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const update: Record<string, unknown> = {};
@@ -1101,7 +1101,7 @@ export const borrowerRouter = router({
   /** Protected — get the custom domain configuration for the borrower portal. */
   getCustomDomain: protectedProcedure
     .query(async ({ ctx }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const [settings] = await db.select({
@@ -1123,7 +1123,7 @@ export const borrowerRouter = router({
   updateCustomDomain: protectedProcedure
     .input(z.object({ customDomain: z.string().max(253).nullable() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       if (input.customDomain) {
@@ -1147,7 +1147,7 @@ export const borrowerRouter = router({
   /** Protected — verify the custom domain DNS TXT record (simulated for demo). */
   verifyCustomDomain: protectedProcedure
     .mutation(async ({ ctx }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const [settings] = await db.select({
@@ -1175,7 +1175,7 @@ export const borrowerRouter = router({
   // ── Domain Re-verification Check ─────────────────────────────────────────
   recheckCustomDomain: protectedProcedure
     .mutation(async ({ ctx }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const [settings] = await db.select({
@@ -1233,7 +1233,7 @@ export const borrowerRouter = router({
       const ext = input.fileName.split(".").pop() ?? "png";
       const fileKey = `borrower-portal-branding/${tenantId}/logo-${randomSuffix()}.${ext}`;
       const { url } = await storagePut(fileKey, fileBuffer, input.mimeType);
-      const db = await getDb();
+      const db = await requireDb();
       if (db) {
         await db.update(tenantSettings).set({ borrowerPortalLogoUrl: url }).where(eq(tenantSettings.tenantId, tenantId));
       }
@@ -1251,7 +1251,7 @@ export const borrowerRouter = router({
       toTs: z.number().int().optional(),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { rows: [], total: 0, page: input.page, pageSize: input.pageSize };
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const { borrowerAccessLog } = await import("../../drizzle/schema");
@@ -1277,7 +1277,7 @@ export const borrowerRouter = router({
       toTs: z.number().int().optional(),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { csv: "", count: 0 };
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const { borrowerAccessLog } = await import("../../drizzle/schema");
@@ -1317,7 +1317,7 @@ export const borrowerRouter = router({
       offset: z.number().int().min(0).default(0),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { rows: [], hasMore: false };
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const { borrowerAccessLog } = await import("../../drizzle/schema");
@@ -1347,7 +1347,7 @@ export const borrowerRouter = router({
       smsOtpSenderName: z.string().max(200).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const patch: Record<string, unknown> = {};
@@ -1363,7 +1363,7 @@ export const borrowerRouter = router({
 
   getTwilioSettings: protectedProcedure
     .query(async ({ ctx }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return null;
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const [row] = await db.select({
@@ -1380,7 +1380,7 @@ export const borrowerRouter = router({
   purgeOldAccessLog: protectedProcedure
     .input(z.object({ retentionDays: z.number().int().min(1).max(3650).default(90) }).optional())
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { purged: 0 };
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const retentionDays = input?.retentionDays ?? 90;
@@ -1401,7 +1401,7 @@ export const borrowerRouter = router({
   testSendSms: protectedProcedure
     .input(z.object({ toPhone: z.string().min(7).max(20) }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const [row] = await db.select({
@@ -1431,8 +1431,8 @@ export const borrowerRouter = router({
   getBorrowerSubmissions: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ input, ctx }) => {
-      const tenantId = ctx.user.tenantId;
-      const db = await getDb();
+      const tenantId = ctx.user.tenantId!;
+      const db = await requireDb();
       if (!db) return [];
       return db.select().from(borrowerSubmittedDocs)
         .where(and(
@@ -1451,8 +1451,8 @@ export const borrowerRouter = router({
       expiresAt: z.number().int().positive().optional(), // UTC ms timestamp — set when accepting
     }))
     .mutation(async ({ input, ctx }) => {
-      const tenantId = ctx.user.tenantId;
-      const db = await getDb();
+      const tenantId = ctx.user.tenantId!;
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // Verify the doc belongs to this tenant
       const [doc] = await db.select().from(borrowerSubmittedDocs)
@@ -1498,7 +1498,7 @@ export const borrowerRouter = router({
     }))
     .mutation(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // Get loan details for payoff calculation
       const [loan] = await db.select({
@@ -1543,7 +1543,7 @@ export const borrowerRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       return db.select({
         id: payoffRequests.id,
@@ -1571,7 +1571,7 @@ export const borrowerRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       return db.select({
         id: loanModifications.id,
@@ -1603,7 +1603,7 @@ export const borrowerRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       return db.select({
         id: modificationHistory.id,
@@ -1637,7 +1637,7 @@ export const borrowerRouter = router({
     }))
     .mutation(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
 
       // Fetch tenant expiry setting
@@ -1678,7 +1678,7 @@ export const borrowerRouter = router({
       suspiciousOnly: z.boolean().optional().default(false),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { csv: "", count: 0 };
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const { borrowerAccessLog: balTable, tenantSettings: tsTable } = await import("../../drizzle/schema");
@@ -1751,7 +1751,7 @@ export const borrowerRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const [loan] = await db.select({
         id: loans.id,
@@ -2000,7 +2000,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
     }))
     .mutation(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const [inserted] = await db.insert(borrowerSupportRequests).values({
         tenantId: session.tenantId,
@@ -2029,7 +2029,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       return db.select().from(borrowerSupportRequests)
         .where(and(eq(borrowerSupportRequests.loanId, session.loanId), eq(borrowerSupportRequests.tenantId, session.tenantId)))
@@ -2044,7 +2044,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       origin: z.string().url(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
@@ -2079,7 +2079,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
   getSuspiciousLoanIds: protectedProcedure
     .input(z.object({ tenantId: z.number() }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const windowStart = Date.now() - 24 * 60 * 60 * 1000;
       // Read the minimum threshold across both channels from tenantSettings
       const [settings] = await db
@@ -2117,9 +2117,9 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       pageSize: z.number().int().min(1).max(100).default(20),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const offset = (input.page - 1) * input.pageSize;
       const whereClause = input.status === "all"
         ? eq(borrowerSupportRequests.tenantId, tenantId)
@@ -2173,9 +2173,9 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       internalNotes: z.string().max(5000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const now = Date.now();
       await db.update(borrowerSupportRequests)
         .set({
@@ -2202,9 +2202,9 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       origin: z.string().url(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       // Verify request belongs to this tenant
       const [req] = await db.select({
         id: borrowerSupportRequests.id,
@@ -2288,9 +2288,9 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
   getSupportReplies: protectedProcedure
     .input(z.object({ requestId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       return db.select().from(borrowerSupportReplies)
         .where(and(
           eq(borrowerSupportReplies.requestId, input.requestId),
@@ -2303,9 +2303,9 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
   markRepliesSeen: protectedProcedure
     .input(z.object({ requestId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { updated: 0 };
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const now = Date.now();
       const result = await db.update(borrowerSupportReplies)
         .set({ seenAt: now })
@@ -2320,9 +2320,9 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
   // F1: Get SLA settings for current tenant
   getSlaSettings: protectedProcedure
     .query(async ({ ctx }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { slaWarnHours: 24, slaEscalateHours: 72, supportAutoCloseDays: 7 };
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const [s] = await db.select({
         slaWarnHours: tenantSettings.slaWarnHours,
         slaEscalateHours: tenantSettings.slaEscalateHours,
@@ -2339,9 +2339,9 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       supportAutoCloseDays: z.number().int().min(1).max(365),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       await db.update(tenantSettings)
         .set({
           slaWarnHours: input.slaWarnHours,
@@ -2356,9 +2356,9 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
   getStatementHistory: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       return db.select().from(borrowerStatements)
         .where(and(
           eq(borrowerStatements.loanId, input.loanId),
@@ -2373,7 +2373,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       return db.select({
         id: borrowerStatements.id,
@@ -2398,7 +2398,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
     }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { items: [], nextCursor: null };
       const pageSize = input.limit + 1; // fetch one extra to detect next page
       // Map category to eventType prefixes
@@ -2431,9 +2431,9 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       status: z.enum(["all", "open", "in_progress", "resolved", "closed"]).default("all"),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const whereClause = input.status === "all"
         ? eq(borrowerSupportRequests.tenantId, tenantId)
         : and(
@@ -2483,9 +2483,9 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       withinDays: z.number().int().min(1).max(365).default(30),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const now = Date.now();
       const cutoff = now + input.withinDays * 24 * 60 * 60 * 1000;
       const rows = await db.select({
@@ -2523,7 +2523,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
     .mutation(async ({ input }) => {
       const session = await validateBorrowerToken(input.token);
       if (!session) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const categoryMap: Record<string, string[]> = {
@@ -2571,7 +2571,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
     }))
     .mutation(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const now = Date.now();
       const labelMap: Record<string, string> = {
@@ -2631,7 +2631,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       return db.select().from(borrowerPaymentRequests)
         .where(and(
@@ -2647,7 +2647,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { paymentReminders: 1, docExpiryAlerts: 1, supportReplies: 1 };
       const [row] = await db.select().from(borrowerNotificationPrefs)
         .where(and(
@@ -2668,7 +2668,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
     }))
     .mutation(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const now = Date.now();
       const [existing] = await db.select({ id: borrowerNotificationPrefs.id })
@@ -2710,7 +2710,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       offset:   z.number().int().min(0).default(0),
     }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { items: [], total: 0 };
       const conditions: any[] = [eq(borrowerPaymentRequests.tenantId, input.tenantId)];
       if (input.loanId) conditions.push(eq(borrowerPaymentRequests.loanId, input.loanId));
@@ -2736,7 +2736,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       lenderNote: z.string().max(2000).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const statusMap: Record<string, string> = {
         approve:   "approved",
@@ -2851,7 +2851,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       portalUrl:     z.string().url().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const [branding] = await db
         .select({
@@ -2924,7 +2924,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
     }))
     .mutation(async ({ input, ctx }) => {
       if (ctx.user.tenantId !== input.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const [branding] = await db
         .select({
@@ -2999,7 +2999,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
     }))
     .query(async ({ input, ctx }) => {
       if (ctx.user.tenantId !== input.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       // Fetch SLA threshold from tenant settings
       const [settings] = await db
@@ -3035,7 +3035,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       extendHours: z.number().int().min(1).max(72).default(8),
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const { borrowerSessions } = await import("../../drizzle/schema");
       const now = new Date();

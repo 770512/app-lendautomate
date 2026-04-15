@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
-import { getDb } from "../db";
+import { getDb, requireDb } from "../db";
 import { TRPCError } from "@trpc/server";
 import {
   collectionStrategies,
@@ -34,7 +34,7 @@ import {
 
 const strategiesRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
     const tenantId = ctx.user.tenantId ?? ctx.user.id;
     return db
@@ -62,7 +62,7 @@ const strategiesRouter = router({
       requireLegalStage: z.boolean().default(false),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const [result] = await db.insert(collectionStrategies).values({
@@ -93,7 +93,7 @@ const strategiesRouter = router({
       requireLegalStage: z.boolean().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const { id, ...rest } = input;
@@ -107,7 +107,7 @@ const strategiesRouter = router({
   delete: protectedProcedure
     .input(z.object({ id: z.number().int() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       await db
@@ -126,7 +126,7 @@ const casesRouter = router({
       assignedTo: z.number().int().optional(),
     }).optional())
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
@@ -189,7 +189,7 @@ const casesRouter = router({
   get: protectedProcedure
     .input(z.object({ id: z.number().int() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
@@ -261,7 +261,7 @@ const casesRouter = router({
       notes: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
@@ -303,7 +303,7 @@ const casesRouter = router({
       notes: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const { id, ...rest } = input;
@@ -343,7 +343,7 @@ const casesRouter = router({
       outcome: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
@@ -361,7 +361,7 @@ const casesRouter = router({
 
   // Summary stats for dashboard
   summary: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
     const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
@@ -393,7 +393,7 @@ const ptpRouter = router({
       notes: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
@@ -433,7 +433,7 @@ const ptpRouter = router({
       actualDate: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
@@ -469,7 +469,7 @@ const ptpRouter = router({
   listByCaseId: protectedProcedure
     .input(z.object({ caseId: z.number().int() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       return db
@@ -481,7 +481,7 @@ const ptpRouter = router({
 
   // Upcoming PTPs for dashboard widget
   upcoming: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
     const tenantId = ctx.user.tenantId ?? ctx.user.id;
     const today = new Date().toISOString().slice(0, 10);
@@ -516,7 +516,7 @@ const ptpRouter = router({
 const escalationRouter = router({
   preview: protectedProcedure
     .query(async ({ ctx }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
@@ -596,7 +596,7 @@ const activityRouter = router({
   getRecent: protectedProcedure
     .input(z.object({ limit: z.number().min(1).max(100).default(20) }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
@@ -718,7 +718,7 @@ const activityRouter = router({
 // ─── Root collections router ──────────────────────────────────────────────────
 const kpiRouter = router({
   summary: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
     const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
@@ -769,7 +769,7 @@ const kpiRouter = router({
 
 const workloadRouter = router({
   assignees: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
     const tenantId = ctx.user.tenantId ?? ctx.user.id;
     const { computeAssigneeWorkload } = await import("../services/collectionsWorkloadService");
@@ -795,7 +795,7 @@ const workloadRouter = router({
 
   // ── Feature AT: LLM-based workload rebalance suggestion ───────────────────────
   suggestRebalance: protectedProcedure.mutation(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
     const tenantId = ctx.user.tenantId ?? ctx.user.id;
     const { computeAssigneeWorkload } = await import("../services/collectionsWorkloadService");
@@ -846,7 +846,7 @@ const bulkReassignRouter = router({
       assignToUserId: z.number().int().positive(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const { validateBulkReassignInput, buildBulkReassignAuditEntries, computeBulkReassignResult } = await import("../services/collectionsBulkReassignService");
@@ -932,7 +932,7 @@ const bulkReassignRouter = router({
       loanIds: z.array(z.number().int()).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       // Verify assignee belongs to tenant
@@ -972,7 +972,7 @@ const bulkReassignRouter = router({
 
   // Feature AW: List rebalance history
   listRebalanceLog: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
     const tenantId = ctx.user.tenantId ?? ctx.user.id;
     return db
@@ -990,7 +990,7 @@ const calendarRouter = router({
       filter: z.enum(["all", "pending", "kept", "broken"]).default("all"),
     }))
     .query(async ({ input, ctx }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const { buildPtpCalendarEvent, buildIcsCalendar, filterPtpRecords } = await import("../services/ptpCalendarExportService");
@@ -1024,7 +1024,7 @@ const bulkCloseRouter = router({
       resolution: z.string().min(1),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const { computeBulkCollectionsClose } = await import("../services/collectionsBulkCloseService");
       const cases = await db

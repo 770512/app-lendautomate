@@ -63,6 +63,7 @@ vi.mock("./db", () => {
   };
   return {
   getDb: vi.fn().mockResolvedValue(mockDb),
+  requireDb: vi.fn().mockResolvedValue(mockDb),
   upsertUser: vi.fn(),
   getUserByOpenId: vi.fn(),
   getUserById: vi.fn(),

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
-import { getDb, listUsers } from "../db";
+import { getDb, requireDb, listUsers } from "../db";
 import {
   listDealConditions,
   listDealDocuments,
@@ -48,7 +48,7 @@ export const mobileDealsRouter = router({
         throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
       }
 
-      const db = await getDb();
+      const db = await requireDb();
 
       // Map status to stage for database query
       const stageMap: Record<string, string> = {
@@ -225,7 +225,7 @@ export const mobileDealsRouter = router({
       }
 
       // Verify note exists and belongs to user
-      const db = await getDb();
+      const db = await requireDb();
       const note = await db
         .selectDistinct()
         .from(db.raw("deal_notes"))

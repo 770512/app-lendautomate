@@ -281,7 +281,7 @@ export default function AdminComplianceReports() {
             </CardHeader>
             <CardContent>
               <ul className="space-y-3">
-                {report.recommendations.map((rec, index) => (
+                {report.recommendations.map((rec: any, index: any) => (
                   <li key={index} className="flex gap-3 p-3 bg-blue-50 rounded border border-blue-200">
                     <FileText className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
                     <span className="text-sm">{rec}</span>

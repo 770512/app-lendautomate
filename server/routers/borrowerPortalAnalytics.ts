@@ -32,7 +32,7 @@ export const borrowerPortalAnalyticsRouter = router({
       range: z.enum(["7d", "30d", "90d"]).default("30d"),
     }))
     .query(async ({ input, ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
       if (!db) return [];
@@ -78,7 +78,7 @@ export const borrowerPortalAnalyticsRouter = router({
       range: z.enum(["7d", "30d", "90d"]).default("30d"),
     }))
     .query(async ({ input, ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
       if (!db) return [];
@@ -113,7 +113,7 @@ export const borrowerPortalAnalyticsRouter = router({
       range: z.enum(["7d", "30d", "90d"]).default("30d"),
     }))
     .query(async ({ input, ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
       if (!db) return [];
@@ -162,7 +162,7 @@ export const borrowerPortalAnalyticsRouter = router({
       range: z.enum(["7d", "30d", "90d"]).default("30d"),
     }))
     .query(async ({ input, ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
       if (!db) return [];
@@ -189,7 +189,7 @@ export const borrowerPortalAnalyticsRouter = router({
       range: z.enum(["7d", "30d", "90d"]).default("30d"),
     }))
     .query(async ({ input, ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
       if (!db) return { totalLogins: 0, uniqueBorrowers: 0, openTickets: 0, docsSubmitted: 0, activeLoans: 0, darkBorrowers: 0, totalActiveBorrowers: 0, totalDocsSubmitted: 0 };
@@ -239,7 +239,7 @@ export const borrowerPortalAnalyticsRouter = router({
       range: z.enum(["7d", "30d", "90d"]).default("30d"),
     }))
     .query(async ({ input, ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
       if (!db) return [];
@@ -273,7 +273,7 @@ export const borrowerPortalAnalyticsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) return [];
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const days = RANGE_DAYS[input.range] ?? 30;
       const since = Date.now() - days * 86_400_000;
       // Fetch all re-engagement emails sent in the window
@@ -338,7 +338,7 @@ export const borrowerPortalAnalyticsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) return [];
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const since90 = Date.now() - 90 * 86_400_000;
       const rows = await db
         .select({

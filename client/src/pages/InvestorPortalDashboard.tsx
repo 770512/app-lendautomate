@@ -240,13 +240,13 @@ export default function InvestorPortalDashboard() {
     { investorId: me?.id ?? 0 },
     { enabled: !!token && !!me?.id && activeTab === "tranches" }
   );
-  const { data: trancheNotifPrefs, refetch: refetchTranchePrefs } = trpc.investorPortal.getNotificationPreferences.useQuery(
+  const { data: trancheNotifPrefs, refetch: refetchTranchePrefs } = trpc.investorPortal.getNotificationPrefs.useQuery(
     { investorId: me?.id ?? 0 },
     { enabled: !!token && !!me?.id && activeTab === "tranches" }
   );
-  const updateTrancheNotifPrefsMutation = trpc.investorPortal.updateNotificationPreferences.useMutation({
+  const updateTrancheNotifPrefsMutation = trpc.investorPortal.updateNotificationPrefs.useMutation({
     onSuccess: () => { toast.success("Notification preferences saved"); refetchTranchePrefs(); },
-    onError: (e) => toast.error(e.message),
+    onError: (e: any) => toast.error(e.message),
   });
 
   const { data: notifPrefs, refetch: refetchPrefs } = trpc.investorPortal.getNotificationPrefs.useQuery(
@@ -390,7 +390,7 @@ export default function InvestorPortalDashboard() {
     },
     {
       enabled: !!token && activeTab === "statement",
-      onSuccess: (data) => {
+      onSuccess: (data: any) => {
         if (historyOffset === 0) {
           setAllHistory(data.history);
         } else {
@@ -524,7 +524,7 @@ export default function InvestorPortalDashboard() {
     {
       enabled: !!token && !isOffline,
       retry: false,
-      onSuccess: (data) => {
+      onSuccess: (data: any) => {
         if (token && isOfflineCacheSupported()) {
           cachePortalData(token, data).catch(() => {});
         }
@@ -1509,7 +1509,7 @@ export default function InvestorPortalDashboard() {
                 <p className="text-slate-400 text-sm">No fund subscriptions found.</p>
               ) : (
                 <div className="space-y-3">
-                  {fundNotifPrefsData.funds.map((f) => {
+                  {fundNotifPrefsData.funds.map((f: any) => {
                     const snoozedUntil = f.prefs?.snoozedUntil ? new Date(f.prefs.snoozedUntil) : null;
                     const isSnoozed = snoozedUntil && snoozedUntil > new Date();
                     return (

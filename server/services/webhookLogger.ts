@@ -3,7 +3,7 @@
  * Records every incoming Stripe webhook event to the stripe_webhook_events table
  * for debugging and audit purposes.
  */
-import { getDb } from "../db";
+import { getDb, requireDb } from "../db";
 import { stripeWebhookEvents } from "../../drizzle/schema";
 
 export type WebhookStatus = "processed" | "failed" | "skipped";
@@ -14,7 +14,7 @@ export async function logWebhookEvent(
   error?: string,
 ): Promise<void> {
   try {
-    const db = await getDb();
+    const db = await requireDb();
     await db.insert(stripeWebhookEvents).values({
       stripeEventId: event.id,
       eventType: event.type,

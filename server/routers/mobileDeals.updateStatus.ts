@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { protectedProcedure } from '../_core/trpc';
-import { db } from '../db';
+import { requireDb } from "../db";
 import { eq, and } from 'drizzle-orm';
 import { deals } from '../../drizzle/schema';
 
@@ -13,10 +13,11 @@ const updateStatusSchema = z.object({
 export const updateStatusProcedure = protectedProcedure
   .input(updateStatusSchema)
   .mutation(async ({ ctx, input }) => {
+    const db = await requireDb();
     try {
       const { dealId, status, notes } = input;
       const userId = ctx.user.id;
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
 
       // Verify deal belongs to user's tenant
       const deal = await db.query.deals.findFirst({

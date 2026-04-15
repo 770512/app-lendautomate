@@ -176,7 +176,7 @@ export const loanModificationsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
 
       const tenantIdStr = String(tenantId);
@@ -223,7 +223,7 @@ export const loanModificationsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
 
       const tenantIdStr = String(tenantId);
@@ -313,7 +313,7 @@ export const loanModificationsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
 
       const tenantIdStr = String(tenantId);
@@ -429,7 +429,7 @@ export const loanModificationsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
 
       const tenantIdStr = String(tenantId);
@@ -511,7 +511,7 @@ export const loanModificationsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
 
       const rows = await db
@@ -537,7 +537,7 @@ export const loanModificationsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
 
       const tenantIdStr = String(tenantId);
@@ -588,7 +588,7 @@ export const loanModificationsRouter = router({
   getPendingCount: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     if (!tenantId) return { count: 0 };
     const tenantIdStr = String(tenantId);
     const rows = await db
@@ -607,7 +607,7 @@ export const loanModificationsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
       const tenantIdStr = String(tenantId);
       const approverName = ctx.user.name ?? ctx.user.email ?? 'Unknown';
@@ -698,7 +698,7 @@ export const loanModificationsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
       const tenantIdStr = String(tenantId);
       const extenderName = ctx.user.name ?? ctx.user.email ?? 'Unknown';
@@ -756,7 +756,7 @@ export const loanModificationsRouter = router({
 
             if (loanRow?.borrowerEmail) {
               const borrowerName = `${loanRow.borrowerFirstName ?? ''} ${loanRow.borrowerLastName ?? ''}`.trim() || 'Borrower';
-              const typeLabel = (mod.modificationType ?? 'Modification').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+              const typeLabel = (mod.modificationType ?? 'Modification').replace(/_/g, ' ').replace(/\b\w/g, (c: any) => c.toUpperCase());
               const newDeadline = newExpiresAt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
               await sendEmail({
                 to: loanRow.borrowerEmail,
@@ -800,7 +800,7 @@ export const loanModificationsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
 
       const rows = await db
@@ -827,7 +827,7 @@ export const loanModificationsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
 
       const rows = await db
@@ -865,7 +865,7 @@ export const loanModificationsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
       const tenantIdStr = String(tenantId);
       const actorName = ctx.user.name ?? ctx.user.email ?? 'Unknown';

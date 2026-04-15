@@ -18,7 +18,7 @@ import {
   logInvestorAccess,
 } from "../investorPortal.db";
 import { getInvestorPortalData, listInvestors } from "../funds.db";
-import { getDb } from "../db";
+import { getDb, requireDb } from "../db";
 import { tenants, tenantSettings, investorSessions, investorDocuments, investorNotifications, taxForms, fundLoans, investorSubscriptions, investors, capitalCalls, capitalCallResponses, loans, distributions, distributionAllocations, investorPasskeys, investorWebAuthnChallenges } from "../../drizzle/schema";
 import { eq, and, desc, inArray, isNull, SQL, gte, lte } from "drizzle-orm";
 import { sendEmail } from "../_core/email";
@@ -87,7 +87,7 @@ export const investorPortalRouter = router({
    * without knowing the tenantId upfront.
    */
   getDefaultTenant: publicProcedure.query(async () => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) return null;
     const [tenant] = await db
       .select({ id: tenants.id, name: tenants.name, logoUrl: tenants.logoUrl, primaryColor: tenants.primaryColor })
@@ -111,7 +111,7 @@ export const investorPortalRouter = router({
       domain: z.string().optional(), // pass window.location.hostname for custom domain resolution
     }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return null;
       let tenantId = input.tenantId;
       // 1. Try to resolve by custom domain first
@@ -139,7 +139,7 @@ export const investorPortalRouter = router({
       })
     )
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       // Resolve tenantId
@@ -244,7 +244,7 @@ export const investorPortalRouter = router({
       // TypeScript narrowing: result is now { investorId, tenantId }
       const successResult = result as { investorId: number; tenantId: number };
       // Create session
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const token = crypto.randomBytes(48).toString("hex");
@@ -350,7 +350,7 @@ export const investorPortalRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const update: Record<string, unknown> = {};
@@ -374,7 +374,7 @@ export const investorPortalRouter = router({
     .input(z.object({ token: z.string(), taxYear: z.number().int().optional() }))
     .query(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const subs = await db
         .select({ fundId: investorSubscriptions.fundId })
@@ -409,7 +409,7 @@ export const investorPortalRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       return db
         .select()
@@ -431,7 +431,7 @@ export const investorPortalRouter = router({
     }))
     .mutation(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const buffer = Buffer.from(input.base64Content, "base64");
       const suffix = crypto.randomBytes(6).toString("hex");
@@ -461,7 +461,7 @@ export const investorPortalRouter = router({
     .input(z.object({ token: z.string(), documentId: z.number().int().positive() }))
     .mutation(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const [doc] = await db
         .select()
@@ -486,7 +486,7 @@ export const investorPortalRouter = router({
     }))
     .query(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId!;
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const baseWhere = eq(investorDocuments.tenantId, tenantId);
       const statusWhere = input.status !== "all" ? eq(investorDocuments.status, input.status) : undefined;
@@ -522,7 +522,7 @@ export const investorPortalRouter = router({
     .input(z.object({ investorId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId!;
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       return db
         .select()
@@ -542,7 +542,7 @@ export const investorPortalRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId!;
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       await db
         .update(investorDocuments)
@@ -568,7 +568,7 @@ export const investorPortalRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const [row] = await db
         .select({
@@ -597,7 +597,7 @@ export const investorPortalRouter = router({
     }))
     .mutation(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { token: _t, ...prefs } = input;
       const update: Record<string, unknown> = {};
@@ -626,7 +626,7 @@ export const investorPortalRouter = router({
     }))
     .query(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const from = input.fromDate ? new Date(input.fromDate) : new Date(new Date().getFullYear(), 0, 1);
@@ -723,7 +723,7 @@ export const investorPortalRouter = router({
     }))
     .mutation(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       // Verify the response belongs to this investor
@@ -763,9 +763,9 @@ export const investorPortalRouter = router({
       origin: z.string().url(), // frontend passes window.location.origin
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       const [investor] = await db
@@ -832,7 +832,7 @@ export const investorPortalRouter = router({
     }))
     .mutation(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const from = input.fromDate ? new Date(input.fromDate) : new Date(new Date().getFullYear(), 0, 1);
       const to = input.toDate ? new Date(input.toDate) : new Date();
@@ -971,7 +971,7 @@ export const investorPortalRouter = router({
     }))
     .mutation(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const from = input.fromDate ? new Date(input.fromDate) : new Date(new Date().getFullYear(), 0, 1);
@@ -1126,7 +1126,7 @@ export const investorPortalRouter = router({
     }))
     .query(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // Build dynamic where conditions
       const conditions: SQL[] = [
@@ -1158,7 +1158,7 @@ export const investorPortalRouter = router({
     }))
     .mutation(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const [record] = await db
         .select()
@@ -1200,7 +1200,7 @@ export const investorPortalRouter = router({
       notifyNavUpdates: z.boolean().optional(),
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { investor, params } = await requireInvestorSession(input.token);
       // Upsert: delete existing endpoint for this investor then insert fresh
@@ -1230,7 +1230,7 @@ export const investorPortalRouter = router({
       endpoint: z.string(),
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { investor } = await requireInvestorSession(input.token);
       await db.delete(investorPushSubscriptions).where(
@@ -1246,7 +1246,7 @@ export const investorPortalRouter = router({
   getPushPreferences: publicProcedure
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { investor } = await requireInvestorSession(input.token);
       const subs = await db.select({
@@ -1273,7 +1273,7 @@ export const investorPortalRouter = router({
       quietHoursEnd: z.number().int().min(0).max(23).optional(),
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { investor } = await requireInvestorSession(input.token);
       const update: Record<string, unknown> = {};
@@ -1300,7 +1300,7 @@ export const investorPortalRouter = router({
   passkeyRegisterChallenge: publicProcedure
     .input(z.object({ token: z.string() }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const investor = await validateInvestorToken(input.token);
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       // Generate a cryptographically random challenge
@@ -1345,7 +1345,7 @@ export const investorPortalRouter = router({
       transports: z.array(z.string()).optional(),
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const investor = await validateInvestorToken(input.token);
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       // Verify a pending registration challenge exists
@@ -1384,7 +1384,7 @@ export const investorPortalRouter = router({
   passkeyAuthChallenge: publicProcedure
     .input(z.object({ email: z.string().email(), tenantDomain: z.string().optional() }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const investor = await getInvestorByEmail(input.email, input.tenantDomain);
       if (!investor) throw new TRPCError({ code: "NOT_FOUND", message: "No account found for this email" });
       // Check they have at least one passkey
@@ -1433,7 +1433,7 @@ export const investorPortalRouter = router({
       rememberMe: z.boolean().optional(),
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const investor = await getInvestorByEmail(input.email, input.tenantDomain);
       if (!investor) throw new TRPCError({ code: "NOT_FOUND", message: "No account found" });
       // Find the passkey
@@ -1526,7 +1526,7 @@ export const investorPortalRouter = router({
   listPasskeys: publicProcedure
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const investor = await validateInvestorToken(input.token);
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       const passkeys = await db.select({
@@ -1545,7 +1545,7 @@ export const investorPortalRouter = router({
   deletePasskey: publicProcedure
     .input(z.object({ token: z.string(), passkeyId: z.number() }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const investor = await validateInvestorToken(input.token);
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       await db.delete(investorPasskeys).where(
@@ -1567,7 +1567,7 @@ export const investorPortalRouter = router({
       offset: z.number().min(0).default(0),
     }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const investor = await validateInvestorToken(input.token);
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       const rows = await db.select()
@@ -1583,7 +1583,7 @@ export const investorPortalRouter = router({
   getUnreadNotificationCount: publicProcedure
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const investor = await validateInvestorToken(input.token);
       if (!investor) return { count: 0 };
       const rows = await db
@@ -1605,7 +1605,7 @@ export const investorPortalRouter = router({
       ids: z.array(z.number()).optional(),
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const investor = await validateInvestorToken(input.token);
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       const now = new Date();
@@ -1636,7 +1636,7 @@ export const investorPortalRouter = router({
   getFundNotificationPrefs: publicProcedure
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const session = await db.select().from(investorSessions)
         .where(eq(investorSessions.token, input.token)).limit(1);
       if (!session.length) throw new TRPCError({ code: "UNAUTHORIZED" });
@@ -1655,7 +1655,7 @@ export const investorPortalRouter = router({
       notifyNavUpdates: z.boolean().optional(),
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const session = await db.select().from(investorSessions)
         .where(eq(investorSessions.token, input.token)).limit(1);
       if (!session.length) throw new TRPCError({ code: "UNAUTHORIZED" });
@@ -1691,7 +1691,7 @@ export const investorPortalRouter = router({
       days: z.union([z.literal(7), z.literal(30)]),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const investor = await db
         .select({ id: investorSessions.investorId, tenantId: investorSessions.tenantId })
         .from(investorSessions)
@@ -1716,7 +1716,7 @@ export const investorPortalRouter = router({
   clearFundSnooze: protectedProcedure
     .input(z.object({ token: z.string(), fundId: z.number().int() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const investor = await db
         .select({ id: investorSessions.investorId })
         .from(investorSessions)
@@ -1742,7 +1742,7 @@ export const investorPortalRouter = router({
       days: z.union([z.literal(7), z.literal(30)]),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const investor = await db
         .select({ id: investorSessions.investorId, tenantId: investorSessions.tenantId })
         .from(investorSessions)
@@ -1785,7 +1785,7 @@ export const investorPortalRouter = router({
   clearAllFundSnoozes: protectedProcedure
     .input(z.object({ token: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const investor = await db
         .select({ id: investorSessions.investorId })
         .from(investorSessions)
@@ -1814,9 +1814,9 @@ export const investorPortalRouter = router({
       toDate: z.string(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const from = new Date(input.fromDate);
       const to = new Date(input.toDate);
@@ -1910,9 +1910,9 @@ export const investorPortalRouter = router({
   getBulkStatementJob: protectedProcedure
     .input(z.object({ jobId: z.number().int().positive() }))
     .query(async ({ input, ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const [job] = await db.select()
         .from(bulkStatementJobs)
@@ -1927,7 +1927,7 @@ export const investorPortalRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // Find all tranche slots for this investor
       const slots = await db
@@ -1995,7 +1995,7 @@ export const investorPortalRouter = router({
     }))
     .mutation(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // Validate the call exists and belongs to a tranche this investor is in
       const [call] = await db.select().from(trancheCapitalCalls).where(eq(trancheCapitalCalls.id, input.capitalCallId));
@@ -2169,7 +2169,7 @@ export async function notifyInvestorsOfLoanEvent(params: {
   borrowerName: string;
   loanAmount: number;
 }) {
-  const db = await getDb();
+  const db = await requireDb();
   if (!db) return;
   const fundLoanRows = await db
     .select({ fundId: fundLoans.fundId })
@@ -2258,7 +2258,7 @@ export const investorNotificationSoundRouter = router({
   getPreference: protectedProcedure
     .input(z.object({ investorId: z.number() }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
 
       const investor = await db
@@ -2287,7 +2287,7 @@ export const investorNotificationSoundRouter = router({
       soundType: z.enum(["default", "chime", "bell", "alert"]),
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
 
       await db
@@ -2319,7 +2319,7 @@ export const investorNotificationSoundRouter = router({
   getMyTranchePositions: protectedProcedure
     .input(z.object({ investorId: z.number().int() }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const mySlots = await db
@@ -2370,7 +2370,7 @@ export const investorNotificationSoundRouter = router({
       months: z.number().int().min(1).max(360).default(12),
     }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const [slot] = await db
@@ -2407,7 +2407,7 @@ export const investorNotificationSoundRouter = router({
       investorId: z.number().int(),
     }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const [slot] = await db
         .select({ notificationPreferences: trancheInvestors.notificationPreferences })
@@ -2431,7 +2431,7 @@ export const investorNotificationSoundRouter = router({
       }
       // Feature AU: Check if the token has been revoked (investor already responded)
       try {
-        const db = await getDb();
+        const db = await requireDb();
         if (db) {
           const { isCapitalCallTokenRevoked } = await import("../services/capitalCallTokenRevocationService");
           // Check canonical revocation record for this (callId, investorId) pair

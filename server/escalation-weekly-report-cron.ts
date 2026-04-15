@@ -9,7 +9,7 @@
  *  4. Email all admin users of that tenant
  */
 import cron from "node-cron";
-import { getDb } from "./db";
+import { getDb, requireDb } from "./db";
 import {
   tenants,
   users,
@@ -53,7 +53,7 @@ export function startEscalationWeeklyReportCron(): void {
 // ── Main runner ───────────────────────────────────────────────────────────────
 
 async function runEscalationWeeklyReport(): Promise<void> {
-  const db = await getDb();
+  const db = await requireDb();
   const reportDate = new Date();
 
   // 1. Load all active tenants
@@ -112,7 +112,7 @@ async function runReportForTenant(
   }
 
   // 2. Load strategies for these cases
-  const strategyIds = [...new Set(openCases.map(c => c.strategyId).filter(Boolean))] as number[];
+  const strategyIds = [...new Set(openCases.map((c: any) => c.strategyId).filter(Boolean))] as number[];
   const strategies = strategyIds.length > 0
     ? await db
         .select({
@@ -125,10 +125,10 @@ async function runReportForTenant(
         .where(inArray(collectionStrategies.id, strategyIds))
     : [];
 
-  const strategyMap = new Map(strategies.map(s => [s.id, s]));
+  const strategyMap = new Map(strategies.map((s: any) => [s.id, s]));
 
   // 3. Load loan numbers and borrower names
-  const loanIds = [...new Set(openCases.map(c => c.loanId))];
+  const loanIds = [...new Set(openCases.map((c: any) => c.loanId))];
   const loanDetails = loanIds.length > 0
     ? await db
         .select({
@@ -141,15 +141,15 @@ async function runReportForTenant(
         .where(inArray(loans.id, loanIds))
     : [];
 
-  const loanMap = new Map(loanDetails.map(l => [l.id, {
+  const loanMap = new Map(loanDetails.map((l: any) => [l.id, {
     ...l,
     borrowerName: `${l.borrowerFirstName} ${l.borrowerLastName}`.trim(),
   }]));
 
   // 4. Build dry-run inputs
   const dryRunInputs: DryRunCaseInput[] = openCases
-    .filter(c => c.strategyId && strategyMap.has(c.strategyId!))
-    .map(c => {
+    .filter((c: any) => c.strategyId && strategyMap.has(c.strategyId!))
+    .map((c: any) => {
       const strategy = strategyMap.get(c.strategyId!)!;
       const loan = loanMap.get(c.loanId);
       return {

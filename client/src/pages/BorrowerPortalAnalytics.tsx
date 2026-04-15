@@ -611,7 +611,7 @@ export default function BorrowerPortalAnalytics() {
                   </tr>
                 </thead>
                 <tbody>
-                  {reEngagementHistory.map((row) => (
+                  {reEngagementHistory.map((row: any) => (
                     <tr key={row.id} className="border-b border-slate-700/50 hover:bg-slate-700/30 transition-colors">
                       <td className="py-2 px-3">
                         <div className="text-white font-medium">{row.borrowerName || "—"}</div>

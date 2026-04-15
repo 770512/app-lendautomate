@@ -63,6 +63,17 @@ type HmdaRecord = {
   updatedAt: Date;
 };
 
+/** Form data type for HMDA LAR records - avoids collision with global FormData */
+type HmdaFormData = Record<string, any> & {
+  id?: number;
+  filingYear?: number;
+  status?: string;
+  lienStatus?: string;
+  constructionMethod?: string;
+  hoepaStatus?: string;
+  [key: string]: any;
+};
+
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const ACTION_TAKEN_LABELS: Record<string, string> = {
@@ -314,8 +325,8 @@ function LarForm({
   readOnly,
   highlightFields = [],
 }: {
-  initialData?: FormData;
-  onSave: (data: FormData) => void;
+  initialData?: HmdaFormData;
+  onSave: (data: HmdaFormData) => void;
   onClose: () => void;
   readOnly?: boolean;
   highlightFields?: string[];
@@ -330,7 +341,7 @@ function LarForm({
     highlightFields.includes(label)
       ? "ring-2 ring-amber-400 ring-offset-1 rounded"
       : "";
-  const [form, setForm] = useState<FormData>({
+  const [form, setForm] = useState<HmdaFormData>({
     filingYear: CURRENT_YEAR,
     status: "draft",
     lienStatus: "first_lien",
@@ -1056,7 +1067,7 @@ export default function HmdaLar() {
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
-  const [editRecord, setEditRecord] = useState<FormData | undefined>(undefined);
+  const [editRecord, setEditRecord] = useState<HmdaFormData | undefined>(undefined);
    const [showExport, setShowExport] = useState(false);
   const [showBatchPrefill, setShowBatchPrefill] = useState(false);
   const [batchDryRun, setBatchDryRun] = useState<{ wouldCreate: number; skipped: number; deals: { id: number; loanNumber: string | null; propertyState: string | null; loanAmount: string | null }[] } | null>(null);
@@ -1267,7 +1278,7 @@ export default function HmdaLar() {
   const openFixForm = async (recordId: number, missingFields: string[] = []) => {
     try {
       const full = await utils2.hmda.getById.fetch({ id: recordId });
-      setEditRecord(full as unknown as FormData);
+      setEditRecord(full as unknown as HmdaFormData);
       setFixMissingFields(missingFields);
       setShowForm(true);
     } catch {
@@ -1424,7 +1435,7 @@ export default function HmdaLar() {
     onError: (err) => toast.error(err.message),
   });
 
-  const handleSave = useCallback((formData: FormData) => {
+  const handleSave = useCallback((formData: HmdaFormData) => {
     upsertMutation.mutate(formData as Parameters<typeof upsertMutation.mutate>[0], {
       onSuccess: () => {
         // Re-validate after each save so the Validation Report stays current
@@ -1596,7 +1607,7 @@ export default function HmdaLar() {
                     <TableCell>
                       <div className="flex gap-1 justify-end">
                         <Button variant="ghost" size="icon" className="h-7 w-7"
-                          onClick={() => { setEditRecord(r as unknown as FormData); setShowForm(true); }}>
+                          onClick={() => { setEditRecord(r as unknown as HmdaFormData); setShowForm(true); }}>
                           <Eye className="h-3.5 w-3.5" />
                         </Button>
                         {r.status === "draft" && (
@@ -1850,7 +1861,7 @@ export default function HmdaLar() {
                   {catCounts.map((c, i) => (
                     <div key={c.cat}
                       className={`flex items-center gap-3 rounded cursor-pointer px-1 py-0.5 transition-colors ${valCategoryFilter === c.cat ? "bg-muted/60 ring-1 ring-primary/30" : "hover:bg-muted/40"}`}
-                      onClick={() => setCategoryFilter(prev => prev === c.cat ? null : c.cat)}
+                      onClick={() => setCategoryFilter((prev: any) => prev === c.cat ? null : c.cat)}
                       title={valCategoryFilter === c.cat ? "Click to clear filter" : `Filter table by ${c.cat}`}
                     >
                       <span className="w-20 text-xs text-muted-foreground shrink-0">{c.cat}</span>
@@ -1885,10 +1896,10 @@ export default function HmdaLar() {
               {/* Batch 68: Select-all shortcut — only shown when filter is needs_correction */}
               {valReviewFilter === "needs_correction" && (() => {
                 const needsCorrectionIds = filteredRecs
-                  .filter(r => r.reviewStatus === "needs_correction")
-                  .map(r => r.id);
+                  .filter((r: any) => r.reviewStatus === "needs_correction")
+                  .map((r: any) => r.id);
                 const allSelected = needsCorrectionIds.length > 0 &&
-                  needsCorrectionIds.every(id => selectedIds.has(id));
+                  needsCorrectionIds.every((id: any) => selectedIds.has(id));
                 return needsCorrectionIds.length > 0 ? (
                   <button
                     className="text-amber-700 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-200 text-xs underline font-medium"
@@ -1984,7 +1995,7 @@ export default function HmdaLar() {
               <span className="text-sm font-medium">{selectedIds.size} record{selectedIds.size !== 1 ? "s" : ""} selected</span>
               {/* Batch 67: Resolved shortcut — marks all selected Needs-Correction records as Reviewed in one click */}
               {Array.from(selectedIds).some(id => {
-                const rec = filteredRecs.find(r => r.id === id);
+                const rec = filteredRecs.find((r: any) => r.id === id);
                 return rec?.reviewStatus === "needs_correction";
               }) && (
                 <Button
@@ -2391,7 +2402,7 @@ export default function HmdaLar() {
                   <div className="rounded-md border bg-muted/30 p-3 space-y-1.5">
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Export History — {filingYear ?? CURRENT_YEAR}</p>
                     <div className="space-y-1 max-h-36 overflow-y-auto">
-                      {exportLog.map(entry => (
+                      {exportLog.map((entry: any) => (
                         <div key={entry.id} className="flex items-center justify-between text-xs">
                           <span className="text-muted-foreground">{new Date(entry.exportedAt!).toLocaleString()}</span>
                           <span className="font-medium">{entry.recordCount} records</span>

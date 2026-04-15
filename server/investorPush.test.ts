@@ -20,14 +20,19 @@ const mockInsert = vi.fn();
 const mockDelete = vi.fn();
 const mockUpdate = vi.fn();
 
-vi.mock("./db", () => ({
-  getDb: vi.fn().mockResolvedValue({
+vi.mock("./db", () => {
+  const mockDbInstance = {
     select: mockSelect,
     insert: mockInsert,
     delete: mockDelete,
     update: mockUpdate,
-  }),
-}));
+  };
+  return {
+    getDb: vi.fn().mockResolvedValue(mockDbInstance),
+    requireDb: vi.fn().mockResolvedValue(mockDbInstance),
+    db: mockDbInstance,
+  };
+});
 
 // ── Mock schema ───────────────────────────────────────────────────────────────
 vi.mock("../drizzle/schema", () => ({

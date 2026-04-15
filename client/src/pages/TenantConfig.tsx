@@ -121,14 +121,14 @@ const PRODUCT_LABELS: Record<string, { label: string; color: string }> = {
 // ── Send Test Digest Button ──────────────────────────────────────────────────
 function SendTestDigestButton() {
   const testDigestMutation = trpc.system.sendTestDigest.useMutation({
-    onSuccess: (res) => {
+    onSuccess: (res: any) => {
       if (res.success) {
         toast.success(res.message ?? "Test digest sent successfully.");
       } else {
         toast.warning(res.message ?? "Nothing to send.");
       }
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
   return (
@@ -3633,7 +3633,7 @@ export default function TenantConfig() {
                         </tr>
                       </thead>
                       <tbody>
-                        {exportRuns.map((run) => {
+                        {exportRuns.map((run: any) => {
                           const durationMs = run.completedAt && run.startedAt
                             ? new Date(run.completedAt).getTime() - new Date(run.startedAt).getTime()
                             : null;

@@ -526,7 +526,7 @@ export async function runGenericReport(report: typeof scheduledReports.$inferSel
     rowCount = stages.length;
 
   } else if (report.reportType === "lo_performance") {
-    const rows = await db.select({ stage: deals.stage, assignedLo: deals.assignedLo, loanAmount: deals.loanAmount }).from(deals).where(eq(deals.tenantId, report.tenantId));
+    const rows = await db.select({ stage: deals.stage, assignedLo: deals.assignedLO, loanAmount: deals.loanAmount }).from(deals).where(eq(deals.tenantId, report.tenantId));
     const loMap: Record<string, { total: number; funded: number; volume: number }> = {};
     for (const r of rows) {
       const key = String(r.assignedLo ?? "Unassigned");

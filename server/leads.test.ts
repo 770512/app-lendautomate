@@ -72,6 +72,7 @@ vi.mock("./db", () => {
   deleteFeeConfig: vi.fn(),
   seedSystemRolesAndPermissions: vi.fn(),
   getDb: vi.fn().mockResolvedValue(mockDb),
+  requireDb: vi.fn().mockResolvedValue(mockDb),
   stampTenantActivity: vi.fn(),
 }});
 

@@ -556,7 +556,7 @@ export default function TenantDetail() {
                       <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Last Login</th>
                     </tr></thead>
                     <tbody>
-                      {users.map((user) => (
+                      {users.map((user: any) => (
                         <tr key={user.id} className="border-b border-slate-800/50 hover:bg-slate-800/30">
                           <td className="px-5 py-3">
                             <div className="flex items-center gap-2">
@@ -590,7 +590,7 @@ export default function TenantDetail() {
                   <p className="text-sm text-slate-500 px-5 py-4">No audit entries</p>
                 ) : (
                   <div className="divide-y divide-slate-800">
-                    {recentAudit.slice(0, 20).map((entry) => (
+                    {recentAudit.slice(0, 20).map((entry: any) => (
                       <div key={entry.id} className="flex items-center gap-3 px-5 py-2.5">
                         <div className="w-1.5 h-1.5 rounded-full bg-violet-500 flex-shrink-0" />
                         <Badge variant="outline" className="text-[10px] px-1.5 border-slate-700 text-slate-400 capitalize">{entry.entityType}</Badge>

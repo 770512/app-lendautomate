@@ -97,7 +97,7 @@ export class CostAlertService {
     const results = testing.getResults();
 
     // Calculate estimated monthly cost
-    const forgeResults = results.filter((r) => r.provider === 'forge');
+    const forgeResults = results.filter((r: any) => r.provider === 'forge');
     const estimatedMonthlyCost = (forgeResults.length * 0.01 * 4.3); // $0.01 per request, 4.3 weeks/month
 
     const newAlerts: CostAlert[] = [];

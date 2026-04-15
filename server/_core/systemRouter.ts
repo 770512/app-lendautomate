@@ -33,7 +33,7 @@ export const systemRouter = router({
   // without waiting for the scheduled cron to fire.
   sendTestDigest: adminProcedure
     .mutation(async ({ ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) return { success: false, message: "No tenant configured" };
 
       const digest = await buildTenantDigest(tenantId);

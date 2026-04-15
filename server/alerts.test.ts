@@ -140,6 +140,7 @@ const { mockDb } = vi.hoisted(() => {
 vi.mock("./db", () => ({
   db: mockDb,
   getDb: vi.fn().mockResolvedValue(mockDb),
+  requireDb: vi.fn().mockResolvedValue(mockDb),
   stampTenantActivity: vi.fn(),
 }));
 

@@ -15,7 +15,7 @@
 import { z } from "zod";
 import { router, protectedProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
-import { getDb } from "../db";
+import { getDb, requireDb } from "../db";
 import { sendEmail } from "../_core/email";
 import {
   collectionsAgentPlaybooks,
@@ -158,9 +158,9 @@ export const collectionsAgentRouter = router({
   // ── Playbook CRUD ──────────────────────────────────────────────────────────
 
   listPlaybooks: protectedProcedure.query(async ({ ctx }) => {
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
     return db
       .select()
@@ -172,9 +172,9 @@ export const collectionsAgentRouter = router({
   getPlaybook: protectedProcedure
     .input(z.object({ id: z.number().int() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const [playbook] = await db
         .select()
@@ -200,9 +200,9 @@ export const collectionsAgentRouter = router({
       steps: z.array(playbookStepSchema).min(1),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const errors = validatePlaybook(input.steps as PlaybookStep[]);
@@ -236,9 +236,9 @@ export const collectionsAgentRouter = router({
       steps: z.array(playbookStepSchema).min(1).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const [existing] = await db
@@ -278,9 +278,9 @@ export const collectionsAgentRouter = router({
   deletePlaybook: protectedProcedure
     .input(z.object({ id: z.number().int() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const [existing] = await db
@@ -318,9 +318,9 @@ export const collectionsAgentRouter = router({
       reason: z.string().max(255).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const [existing] = await db
@@ -372,9 +372,9 @@ export const collectionsAgentRouter = router({
   clearSkip: protectedProcedure
     .input(z.object({ caseId: z.number().int() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const [existing] = await db
@@ -429,9 +429,9 @@ export const collectionsAgentRouter = router({
       toDate: z.string().optional(),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const conditions = [eq(collectionsAgentLog.tenantId, tenantId)];
@@ -479,9 +479,9 @@ export const collectionsAgentRouter = router({
       limit: z.number().int().min(1).max(50).default(20),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const rows = await db
@@ -524,9 +524,9 @@ export const collectionsAgentRouter = router({
       pageSize: z.number().int().min(1).max(50).default(10),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const offset = (input.page - 1) * input.pageSize;
@@ -570,9 +570,9 @@ export const collectionsAgentRouter = router({
    *   - Email: $0.001 per message (Resend standard)
    */
   getRunStats30d: protectedProcedure.query(async ({ ctx }) => {
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
     const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -641,9 +641,9 @@ export const collectionsAgentRouter = router({
   triggerAgentForCase: protectedProcedure
     .input(z.object({ caseId: z.number().int(), playbookId: z.number().int() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const [caseRow] = await db
@@ -761,9 +761,9 @@ export const collectionsAgentRouter = router({
       dryRun: z.boolean().default(true),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const startedAt = new Date();
@@ -905,8 +905,8 @@ export const collectionsAgentRouter = router({
    * Returns KPI totals and per-run cost breakdown.
    */
   getRunStats30dWithCost: protectedProcedure.query(async ({ ctx }) => {
-    const tenantId = ctx.user.tenantId;
-    const db = await getDb();
+    const tenantId = ctx.user.tenantId!;
+    const db = await requireDb();
     const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const rows = await db
       .select()
@@ -992,8 +992,8 @@ export const collectionsAgentRouter = router({
       sinceTs: z.number().optional(), // Unix ms, defaults to 30 days ago
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
-      const db = await getDb();
+      const tenantId = ctx.user.tenantId!;
+      const db = await requireDb();
       const since = input.sinceTs
         ? new Date(input.sinceTs)
         : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -1127,8 +1127,8 @@ export const collectionsAgentRouter = router({
       sinceTs: z.number().optional(),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
-      const db = await getDb();
+      const tenantId = ctx.user.tenantId!;
+      const db = await requireDb();
       const since = input.sinceTs
         ? new Date(input.sinceTs)
         : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -1175,8 +1175,8 @@ export const collectionsAgentRouter = router({
       hours: z.number().int().min(1).max(720).default(24),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
-      const db = await getDb();
+      const tenantId = ctx.user.tenantId!;
+      const db = await requireDb();
       const skipUntil = new Date(Date.now() + input.hours * 60 * 60 * 1000);
       const actorName = (ctx.user as any).name ?? (ctx.user as any).email ?? `user#${ctx.user.id}`;
 
@@ -1239,8 +1239,8 @@ export const collectionsAgentRouter = router({
       reason: z.string().max(255).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
-      const db = await getDb();
+      const tenantId = ctx.user.tenantId!;
+      const db = await requireDb();
       const skipUntil = new Date(Date.now() + input.hours * 60 * 60 * 1000);
       const actorName = (ctx.user as any).name ?? (ctx.user as any).email ?? `user#${ctx.user.id}`;
       const caseRows = await db
@@ -1284,8 +1284,8 @@ export const collectionsAgentRouter = router({
       sinceTs: z.number().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
-      const db = await getDb();
+      const tenantId = ctx.user.tenantId!;
+      const db = await requireDb();
       const since = input.sinceTs
         ? new Date(input.sinceTs)
         : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);

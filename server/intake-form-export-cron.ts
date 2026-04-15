@@ -14,7 +14,7 @@
  * Sprint 96: auto-resume paused schedules when auto-resume timestamp has passed.
  */
 import cron from "node-cron";
-import { getDb } from "./db";
+import { getDb, requireDb } from "./db";
 import { intakeFormExportSchedules, leadIntakeForms, intakeFormSubmissions, leadIntakeFormFields } from "../drizzle/schema";
 import { eq, and, gte } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
@@ -47,7 +47,7 @@ function buildCsvSummary(
 
 // ── Main cron tick ─────────────────────────────────────────────────────────────
 async function runIntakeFormExportCron(now: Date = new Date()): Promise<void> {
-  const db = await getDb();
+  const db = await requireDb();
 
   // Sprint 96: auto-resume schedules where pauseUntil has passed (pauseUntil <= now)
   const pausedSchedules = await db

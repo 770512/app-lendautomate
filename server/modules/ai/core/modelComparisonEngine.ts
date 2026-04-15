@@ -187,7 +187,7 @@ export class ModelComparisonEngine {
       modelIds.map((id) => this.getModel(id))
     );
 
-    const validModels = models.filter((m) => m !== null);
+    const validModels = models.filter((m: any) => m !== null);
     if (validModels.length !== modelIds.length) {
       throw new Error("One or more models not found");
     }
@@ -199,13 +199,13 @@ export class ModelComparisonEngine {
 
     // Build comparison results
     const comparisonResults = {
-      models: validModels.map((m) => ({
+      models: validModels.map((m: any) => ({
         id: m.id,
         name: m.name,
         version: m.version,
         modelType: m.modelType,
       })),
-      metrics: metricsData.map((m, idx) => ({
+      metrics: metricsData.map((m: any, idx: any) => ({
         modelId: modelIds[idx],
         modelName: validModels[idx].name,
         ...m,
@@ -217,7 +217,7 @@ export class ModelComparisonEngine {
     let winnerModelId: number | undefined;
     let highestF1 = -1;
 
-    metricsData.forEach((m, idx) => {
+    metricsData.forEach((m: any, idx: any) => {
       if (m && m.f1Score && m.f1Score > highestF1) {
         highestF1 = m.f1Score;
         winnerModelId = modelIds[idx];
@@ -234,7 +234,7 @@ export class ModelComparisonEngine {
     // Create comparison record
     const comparisonName =
       options?.comparisonName ||
-      `${validModels.map((m) => m.name).join(" vs ")} - ${new Date().toLocaleDateString()}`;
+      `${validModels.map((m: any) => m.name).join(" vs ")} - ${new Date().toLocaleDateString()}`;
 
     await createComparison(this.tenantId, {
       comparisonName,

@@ -11,9 +11,7 @@ const { store, resetStore } = vi.hoisted(() => {
 });
 
 // Mock getDb to return a defined value
-vi.mock("./db", () => ({
-  getDb: vi.fn().mockResolvedValue({}),
-}));
+vi.mock("./db", () => ({ getDb: vi.fn().mockResolvedValue({}), requireDb: vi.fn().mockResolvedValue({}), db: null }));
 
 // Mock db.help functions with in-memory implementations
 vi.mock("./db.help", () => ({

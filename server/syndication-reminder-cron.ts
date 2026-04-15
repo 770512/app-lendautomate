@@ -280,7 +280,7 @@ export async function runSyndicationReminderCron(): Promise<void> {
   `;
 
   // Look up owner email via OWNER_OPEN_ID
-  const ownerOpenId = ENV.OWNER_OPEN_ID;
+  const ownerOpenId = ENV.ownerOpenId;
   let ownerEmail: string | null = null;
   if (ownerOpenId) {
     try {

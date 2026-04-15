@@ -1,3 +1,4 @@
+import React from "react";
 import { useState } from "react";
 import { usePersistedFilters } from "@/hooks/usePersistedFilters";
 import { useLocation } from "wouter";
@@ -273,7 +274,7 @@ export default function Deals() {
     { dealIds: exportDealIds },
     {
       enabled: exportDealIds.length > 0,
-      onSuccess: (res) => {
+      onSuccess: (res: any) => {
         const blob = new Blob([res.csv], { type: "text/csv" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -608,7 +609,7 @@ export default function Deals() {
           </SelectContent>
         </Select>
         <button
-          onClick={() => { setMyDealsOnly(v => !v); setLoFilter("all"); setUwFilter("all"); setPage(1); }}
+          onClick={() => { setMyDealsOnly((v: any) => !v); setLoFilter("all"); setUwFilter("all"); setPage(1); }}
           className={`text-xs px-3 py-1.5 rounded-full border font-medium transition-colors whitespace-nowrap ${
             myDealsOnly
               ? "bg-primary text-primary-foreground border-primary"

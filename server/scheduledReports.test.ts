@@ -4,6 +4,7 @@ import type { TrpcContext } from "./_core/context";
 // Mock the db module to avoid real DB connections in unit tests
 vi.mock("./db", () => ({
   getDb: vi.fn(),
+  requireDb: vi.fn(),
   listDeals: vi.fn(),
   listUsers: vi.fn(),
 }));

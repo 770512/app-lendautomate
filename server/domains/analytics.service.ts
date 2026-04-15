@@ -1,5 +1,5 @@
-import { db } from '../../_core/db';
-import { payments, loans, deals, funds } from '../../../drizzle/schema';
+import { db, requireDb } from "../db";
+import { payments, loans, deals, funds } from '../../drizzle/schema';
 import { eq, and, gte, lte } from 'drizzle-orm';
 
 interface DateRange {
@@ -47,10 +47,10 @@ export class AnalyticsService {
       )
       .groupBy(payments.status);
 
-    const totalReminders = paymentData.reduce((sum, p) => sum + 1, 0);
-    const pendingReminders = paymentData.filter((p) => p.status === 'pending').length;
-    const completedReminders = paymentData.filter((p) => p.status === 'paid').length;
-    const overdueReminders = paymentData.filter((p) => p.status === 'late').length;
+    const totalReminders = paymentData.reduce((sum: any, p: any) => sum + 1, 0);
+    const pendingReminders = paymentData.filter((p: any) => p.status === 'pending').length;
+    const completedReminders = paymentData.filter((p: any) => p.status === 'paid').length;
+    const overdueReminders = paymentData.filter((p: any) => p.status === 'late').length;
 
     return {
       totalReminders,
@@ -87,7 +87,7 @@ export class AnalyticsService {
       {
         id: 1,
         type: 'Payment Due',
-        count: paymentData.filter((p) => p.status === 'pending').length || 0,
+        count: paymentData.filter((p: any) => p.status === 'pending').length || 0,
         status: 'pending',
       },
       {
@@ -99,7 +99,7 @@ export class AnalyticsService {
       {
         id: 3,
         type: 'Loan Maturity',
-        count: paymentData.filter((p) => p.status === 'late').length || 0,
+        count: paymentData.filter((p: any) => p.status === 'late').length || 0,
         status: 'warning',
       },
       {
@@ -136,7 +136,7 @@ export class AnalyticsService {
       .groupBy(payments.status);
 
     const totalPayments = paymentData.length;
-    const paidPayments = paymentData.filter((p) => p.status === 'paid').length;
+    const paidPayments = paymentData.filter((p: any) => p.status === 'paid').length;
     const trendPercentage = totalPayments > 0 ? ((paidPayments / totalPayments) * 100).toFixed(1) : '0';
 
     return {
@@ -166,9 +166,9 @@ export class AnalyticsService {
       );
 
     const total = paymentData.length;
-    const completed = paymentData.filter((p) => p.status === 'paid').length;
-    const pending = paymentData.filter((p) => p.status === 'pending').length;
-    const overdue = paymentData.filter((p) => p.status === 'late').length;
+    const completed = paymentData.filter((p: any) => p.status === 'paid').length;
+    const pending = paymentData.filter((p: any) => p.status === 'pending').length;
+    const overdue = paymentData.filter((p: any) => p.status === 'late').length;
 
     return [
       { label: 'Total Reminders', value: total.toString(), trend: '+5%' },
@@ -200,7 +200,7 @@ export class AnalyticsService {
       );
 
     // Calculate fees (simplified: 2% origination, 0.5% servicing, etc.)
-    const totalFees = dealData.reduce((sum, deal) => {
+    const totalFees = dealData.reduce((sum: any, deal: any) => {
       const amount = parseFloat(deal.loanAmount.toString());
       const originationFee = amount * 0.02;
       const servicingFee = amount * 0.005;
@@ -236,7 +236,7 @@ export class AnalyticsService {
         )
       );
 
-    const totalLoanAmount = dealData.reduce((sum, deal) => sum + parseFloat(deal.loanAmount.toString()), 0);
+    const totalLoanAmount = dealData.reduce((sum: any, deal: any) => sum + parseFloat(deal.loanAmount.toString()), 0);
 
     const feeCategories = [
       { name: 'Origination Fees', amount: totalLoanAmount * 0.02, percentage: 35 },
@@ -271,7 +271,7 @@ export class AnalyticsService {
         )
       );
 
-    const currentFees = dealData.reduce((sum, deal) => {
+    const currentFees = dealData.reduce((sum: any, deal: any) => {
       const amount = parseFloat(deal.loanAmount.toString());
       return sum + amount * 0.025;
     }, 0);
@@ -303,7 +303,7 @@ export class AnalyticsService {
         )
       );
 
-    const totalLoanAmount = dealData.reduce((sum, deal) => sum + parseFloat(deal.loanAmount.toString()), 0);
+    const totalLoanAmount = dealData.reduce((sum: any, deal: any) => sum + parseFloat(deal.loanAmount.toString()), 0);
     const totalFees = totalLoanAmount * 0.025;
     const avgFeePerLoan = dealData.length > 0 ? totalFees / dealData.length : 0;
 

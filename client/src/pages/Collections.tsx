@@ -1025,7 +1025,7 @@ export default function Collections() {
       trpc.useUtils().collections.workload.assignees.invalidate();
       trpc.useUtils().collections.bulkReassign.listRebalanceLog.invalidate();
     },
-    onError: (e) => toast.error(`Reassignment failed: ${e.message}`),
+    onError: (e: any) => toast.error(`Reassignment failed: ${e.message}`),
   });
   const handleApplyRebalance = useCallback(() => {
     if (!rebalanceSuggestion) return;

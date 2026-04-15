@@ -122,7 +122,7 @@ export const notificationGroupingRouter = {
         }
 
         // Filter by category
-        const filtered = notifications.filter(n => {
+        const filtered = notifications.filter((n: any) => {
           const type = n.type?.toLowerCase() || "";
           switch (input.category) {
             case "compliance":
@@ -156,7 +156,7 @@ export const notificationGroupingRouter = {
 
         // Apply pagination
         const paginated = filtered.slice(input.offset, input.offset + input.limit);
-        const unread = filtered.filter(n => !n.isRead).length;
+        const unread = filtered.filter((n: any) => !n.isRead).length;
 
         return {
           notifications: paginated,

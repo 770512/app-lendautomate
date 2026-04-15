@@ -1,4 +1,4 @@
-import { db } from "../db";
+import { db, requireDb } from "../db";
 import { apiUsageLogs } from "../../drizzle/schema";
 import { gte, and, sql } from "drizzle-orm";
 import { createAlert } from "../alerts";
@@ -59,7 +59,7 @@ export async function calculateErrorRate(
       return 0;
     }
 
-    const errorCount = logs.filter((l) => l.statusCode && l.statusCode >= 400).length;
+    const errorCount = logs.filter((l: any) => l.statusCode && l.statusCode >= 400).length;
     return (errorCount / logs.length) * 100;
   } catch (error) {
     console.error(`[ProductionMonitoring] Error calculating error rate: ${error}`);
@@ -93,8 +93,8 @@ export async function calculateResponseTimePercentile(
     }
 
     const responseTimes = logs
-      .map((l) => l.responseTime || 0)
-      .sort((a, b) => a - b);
+      .map((l: any) => l.responseTime || 0)
+      .sort((a: any, b: any) => a - b);
 
     const index = Math.ceil((percentile / 100) * responseTimes.length) - 1;
     return responseTimes[Math.max(0, index)] || 0;
@@ -128,7 +128,7 @@ export async function calculateApiAvailability(
       return 100;
     }
 
-    const successCount = logs.filter((l) => l.statusCode && l.statusCode < 400).length;
+    const successCount = logs.filter((l: any) => l.statusCode && l.statusCode < 400).length;
     return (successCount / logs.length) * 100;
   } catch (error) {
     console.error(`[ProductionMonitoring] Error calculating availability: ${error}`);

@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { protectedProcedure, router } from '../../_core/trpc';
+import { protectedProcedure, router } from '../_core/trpc';
 import { AnalyticsService } from './analytics.service';
-import { logger } from '../../_core/logger';
+import { logger } from '../_core/logger';
 
 /**
  * Analytics Domain tRPC Routers

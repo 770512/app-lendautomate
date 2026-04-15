@@ -64,9 +64,7 @@ function makeDb(overrides: Partial<Record<string, unknown>> = {}) {
   };
 }
 
-vi.mock("./db", () => ({
-  getDb: vi.fn(),
-}));
+vi.mock("./db", () => ({ getDb: vi.fn(), requireDb: vi.fn(), db: null }));
 
 vi.mock("./_core/email", () => ({
   sendEmail: (...args: unknown[]) => mockSendEmail(...args),

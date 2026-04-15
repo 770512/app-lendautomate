@@ -13,7 +13,7 @@
  */
 import Stripe from "stripe";
 import { TRPCError } from "@trpc/server";
-import { getDb } from "../db";
+import { getDb, requireDb } from "../db";
 import { tenantSettings } from "../../drizzle/schema";
 
 // ─── Add-on Price IDs ─────────────────────────────────────────────────────────
@@ -32,7 +32,7 @@ export const ADDON_PRICE_IDS: Record<AddonKey, string> = {
  */
 export async function getAddonPriceIds(): Promise<Record<AddonKey, string>> {
   try {
-    const db = await getDb();
+    const db = await requireDb();
     const [row] = await db.select({
       aiCredit: tenantSettings.addonPriceAiCredit,
       smsAutomation: tenantSettings.addonPriceSmsAutomation,

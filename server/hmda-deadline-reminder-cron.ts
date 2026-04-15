@@ -5,12 +5,12 @@
  */
 import cron from "node-cron";
 import { eq, and } from "drizzle-orm";
-import { getDb } from "./db";
+import { getDb, requireDb } from "./db";
 import { tenants, tenantSettings, users } from "../drizzle/schema";
 import { sendEmail } from "./_core/email";
 
 async function runHmdaDeadlineReminder() {
-  const db = await getDb();
+  const db = await requireDb();
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 

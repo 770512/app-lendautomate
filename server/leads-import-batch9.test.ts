@@ -70,6 +70,7 @@ vi.mock("./db", () => ({
   deleteFeeConfig: vi.fn(),
   seedSystemRolesAndPermissions: vi.fn(),
   getDb: vi.fn(),
+  requireDb: vi.fn(),
 }));
 
 import { appRouter } from "./routers";

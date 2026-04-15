@@ -102,7 +102,7 @@ export function AdminModelComparison() {
 
   // Get metrics for selected models
   const selectedModels = useMemo(
-    () => models.filter((m) => selectedModelIds.includes(m.id)),
+    () => models.filter((m: any) => selectedModelIds.includes(m.id)),
     [models, selectedModelIds]
   );
 
@@ -201,7 +201,7 @@ export function AdminModelComparison() {
               <p className="text-sm text-muted-foreground">No models registered yet</p>
             ) : (
               <div className="space-y-2">
-                {models.map((model) => (
+                {models.map((model: any) => (
                   <div
                     key={model.id}
                     className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50"
@@ -268,7 +268,7 @@ export function AdminModelComparison() {
                 <p className="text-xs text-muted-foreground">No models selected</p>
               ) : (
                 <div className="space-y-1">
-                  {selectedModels.map((model) => (
+                  {selectedModels.map((model: any) => (
                     <div key={model.id} className="text-xs p-2 bg-muted rounded">
                       {model.name} v{model.version}
                     </div>
@@ -323,7 +323,7 @@ export function AdminModelComparison() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {models.map((model) => (
+                      {models.map((model: any) => (
                         <TableRow key={model.id}>
                           <TableCell className="font-medium">{model.name}</TableCell>
                           <TableCell className="text-sm">
@@ -383,7 +383,7 @@ export function AdminModelComparison() {
                 </p>
               ) : (
                 <div className="space-y-4">
-                  {comparisonHistory.map((comparison) => (
+                  {comparisonHistory.map((comparison: any) => (
                     <Card key={comparison.id} className="border-l-4 border-l-blue-500">
                       <CardContent className="pt-6">
                         <div className="space-y-3">
@@ -457,7 +457,7 @@ export function AdminModelComparison() {
                           <span className="text-sm font-medium">Borrowers Analyzed</span>
                         </div>
                         <div className="text-2xl font-bold">
-                          {comparisonHistory.reduce((sum, c) => sum + (c.sampleSize || 0), 0)}
+                          {comparisonHistory.reduce((sum: any, c: any) => sum + (c.sampleSize || 0), 0)}
                         </div>
                       </CardContent>
                     </Card>
@@ -469,7 +469,7 @@ export function AdminModelComparison() {
                           <span className="text-sm font-medium">Best Performer</span>
                         </div>
                         <div className="text-sm font-semibold truncate">
-                          {comparisonHistory.find((c) => c.winnerModelName)?.winnerModelName ||
+                          {comparisonHistory.find((c: any) => c.winnerModelName)?.winnerModelName ||
                             "N/A"}
                         </div>
                       </CardContent>

@@ -2477,7 +2477,7 @@ function LoanTapeExportTab() {
         <Card>
           <CardContent className="pt-4 pb-3">
             <p className="text-xs text-muted-foreground font-medium">Total UPB</p>
-            {summaryLoading ? <Skeleton className="h-7 w-24 mt-1" /> : <p className="text-2xl font-bold text-emerald-500 mt-1">{fmt(summary?.totalUpb ?? 0)}</p>}
+            {summaryLoading ? <Skeleton className="h-7 w-24 mt-1" /> : <p className="text-2xl font-bold text-emerald-500 mt-1">{fmt(summary?.totalUPB ?? 0)}</p>}
           </CardContent>
         </Card>
         <Card>

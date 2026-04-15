@@ -8,10 +8,10 @@
  * duplicate notifications across cron runs within the same server session.
  */
 import cron from 'node-cron';
-import { getDb } from './db';
-import { copilotConversations, users } from '../drizzle/schema';
+import { getDb } from '../db';
+import { copilotConversations, users } from '../../drizzle/schema';
 import { and, eq, isNotNull, lte, gte } from 'drizzle-orm';
-import { notifyOwner } from './_core/notification';
+import { notifyOwner } from '../_core/notification';
 
 /** In-memory set to avoid duplicate 24-h warnings within the same server session */
 const warnedIds = new Set<number>();

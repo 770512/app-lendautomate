@@ -10,7 +10,7 @@
  */
 import { z } from "zod";
 import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
-import { getDb } from "../db";
+import { db, getDb, requireDb } from "../db";
 import { leadIntakeForms, leadIntakeFormFields, leads, leadActivities, intakeFormSubmissions, tenantSettings, intakeFormExportSchedules, deals, users } from "../../drizzle/schema";
 import { eq, and, ne, asc, isNull, count, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
@@ -29,7 +29,7 @@ const FIELD_TYPES = [
 export const intakeFormsRouter = router({
   // ── listForms ──────────────────────────────────────────────────────────────
   listForms: protectedProcedure.query(async ({ ctx }) => {
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
     return (await getDb())
       .select()
@@ -50,7 +50,7 @@ export const intakeFormsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const [result] = await (await getDb()).insert(leadIntakeForms).values({
         tenantId,
@@ -74,7 +74,7 @@ export const intakeFormsRouter = router({
   getForm: protectedProcedure
     .input(z.object({ formId: z.number() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const [form] = await (await getDb())
         .select()
@@ -108,7 +108,7 @@ export const intakeFormsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const { formId, ...data } = input;
       // Sprint 103: slug uniqueness check — reject duplicate slug (excluding current form)
@@ -143,7 +143,7 @@ export const intakeFormsRouter = router({
   deleteForm: protectedProcedure
     .input(z.object({ formId: z.number() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       await (await getDb())
         .delete(leadIntakeForms)
@@ -171,7 +171,7 @@ export const intakeFormsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       // Verify form belongs to tenant
       const [form] = await (await getDb())
@@ -249,7 +249,6 @@ export const intakeFormsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
       await Promise.all(
         input.fields.map(({ fieldId, sortOrder }) =>
           db
@@ -268,7 +267,7 @@ export const intakeFormsRouter = router({
   generatePublicToken: protectedProcedure
     .input(z.object({ formId: z.number() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       // Verify form belongs to tenant
       const [form] = await (await getDb())
@@ -297,7 +296,6 @@ export const intakeFormsRouter = router({
   getPublicForm: publicProcedure
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
-      const db = await getDb();
       // Look up form by publicToken
       const [form] = await db
         .select()
@@ -329,7 +327,6 @@ export const intakeFormsRouter = router({
   getPublicFormBySlug: publicProcedure
     .input(z.object({ slug: z.string().min(1) }))
     .query(async ({ input }) => {
-      const db = await getDb();
       const [form] = await db
         .select()
         .from(leadIntakeForms)
@@ -357,7 +354,6 @@ export const intakeFormsRouter = router({
       fileBase64: z.record(z.string(), z.object({ base64: z.string(), mimeType: z.string(), fileName: z.string() })).optional(),
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
       let form: typeof leadIntakeForms.$inferSelect | undefined;
       if (input.token) { const [f] = await db.select().from(leadIntakeForms).where(eq(leadIntakeForms.publicToken, input.token)); form = f; }
       if (!form && input.slug) { const [f] = await db.select().from(leadIntakeForms).where(eq(leadIntakeForms.slug, input.slug)); form = f; }
@@ -419,7 +415,7 @@ export const intakeFormsRouter = router({
 
       // Admin email notification — send email to all admin/super_admin users for this tenant
       try {
-        const db2 = await getDb();
+        const db2 = await requireDb();
         const adminUsers = await db2
           .select({ id: users.id, name: users.name, email: users.email })
           .from(users)
@@ -456,8 +452,7 @@ export const intakeFormsRouter = router({
   getFormSubmissions: protectedProcedure
     .input(z.object({ formId: z.number() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       // Verify form belongs to tenant
       const [form] = await db
@@ -478,8 +473,7 @@ export const intakeFormsRouter = router({
   getLeadSubmissions: protectedProcedure
     .input(z.object({ leadId: z.number() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const submissions = await db
         .select()
@@ -498,9 +492,8 @@ export const intakeFormsRouter = router({
   exportFormSubmissions: protectedProcedure
     .input(z.object({ formId: z.number() }))
     .query(async ({ input, ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
-      const db = await getDb();
       const rows = await db
         .select({
           id: intakeFormSubmissions.id,
@@ -526,9 +519,8 @@ export const intakeFormsRouter = router({
   markSubmissionReviewed: protectedProcedure
     .input(z.object({ submissionId: z.number() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
       // Verify the submission belongs to this tenant
       const [existing] = await db
         .select({ id: intakeFormSubmissions.id })
@@ -555,7 +547,7 @@ export const intakeFormsRouter = router({
   // ── Sprint 85: getUnreviewedSubmissionsCount ─────────────────────────────────
   getUnreviewedSubmissionsCount: protectedProcedure
     .query(async ({ ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) return { count: 0 };
       const [result] = await db
         .select({ count: count() })
@@ -577,9 +569,9 @@ export const intakeFormsRouter = router({
       cadence: z.enum(["daily", "weekly"]).default("weekly"),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const dbConn = await getDb();
+      const dbConn = await requireDb();
       const [form] = await dbConn
         .select({ id: leadIntakeForms.id })
         .from(leadIntakeForms)
@@ -595,9 +587,9 @@ export const intakeFormsRouter = router({
   deleteExportSchedule: protectedProcedure
     .input(z.object({ scheduleId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const dbConn = await getDb();
+      const dbConn = await requireDb();
       await dbConn
         .delete(intakeFormExportSchedules)
         .where(
@@ -613,9 +605,9 @@ export const intakeFormsRouter = router({
   getExportSchedules: protectedProcedure
     .input(z.object({ formId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) return [];
-      const dbConn = await getDb();
+      const dbConn = await requireDb();
       return dbConn
         .select()
         .from(intakeFormExportSchedules)
@@ -631,9 +623,9 @@ export const intakeFormsRouter = router({
   toggleExportSchedulePause: protectedProcedure
     .input(z.object({ scheduleId: z.number().int().positive(), paused: z.boolean(), pauseUntil: z.coerce.date().optional().nullable() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const dbConn = await getDb();
+      const dbConn = await requireDb();
       const [existing] = await dbConn.select({ id: intakeFormExportSchedules.id }).from(intakeFormExportSchedules).where(and(eq(intakeFormExportSchedules.id, input.scheduleId), eq(intakeFormExportSchedules.tenantId, tenantId)));
       if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
       // Sprint 99/101/102: pauseUntil range validation
@@ -652,9 +644,9 @@ export const intakeFormsRouter = router({
   checkSlug: protectedProcedure
     .input(z.object({ slug: z.string(), excludeFormId: z.number().optional() }))
     .query(async ({ input, ctx }) => {
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const dbConn = await getDb();
+      const dbConn = await requireDb();
       const where = input.excludeFormId
         ? and(eq(leadIntakeForms.slug, input.slug), eq(leadIntakeForms.tenantId, tenantId), ne(leadIntakeForms.id, input.excludeFormId))
         : and(eq(leadIntakeForms.slug, input.slug), eq(leadIntakeForms.tenantId, tenantId));

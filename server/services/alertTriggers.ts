@@ -1,6 +1,6 @@
 import { createAlert } from "../alerts";
 import { broadcastAlertViaWebSocket } from "../_core/alertWebSocketHandlers";
-import { db } from "../db";
+import { db, requireDb } from "../db";
 import { apiUsageAnalytics } from "../../drizzle/schema";
 import { eq, and, gte, lte } from "drizzle-orm";
 
@@ -24,8 +24,8 @@ export async function checkHighErrorRate(tenantId: number, userId: number): Prom
 
     if (recentMetrics.length === 0) return;
 
-    const totalRequests = recentMetrics.reduce((sum, m) => sum + (m.totalRequests || 0), 0);
-    const totalErrors = recentMetrics.reduce((sum, m) => sum + (m.errorCount || 0), 0);
+    const totalRequests = recentMetrics.reduce((sum: any, m: any) => sum + (m.totalRequests || 0), 0);
+    const totalErrors = recentMetrics.reduce((sum: any, m: any) => sum + (m.errorCount || 0), 0);
 
     if (totalRequests === 0) return;
 
@@ -82,7 +82,7 @@ export async function checkSlowResponseTime(tenantId: number, userId: number): P
     if (recentMetrics.length === 0) return;
 
     const avgResponseTime =
-      recentMetrics.reduce((sum, m) => sum + (m.avgResponseTime || 0), 0) /
+      recentMetrics.reduce((sum: any, m: any) => sum + (m.avgResponseTime || 0), 0) /
       recentMetrics.length;
 
     if (avgResponseTime > 5000) {
@@ -140,7 +140,7 @@ export async function checkRateLimitApproaching(
 
     if (todayMetrics.length === 0) return;
 
-    const totalRequests = todayMetrics.reduce((sum, m) => sum + (m.totalRequests || 0), 0);
+    const totalRequests = todayMetrics.reduce((sum: any, m: any) => sum + (m.totalRequests || 0), 0);
     const dailyLimit = 100000; // Example daily limit
 
     const usagePercentage = (totalRequests / dailyLimit) * 100;
@@ -198,8 +198,8 @@ export async function checkApiDegradation(
 
     if (recentMetrics.length === 0) return;
 
-    const totalRequests = recentMetrics.reduce((sum, m) => sum + (m.totalRequests || 0), 0);
-    const successfulRequests = totalRequests - recentMetrics.reduce((sum, m) => sum + (m.errorCount || 0), 0);
+    const totalRequests = recentMetrics.reduce((sum: any, m: any) => sum + (m.totalRequests || 0), 0);
+    const successfulRequests = totalRequests - recentMetrics.reduce((sum: any, m: any) => sum + (m.errorCount || 0), 0);
 
     if (totalRequests === 0) return;
 

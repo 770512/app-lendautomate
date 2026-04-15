@@ -55,7 +55,7 @@ export default function AccessRequestsQueue() {
 
   // Fetch the tenant's configured SLA threshold (falls back to 3 if not set)
   const tenantId = (user as any)?.tenantId as number | undefined;
-  const { data: tenantSettings } = trpc.tenant.getSettings.useQuery(
+  const { data: tenantSettings } = trpc.tenants.getSettings.useQuery(
     { tenantId: tenantId! },
     { enabled: !!tenantId }
   );

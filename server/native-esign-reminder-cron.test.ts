@@ -35,9 +35,7 @@ function chainable(finalValue: unknown) {
   return obj;
 }
 
-vi.mock("./db", () => ({
-  getDb: vi.fn(),
-}));
+vi.mock("./db", () => ({ getDb: vi.fn(), requireDb: vi.fn(), db: null }));
 
 vi.mock("./_core/email", () => ({
   sendEmail: vi.fn(),

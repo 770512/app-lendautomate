@@ -76,7 +76,7 @@ function AddMandateDialog({
       onSuccess();
       onClose();
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
   const isValid =
@@ -193,7 +193,7 @@ function InitiatePaymentDialog({
   const [paymentType, setPaymentType] = useState<"scheduled" | "manual" | "retry">("manual");
 
   const initiatePayment = trpc.ach.initiatePayment.useMutation({
-    onSuccess: (data) => {
+    onSuccess: (data: any) => {
       if (data.status === "succeeded") {
         toast.success("Payment collected successfully");
       } else if (data.status === "failed") {
@@ -204,7 +204,7 @@ function InitiatePaymentDialog({
       onSuccess();
       onClose();
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
   return (
@@ -299,7 +299,7 @@ export function AchTab({ loanId, monthlyPayment, borrowerName, borrowerEmail }: 
       utils.ach.listMandates.invalidate({ loanId });
       toast.success("Mandate status updated");
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
   const cancelPayment = trpc.ach.cancelPayment.useMutation({
@@ -308,19 +308,19 @@ export function AchTab({ loanId, monthlyPayment, borrowerName, borrowerEmail }: 
       utils.ach.getPaymentStats.invalidate({ loanId });
       toast.success("Payment cancelled");
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
-  const activeMandates = mandates.filter(m => m.status === "active" || m.status === "verified");
+  const activeMandates = mandates.filter((m: any) => m.status === "active" || m.status === "verified");
 
   const { data: autoPayStatus } = trpc.ach.getLoanAutoPayStatus.useQuery({ loanId });
   const [autoPayMandateId, setAutoPayMandateId] = useState<number | null>(null);
   const toggleAutoPay = trpc.ach.toggleAutoPay.useMutation({
-    onSuccess: (res) => {
+    onSuccess: (res: any) => {
       utils.ach.getLoanAutoPayStatus.invalidate({ loanId });
       toast.success(res.autoPayEnabled ? "AutoPay enabled" : "AutoPay disabled");
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
   return (
@@ -366,7 +366,7 @@ export function AchTab({ loanId, monthlyPayment, borrowerName, borrowerEmail }: 
                 toggleAutoPay.mutate({ loanId, enabled: true, mandateId: id });
               }}
             >
-              {activeMandates.map(m => (
+              {activeMandates.map((m: any) => (
                 <option key={m.id} value={m.id}>
                   {m.bankName} •••• {m.accountLast4} ({m.accountType})
                 </option>
@@ -432,7 +432,7 @@ export function AchTab({ loanId, monthlyPayment, borrowerName, borrowerEmail }: 
           </div>
         ) : (
           <div className="space-y-2">
-            {mandates.map(mandate => {
+            {mandates.map((mandate: any) => {
               const cfg = MANDATE_STATUS_CONFIG[mandate.status] ?? MANDATE_STATUS_CONFIG.pending_verification;
               const Icon = cfg.icon;
               return (
@@ -503,7 +503,7 @@ export function AchTab({ loanId, monthlyPayment, borrowerName, borrowerEmail }: 
                 </tr>
               </thead>
               <tbody className="divide-y">
-                {payments.map(payment => {
+                {payments.map((payment: any) => {
                   const cfg = PAYMENT_STATUS_CONFIG[payment.status] ?? PAYMENT_STATUS_CONFIG.pending;
                   const Icon = cfg.icon;
                   return (

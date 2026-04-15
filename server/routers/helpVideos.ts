@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
-import { getDb } from "../db";
+import { getDb, requireDb } from "../db";
 import { helpVideos } from "../../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 
@@ -11,7 +11,7 @@ export const helpVideosRouter = router({
       route: z.string().optional(),
     }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const where = input.route
         ? and(
             eq(helpVideos.tenantId, ctx.user.tenantId),
@@ -43,7 +43,7 @@ export const helpVideosRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const result = await db.insert(helpVideos).values({
         tenantId: ctx.user.tenantId,
         ...input,
@@ -67,7 +67,7 @@ export const helpVideosRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       const { id, ...updates } = input;
       await db
         .update(helpVideos)
@@ -85,7 +85,7 @@ export const helpVideosRouter = router({
   delete: adminProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       await db
         .delete(helpVideos)
         .where(
@@ -110,7 +110,7 @@ export const helpVideosRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       for (const { id, displayOrder } of input.updates) {
         await db
           .update(helpVideos)

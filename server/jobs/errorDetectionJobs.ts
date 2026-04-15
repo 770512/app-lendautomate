@@ -6,7 +6,7 @@ import {
   detectEndpointFailures,
   runAllAnomalyDetections,
 } from "../services/errorPatternDetection";
-import { db } from "../db";
+import { requireDb } from "../db";
 import { tenants } from "../../drizzle/schema";
 import { notifyOwner } from "../_core/notification";
 
@@ -18,6 +18,7 @@ export function initializeErrorDetectionJobs(): void {
 
   // Run error rate detection every 15 minutes
   cron.schedule("*/15 * * * *", async () => {
+    const db = await requireDb();
     try {
       console.log("[ErrorDetection] Running error rate anomaly detection");
 
@@ -49,6 +50,7 @@ export function initializeErrorDetectionJobs(): void {
 
   // Run response time detection every 15 minutes
   cron.schedule("*/15 * * * *", async () => {
+    const db = await requireDb();
     try {
       console.log("[ErrorDetection] Running response time anomaly detection");
 
@@ -78,6 +80,7 @@ export function initializeErrorDetectionJobs(): void {
 
   // Run error pattern detection every hour
   cron.schedule("0 * * * *", async () => {
+    const db = await requireDb();
     try {
       console.log("[ErrorDetection] Running error pattern detection");
 
@@ -109,6 +112,7 @@ export function initializeErrorDetectionJobs(): void {
 
   // Run endpoint failure detection every 30 minutes
   cron.schedule("*/30 * * * *", async () => {
+    const db = await requireDb();
     try {
       console.log("[ErrorDetection] Running endpoint failure detection");
 
@@ -138,6 +142,7 @@ export function initializeErrorDetectionJobs(): void {
 
   // Run comprehensive anomaly detection every 6 hours
   cron.schedule("0 */6 * * *", async () => {
+    const db = await requireDb();
     try {
       console.log("[ErrorDetection] Running comprehensive anomaly detection");
 

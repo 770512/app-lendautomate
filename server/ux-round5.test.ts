@@ -48,7 +48,7 @@ describe("filterPresets router", () => {
       set: vi.fn().mockReturnThis(),
       delete: vi.fn().mockReturnThis(),
     };
-    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb), requireDb: vi.fn().mockResolvedValue(mockDb), db: mockDb }));
 
     const { filterPresetsRouter } = await import("./routers/filterPresets");
     const caller = filterPresetsRouter.createCaller(makeCtx());
@@ -75,7 +75,7 @@ describe("filterPresets router", () => {
       set: vi.fn().mockReturnThis(),
       delete: vi.fn().mockReturnThis(),
     };
-    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb), requireDb: vi.fn().mockResolvedValue(mockDb), db: mockDb }));
 
     const { filterPresetsRouter } = await import("./routers/filterPresets");
     const caller = filterPresetsRouter.createCaller(makeCtx());
@@ -143,7 +143,7 @@ describe("filterPresets router", () => {
       set: vi.fn().mockReturnThis(),
       delete: vi.fn().mockReturnThis(),
     };
-    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb), requireDb: vi.fn().mockResolvedValue(mockDb), db: mockDb }));
 
     const { filterPresetsRouter } = await import("./routers/filterPresets");
     const caller = filterPresetsRouter.createCaller(makeCtx({ id: 42 }));
@@ -169,7 +169,7 @@ describe("filterPresets router", () => {
       delete: vi.fn().mockReturnThis(),
       limit: vi.fn().mockResolvedValue([{ id: 1, userId: 42 }]),
     };
-    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb), requireDb: vi.fn().mockResolvedValue(mockDb), db: mockDb }));
 
     const { filterPresetsRouter } = await import("./routers/filterPresets");
     const caller = filterPresetsRouter.createCaller(makeCtx({ id: 42 }));
@@ -189,7 +189,7 @@ describe("filterPresets router", () => {
       update: vi.fn().mockReturnThis(),
       set: vi.fn().mockReturnThis(),
     };
-    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb), requireDb: vi.fn().mockResolvedValue(mockDb), db: mockDb }));
 
     const { filterPresetsRouter } = await import("./routers/filterPresets");
     const caller = filterPresetsRouter.createCaller(makeCtx({ id: 99 }));
@@ -208,7 +208,7 @@ describe("filterPresets router", () => {
       set: vi.fn().mockReturnThis(),
       delete: vi.fn().mockReturnThis(),
     };
-    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb), requireDb: vi.fn().mockResolvedValue(mockDb), db: mockDb }));
 
     const { filterPresetsRouter } = await import("./routers/filterPresets");
     const caller = filterPresetsRouter.createCaller(makeCtx());
@@ -228,7 +228,7 @@ describe("filterPresets router", () => {
       set: vi.fn().mockReturnThis(),
       delete: vi.fn().mockReturnThis(),
     };
-    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb), requireDb: vi.fn().mockResolvedValue(mockDb), db: mockDb }));
 
     const { filterPresetsRouter } = await import("./routers/filterPresets");
     const caller = filterPresetsRouter.createCaller(makeCtx());
@@ -243,7 +243,7 @@ describe("filterPresets router", () => {
       where: vi.fn().mockResolvedValue([]),
       orderBy: vi.fn().mockResolvedValue([]),
     };
-    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb), requireDb: vi.fn().mockResolvedValue(mockDb), db: mockDb }));
 
     const { filterPresetsRouter } = await import("./routers/filterPresets");
     const ctx = makeCtx({ tenantId: null });
@@ -610,7 +610,7 @@ describe("filterPresets — expiresAt (preset expiry)", () => {
       insert: vi.fn().mockReturnThis(),
       values: vi.fn().mockResolvedValue([{ insertId: 5 }]),
     };
-    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb), requireDb: vi.fn().mockResolvedValue(mockDb), db: mockDb }));
 
     const { filterPresetsRouter } = await import("./routers/filterPresets");
     const caller = filterPresetsRouter.createCaller(makeCtx());
@@ -640,7 +640,7 @@ describe("filterPresets — expiresAt (preset expiry)", () => {
     };
     // chain set().where() → resolves
     mockDb.set.mockReturnValue({ where: vi.fn().mockResolvedValue([]) });
-    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb), requireDb: vi.fn().mockResolvedValue(mockDb), db: mockDb }));
 
     const { filterPresetsRouter } = await import("./routers/filterPresets");
     const caller = filterPresetsRouter.createCaller(makeCtx());
@@ -660,7 +660,7 @@ describe("filterPresets — expiresAt (preset expiry)", () => {
       set: vi.fn().mockReturnThis(),
     };
     mockDb.set.mockReturnValue({ where: vi.fn().mockResolvedValue([]) });
-    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb), requireDb: vi.fn().mockResolvedValue(mockDb), db: mockDb }));
 
     const { filterPresetsRouter } = await import("./routers/filterPresets");
     const caller = filterPresetsRouter.createCaller(makeCtx());
@@ -700,7 +700,7 @@ describe("filterPresets — usage analytics (logUse + useCount)", () => {
       insert: vi.fn().mockReturnThis(),
       values: vi.fn().mockResolvedValue([]),
     };
-    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb), requireDb: vi.fn().mockResolvedValue(mockDb), db: mockDb }));
 
     const { filterPresetsRouter } = await import("./routers/filterPresets");
     const caller = filterPresetsRouter.createCaller(makeCtx());
@@ -718,7 +718,7 @@ describe("filterPresets — usage analytics (logUse + useCount)", () => {
       insert: vi.fn().mockReturnThis(),
       values: vi.fn().mockResolvedValue([]),
     };
-    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb) }));
+    vi.doMock("./db", () => ({ getDb: vi.fn().mockResolvedValue(mockDb), requireDb: vi.fn().mockResolvedValue(mockDb), db: mockDb }));
 
     const { filterPresetsRouter } = await import("./routers/filterPresets");
     const caller = filterPresetsRouter.createCaller(makeCtx());

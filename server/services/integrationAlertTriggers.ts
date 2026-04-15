@@ -1,6 +1,6 @@
 import { createAlert } from "../alerts";
 import { broadcastAlertViaWebSocket } from "../_core/alertWebSocketHandlers";
-import { db } from "../db";
+import { db, requireDb } from "../db";
 import { integrationStatus, integrationSyncLog } from "../../drizzle/schema";
 import { eq, and, gte, desc } from "drizzle-orm";
 
@@ -30,10 +30,10 @@ export async function checkIntegrationSyncFailures(
 
     if (recentSyncLogs.length === 0) return;
 
-    const failedSyncs = recentSyncLogs.filter((log) => log.status === "failed");
+    const failedSyncs = recentSyncLogs.filter((log: any) => log.status === "failed");
 
     if (failedSyncs.length >= failureThreshold) {
-      const integrationNames = [...new Set(failedSyncs.map((s) => s.integrationName))];
+      const integrationNames = [...new Set(failedSyncs.map((s: any) => s.integrationName))];
 
       const alert = await createAlert({
         tenantId,
@@ -83,18 +83,18 @@ export async function checkIntegrationDegradation(
     if (integrations.length === 0) return;
 
     const degradedIntegrations = integrations.filter(
-      (i) => (i.healthScore || 0) < healthThreshold
+      (i: any) => (i.healthScore || 0) < healthThreshold
     );
 
     if (degradedIntegrations.length > 0) {
-      const integrationNames = degradedIntegrations.map((i) => i.integrationName);
+      const integrationNames = degradedIntegrations.map((i: any) => i.integrationName);
 
       const alert = await createAlert({
         tenantId,
         userId,
         type: "integration_error",
         severity:
-          degradedIntegrations.some((i) => (i.healthScore || 0) < 0.5) ? "critical" : "high",
+          degradedIntegrations.some((i: any) => (i.healthScore || 0) < 0.5) ? "critical" : "high",
         title: `Integration Health Degradation: ${integrationNames.join(", ")}`,
         message: `${degradedIntegrations.length} integration(s) have degraded health scores. ${integrationNames.join(", ")} require attention.`,
       });
@@ -141,7 +141,7 @@ export async function checkIntegrationConnectionErrors(
 
     if (integrations.length === 0) return;
 
-    const integrationNames = integrations.map((i) => i.integrationName);
+    const integrationNames = integrations.map((i: any) => i.integrationName);
 
     const alert = await createAlert({
       tenantId,
@@ -193,12 +193,12 @@ export async function checkIntegrationSyncLag(
     const lagThreshold = new Date(now.getTime() - lagThresholdMinutes * 60 * 1000);
 
     const laggedIntegrations = integrations.filter(
-      (i) =>
+      (i: any) =>
         i.lastSyncTime && new Date(i.lastSyncTime) < lagThreshold
     );
 
     if (laggedIntegrations.length > 0) {
-      const integrationNames = laggedIntegrations.map((i) => i.integrationName);
+      const integrationNames = laggedIntegrations.map((i: any) => i.integrationName);
 
       const alert = await createAlert({
         tenantId,

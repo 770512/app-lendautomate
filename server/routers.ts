@@ -44,6 +44,7 @@ import { disclosuresRouter } from "./routers/disclosures";
 import { mentorshipProgramRouter } from "./routers/mentorshipProgram";
 import { bonusPayoutAutomationRouter } from "./routers/bonusPayoutAutomation";
 import { globalSearchRouter } from "./routers/globalSearch";
+import { rateLimitingRouter } from "./routers/rateLimiting";
 import { filterPresetsRouter } from "./routers/filterPresets";
 import { accessRequestsRouter } from "./routers/accessRequests";
 import { errorFeedbackRouter } from "./routers/errorFeedback";
@@ -57,7 +58,7 @@ import { alertsRouter } from "./routers/alerts";
 import { alertTemplatesRouter } from "./routers/alertTemplates";
 import { mobileDealsRouter } from "./routers/mobileDeals";
 import { getLoanStats } from "./servicing.db";
-import { getDb } from "./db";
+import { getDb, requireDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenantAddonSubscriptions, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog, onboardingStats, loans, auditLogExportRuns } from "../drizzle/schema";
 import { createAddonCheckoutSession, cancelAddonAtPeriodEnd, reactivateAddonSubscription, createStripePortalSession, getAddonStripe, findOrCreateStripeCustomer, ADDON_LABELS, ADDON_PRICES_DISPLAY, type AddonKey } from "./services/addonBilling";
 import { sendEmail, buildUserInviteEmail, buildInviteReminderEmail, type EmailAttachment } from "./_core/email";
@@ -86,6 +87,10 @@ import { copilotRouter } from "./routers/copilot";
 import { aiRouter } from "./routers/ai";
 import { promptLibraryRouter } from "./routers/promptLibrary";
 import { auditLogRouter } from "./modules/notifications/routers/auditLogRouter";
+// TODO: These routers have broken dependencies and need schema/module fixes before registration
+// import { analyticsRouter } from "./modules/analytics/analyticsRouter";
+// import { complianceReportRouter } from "./modules/notifications/routers/complianceReportRouter";
+// import { modelComparisonRouter } from "./modules/ai/routers/modelComparisonRouter";
 import { buildHtmlEmail, type SuspiciousLoan } from "./suspicious-login-digest-cron";
 import { storagePut } from "./storage";
 import {
@@ -523,7 +528,7 @@ const usersRouter = router({
   updateNotificationPrefs: protectedProcedure
     .input(z.object({ drawEmailNotificationsEnabled: z.boolean() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       await db.update(users).set({ drawEmailNotificationsEnabled: input.drawEmailNotificationsEnabled, updatedAt: new Date() }).where(eq(users.id, ctx.user.id));
       return { success: true };
@@ -977,7 +982,7 @@ const tenantsRouter = router({
       };
     }),
   getMySubscription: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db || !ctx.user.tenantId) return null;
     const [sub] = await db
       .select({
@@ -1004,7 +1009,7 @@ const tenantsRouter = router({
   getDigestPreviewHtml: protectedProcedure
     .input(z.object({ tenantId: z.number() }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       // Fetch tenant name
       const [tenant] = await db
@@ -1039,7 +1044,7 @@ const tenantsRouter = router({
           message: `Please wait ${remaining} more minute${remaining !== 1 ? "s" : ""} before sending another test digest email. Cooldown: 5 minutes.`,
         });
       }
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const recipientEmail = ctx.user.email;
       if (!recipientEmail) throw new TRPCError({ code: "BAD_REQUEST", message: "No email address on your account" });
@@ -1456,7 +1461,7 @@ const auditRouter = router({
       if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
         throw new TRPCError({ code: "FORBIDDEN" });
       }
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { runs: [] };
       const runs = await db
         .select({
@@ -1491,7 +1496,7 @@ const auditRouter = router({
       if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
         throw new TRPCError({ code: "FORBIDDEN" });
       }
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const [run] = await db
         .select()
@@ -1639,9 +1644,9 @@ export const appRouter = router({
     getById: protectedProcedure
       .input(z.object({ loanId: z.number().int().positive() }))
       .query(async ({ ctx, input }) => {
-        const tenantId = ctx.user.tenantId;
+        const tenantId = ctx.user.tenantId!;
         if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
         const rows = await db.select().from(loans).where(and(eq(loans.id, input.loanId), eq(loans.tenantId, tenantId))).limit(1);
         if (!rows.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'Loan not found' });
@@ -1670,9 +1675,9 @@ export const appRouter = router({
         format: z.enum(["csv", "json"]).default("csv"),
       }))
       .query(async ({ ctx, input }) => {
-        const tenantId = ctx.user.tenantId;
+        const tenantId = ctx.user.tenantId!;
         if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
         const { buildLoanTapeRow, rowsToCsv, applyLoanTapeFilters, buildLoanTapeSummary } = await import('./services/loanTapeService');
         const allLoans = await db.select().from(loans).where(eq(loans.tenantId, tenantId));
@@ -1694,9 +1699,9 @@ export const appRouter = router({
       }),
     getLoanTapeSummary: protectedProcedure
       .query(async ({ ctx }) => {
-        const tenantId = ctx.user.tenantId;
+        const tenantId = ctx.user.tenantId!;
         if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
         const { buildLoanTapeSummary } = await import('./services/loanTapeService');
         const allLoans = await db.select().from(loans).where(eq(loans.tenantId, tenantId));
@@ -1706,9 +1711,9 @@ export const appRouter = router({
     // Priority 4 — Geographic Portfolio Heat Map
     getPortfolioGeoSummary: protectedProcedure
       .query(async ({ ctx }) => {
-        const tenantId = ctx.user.tenantId;
+        const tenantId = ctx.user.tenantId!;
         if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
         const { buildPortfolioGeoSummary } = await import('./services/portfolioGeoService');
         // loans table does not have propertyState; join deals to get it
@@ -1729,7 +1734,7 @@ export const appRouter = router({
   }),
   onboarding: router({
     getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db || !ctx.user.tenantId) return { steps: [], allDone: false };
       // Check 1: Tenant name configured (not default)
       const [tenant] = await db.select({ name: tenants.name })
@@ -1764,7 +1769,7 @@ export const appRouter = router({
       return { steps, allDone: steps.every(s => s.done) };
     }),
     getStatus: protectedProcedure.query(async ({ ctx }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db || !ctx.user.tenantId) return { complete: true };
       const [tenant] = await db.select({ onboardingComplete: tenants.onboardingComplete, name: tenants.name, logoUrl: tenants.logoUrl })
         .from(tenants).where(eq(tenants.id, ctx.user.tenantId)).limit(1);
@@ -1773,7 +1778,7 @@ export const appRouter = router({
     complete: protectedProcedure
       .input(z.object({ tenantName: z.string().min(2).optional() }))
       .mutation(async ({ ctx, input }) => {
-        const db = await getDb();
+        const db = await requireDb();
         if (!db || !ctx.user.tenantId) return { success: false };
         if (input.tenantName) {
           await db.update(tenants).set({ onboardingComplete: true, name: input.tenantName }).where(eq(tenants.id, ctx.user.tenantId));
@@ -1790,7 +1795,7 @@ export const appRouter = router({
         origin: z.string().url().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
-        const db = await getDb();
+        const db = await requireDb();
         if (!db || !ctx.user.tenantId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1);
         if (existing.length > 0) throw new TRPCError({ code: "CONFLICT", message: "User with this email already exists" });
@@ -1827,7 +1832,7 @@ export const appRouter = router({
         stepDropOff: z.record(z.string(), z.number()).optional(),
       }))
       .mutation(async ({ ctx, input }) => {
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) return { success: false };
         // Upsert: update existing row for this tenant+user+tourName, or insert new
         const existing = await db.select({ id: onboardingStats.id })
@@ -1861,7 +1866,7 @@ export const appRouter = router({
         return { success: true };
       }),
     getDropOffStats: protectedProcedure.query(async ({ ctx }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db || !ctx.user.tenantId) return { rows: [] };
       const rows = await db.select()
         .from(onboardingStats)
@@ -1873,7 +1878,7 @@ export const appRouter = router({
     resendInvite: protectedProcedure
       .input(z.object({ userId: z.number(), origin: z.string().url() }))
       .mutation(async ({ ctx, input }) => {
-        const db = await getDb();
+        const db = await requireDb();
         if (!db || !ctx.user.tenantId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const [user] = await db.select().from(users)
           .where(eq(users.id, input.userId))
@@ -1901,7 +1906,7 @@ export const appRouter = router({
     verifyInviteToken: publicProcedure
       .input(z.object({ token: z.string() }))
       .query(async ({ input }) => {
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const [user] = await db.select({
           id: users.id, name: users.name, email: users.email,
@@ -1919,7 +1924,7 @@ export const appRouter = router({
     sendInviteReminder: protectedProcedure
       .input(z.object({ userId: z.number(), origin: z.string().url() }))
       .mutation(async ({ ctx, input }) => {
-        const db = await getDb();
+        const db = await requireDb();
         if (!db || !ctx.user.tenantId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const [user] = await db.select().from(users)
           .where(and(eq(users.id, input.userId), eq(users.tenantId, ctx.user.tenantId!)))
@@ -1967,7 +1972,7 @@ export const appRouter = router({
         origin: z.string().url(),
       }))
       .mutation(async ({ ctx, input }) => {
-        const db = await getDb();
+        const db = await requireDb();
         if (!db || !ctx.user.tenantId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, ctx.user.tenantId!)).limit(1);
         const tenantName = tenant?.name ?? "LendAutomate";
@@ -2005,7 +2010,7 @@ export const appRouter = router({
     activateAccount: publicProcedure
       .input(z.object({ token: z.string(), password: z.string().min(8) }))
       .mutation(async ({ input }) => {
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const [user] = await db.select().from(users).where(eq(users.inviteToken, input.token)).limit(1);
         if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "Invalid invite link" });
@@ -2036,7 +2041,7 @@ export const appRouter = router({
         role: z.string().min(1).max(50),
       }))
       .mutation(async ({ ctx, input }) => {
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) return { success: false };
         await db.update(users)
           .set({ onboardingRole: input.role })
@@ -2044,7 +2049,7 @@ export const appRouter = router({
         return { success: true };
       }),
     getMyRole: protectedProcedure.query(async ({ ctx }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return { onboardingRole: null };
       const [row] = await db
         .select({ onboardingRole: users.onboardingRole })
@@ -2074,7 +2079,7 @@ export const appRouter = router({
         copilotAccess: true, docAnnotation: true,
         aiCredit: true, smsAutomation: true, compliancePack: true, whiteLabelAddon: true,
       };
-      const db = await getDb();
+      const db = await requireDb();
       if (!db || !ctx.user.tenantId) return FULL_ACCESS;
       const rows = await db.select().from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId)).limit(1);
       if (rows.length === 0) return FULL_ACCESS;
@@ -2095,7 +2100,7 @@ export const appRouter = router({
         if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
           throw new TRPCError({ code: "FORBIDDEN", message: "Only tenant admins can manage add-ons." });
         }
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const [existing] = await db.select({ id: tenantProducts.id })
           .from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId)).limit(1);
@@ -2135,7 +2140,7 @@ export const appRouter = router({
         if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
           throw new TRPCError({ code: "FORBIDDEN", message: "Only tenant admins can purchase add-ons." });
         }
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         // Get tenant name
         const [tenant] = await db.select({ name: tenants.name }).from(tenants)
@@ -2169,7 +2174,7 @@ export const appRouter = router({
         if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
           throw new TRPCError({ code: "FORBIDDEN", message: "Only tenant admins can cancel add-ons." });
         }
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         // Find active subscription record
         const [addonSub] = await db.select()
@@ -2206,7 +2211,7 @@ export const appRouter = router({
      */
     getAddonSubscriptions: protectedProcedure.query(async ({ ctx }) => {
       if (!ctx.user.tenantId) return [];
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       return db.select().from(tenantAddonSubscriptions)
         .where(eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId));
@@ -2222,7 +2227,7 @@ export const appRouter = router({
       })();
       if (!stripe) return [];
       // Find the Stripe customer ID from existing addon subscriptions
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       const [addonSub] = await db.select({ stripeSubscriptionId: tenantAddonSubscriptions.stripeSubscriptionId })
         .from(tenantAddonSubscriptions)
@@ -2261,7 +2266,7 @@ export const appRouter = router({
         if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
           throw new TRPCError({ code: "FORBIDDEN", message: "Only tenant admins can reactivate add-ons." });
         }
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         // Find the subscription record that is pending cancellation
         const [addonSub] = await db.select()
@@ -2300,7 +2305,7 @@ export const appRouter = router({
       .input(z.object({ returnUrl: z.string().url() }))
       .mutation(async ({ ctx, input }) => {
         if (!ctx.user.tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-        const db = await getDb();
+        const db = await requireDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const [tenant] = await db.select({ name: tenants.name })
           .from(tenants)
@@ -2327,7 +2332,7 @@ export const appRouter = router({
         aiCredit: true, smsAutomation: true, compliancePack: true, whiteLabelAddon: true,
         planCode: "originate" as string,
       };
-      const db = await getDb();
+      const db = await requireDb();
       if (!db || !ctx.user.tenantId) return FULL_ACCESS;
       const rows = await db.select().from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId)).limit(1);
       const subRows = await db
@@ -2342,7 +2347,7 @@ export const appRouter = router({
     }),
     // Returns active subscription plans with stripePriceId for billing sync checks
     listSubscriptionPlans: protectedProcedure.query(async () => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) return [];
       return db.select({
         id: subscriptionPlans.id,
@@ -2355,7 +2360,7 @@ export const appRouter = router({
     changePlan: protectedProcedure
       .input(z.object({ newPlanCode: z.enum(["originate", "lend", "fund"]) }))
       .mutation(async ({ ctx, input }) => {
-        const db = await getDb();
+        const db = await requireDb();
         const { newPlanCode } = input;
         const tierOrder: Record<string, number> = { originate: 1, lend: 2, fund: 3 };
 
@@ -2476,6 +2481,10 @@ export const appRouter = router({
   vault: paymentVaultRouter,
   drip: dripCampaignsRouter,
   globalSearch: globalSearchRouter,
+  ach: achRouter,
+  rateLimiting: rateLimitingRouter,
+  system: systemRouter,
+  // TODO: analytics, complianceReport, modelComparison routers need schema/module fixes
 });
 
 export type AppRouter = typeof appRouter;

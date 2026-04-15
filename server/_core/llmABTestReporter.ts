@@ -59,12 +59,12 @@ export class ABTestReporter {
 
     // Filter results for the period
     const periodResults = results.filter(
-      (r) => r.timestamp >= startDate && r.timestamp <= endDate
+      (r: any) => r.timestamp >= startDate && r.timestamp <= endDate
     );
 
     // Group by provider
-    const groqResults = periodResults.filter((r) => r.provider === 'groq');
-    const forgeResults = periodResults.filter((r) => r.provider === 'forge');
+    const groqResults = periodResults.filter((r: any) => r.provider === 'groq');
+    const forgeResults = periodResults.filter((r: any) => r.provider === 'forge');
 
     // Calculate metrics
     const groqMetrics = this.calculateMetrics(groqResults, 'groq');
@@ -72,7 +72,7 @@ export class ABTestReporter {
 
     // Group by use case
     const useCaseMap = new Map<string, any>();
-    periodResults.forEach((result) => {
+    periodResults.forEach((result: any) => {
       if (!useCaseMap.has(result.useCase)) {
         useCaseMap.set(result.useCase, { groq: [], forge: [] });
       }

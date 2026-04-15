@@ -39,7 +39,7 @@ export const errorCorrelationRouter = router({
         const cutoffTime = new Date(Date.now() - input.timeRangeHours * 60 * 60 * 1000);
 
         const recentErrors = await db.query.errorFeedback.findMany({
-          where: (feedback, { gte }) => gte(feedback.createdAt, cutoffTime),
+          where: (feedback: any, { gte }) => gte(feedback.createdAt, cutoffTime),
         });
 
         if (recentErrors.length === 0) {
@@ -51,7 +51,7 @@ export const errorCorrelationRouter = router({
         }
 
         // Convert to error records
-        const errorRecords = recentErrors.map((e) => ({
+        const errorRecords = recentErrors.map((e: any) => ({
           id: e.id,
           userId: e.userId,
           errorMessage: e.errorMessage,
@@ -158,7 +158,7 @@ export const errorCorrelationRouter = router({
       const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
       const allErrors = await db.query.errorFeedback.findMany({
-        where: (feedback, { gte }) => gte(feedback.createdAt, sevenDaysAgo),
+        where: (feedback: any, { gte }) => gte(feedback.createdAt, sevenDaysAgo),
       });
 
       if (allErrors.length === 0) {
@@ -177,7 +177,7 @@ export const errorCorrelationRouter = router({
       }
 
       // Convert to error records
-      const errorRecords = allErrors.map((e) => ({
+      const errorRecords = allErrors.map((e: any) => ({
         id: e.id,
         userId: e.userId,
         errorMessage: e.errorMessage,
@@ -194,15 +194,15 @@ export const errorCorrelationRouter = router({
       const clusters = clusterErrors(errorRecords, 0.6);
 
       // Extract statistics
-      const uniqueUsers = new Set(errorRecords.map((e) => e.userId)).size;
-      const uniquePages = new Set(errorRecords.map((e) => e.affectedPage)).size;
+      const uniqueUsers = new Set(errorRecords.map((e: any) => e.userId)).size;
+      const uniquePages = new Set(errorRecords.map((e: any) => e.affectedPage)).size;
       const avgClusterSize = clusters.length > 0 ? errorRecords.length / clusters.length : 0;
       const criticalClusters = clusters.filter((c) => c.severity === 'critical').length;
       const highClusters = clusters.filter((c) => c.severity === 'high').length;
 
       // Get top error patterns
       const errorPatterns = new Map<string, number>();
-      errorRecords.forEach((e) => {
+      errorRecords.forEach((e: any) => {
         const normalized = normalizeErrorMessage(e.errorMessage);
         errorPatterns.set(normalized, (errorPatterns.get(normalized) || 0) + 1);
       });
@@ -256,14 +256,14 @@ export const errorCorrelationRouter = router({
         // Query errors matching pattern
         const allErrors = await db.query.errorFeedback.findMany();
 
-        const matchingErrors = allErrors.filter((e) => {
+        const matchingErrors = allErrors.filter((e: any) => {
           const normalized = normalizeErrorMessage(e.errorMessage);
           return normalized.includes(input.pattern.toLowerCase());
         });
 
         return {
           success: true,
-          errors: matchingErrors.map((e) => ({
+          errors: matchingErrors.map((e: any) => ({
             id: e.id,
             userId: e.userId,
             errorMessage: e.errorMessage,
@@ -301,7 +301,7 @@ export const errorCorrelationRouter = router({
 
         // Query specified errors
         const errors = await db.query.errorFeedback.findMany();
-        const selectedErrors = errors.filter((e) => input.errorIds.includes(e.id));
+        const selectedErrors = errors.filter((e: any) => input.errorIds.includes(e.id));
 
         if (selectedErrors.length === 0) {
           return {
@@ -312,7 +312,7 @@ export const errorCorrelationRouter = router({
         }
 
         // Convert to error records
-        const errorRecords = selectedErrors.map((e) => ({
+        const errorRecords = selectedErrors.map((e: any) => ({
           id: e.id,
           userId: e.userId,
           errorMessage: e.errorMessage,

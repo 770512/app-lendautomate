@@ -63,11 +63,11 @@ export default function CopilotAuditLog() {
     {
       enabled: exportTriggered,
       keepPreviousData: false,
-      onSuccess: (d) => {
+      onSuccess: (d: any) => {
         if (!exportTriggered) return;
         setExportTriggered(false);
         const header = ['ID', 'User', 'Email', 'Context', 'Filename', 'Turns', 'Exported At'];
-        const rows = (d.logs ?? []).map((l) => [
+        const rows = (d.logs ?? []).map((l: any) => [
           l.id,
           `"${(l.userName ?? '').replace(/"/g, '""')}"`,
           l.userEmail ?? '',

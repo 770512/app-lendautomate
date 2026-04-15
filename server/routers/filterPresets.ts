@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
-import { getDb } from "../db";
+import { getDb, requireDb } from "../db";
 import { filterPresets, filterPresetUses, userRoles } from "../../drizzle/schema";
 import { eq, and, or, sql, inArray, desc, count, gte } from "drizzle-orm";
 import { users } from "../../drizzle/schema";
@@ -31,7 +31,7 @@ export const filterPresetsRouter = router({
       const tenantId = (ctx.user as any).tenantId;
       const userId = (ctx.user as any).id;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
 
       // Fetch own presets OR any shared presets from the same tenant
       const rows = await db
@@ -125,7 +125,7 @@ export const filterPresetsRouter = router({
       const tenantId = (ctx.user as any).tenantId;
       const userId = (ctx.user as any).id;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
       const [result] = await db.insert(filterPresets).values({
         tenantId,
         userId,
@@ -154,7 +154,7 @@ export const filterPresetsRouter = router({
       const tenantId = (ctx.user as any).tenantId;
       const userId = (ctx.user as any).id;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
       await db
         .update(filterPresets)
         .set({ name: input.name })
@@ -184,7 +184,7 @@ export const filterPresetsRouter = router({
       const tenantId = (ctx.user as any).tenantId;
       const userId = (ctx.user as any).id;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
       await db
         .update(filterPresets)
         .set({ expiresAt: input.expiresAt ? new Date(input.expiresAt) : null })
@@ -218,7 +218,7 @@ export const filterPresetsRouter = router({
       const tenantId = (ctx.user as any).tenantId;
       const userId = (ctx.user as any).id;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
 
       // Verify ownership and capture previous state for undo
       const [existing] = await db
@@ -284,7 +284,7 @@ export const filterPresetsRouter = router({
       const tenantId = (ctx.user as any).tenantId;
       const userId = (ctx.user as any).id;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
       // Verify the preset exists and belongs to this tenant
       const [existing] = await db
         .select()
@@ -325,7 +325,7 @@ export const filterPresetsRouter = router({
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
 
-      const db = await getDb();
+      const db = await requireDb();
 
       const presetConditions = [eq(filterPresets.tenantId, tenantId)];
       if (input.page !== "all") {
@@ -394,7 +394,7 @@ export const filterPresetsRouter = router({
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
 
-      const db = await getDb();
+      const db = await requireDb();
       const cutoff = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
 
       // Verify the preset belongs to this tenant
@@ -473,7 +473,7 @@ export const filterPresetsRouter = router({
     .query(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
 
       // Verify the preset belongs to this tenant
       const [preset] = await db
@@ -536,7 +536,7 @@ export const filterPresetsRouter = router({
       const tenantId = (ctx.user as any).tenantId;
       const userId = (ctx.user as any).id;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = await getDb();
+      const db = await requireDb();
       await db
         .delete(filterPresets)
         .where(

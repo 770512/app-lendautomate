@@ -14,7 +14,7 @@ import {
   getAuditLogStatistics,
   countAuditLogs,
 } from "../audit/auditLog.db";
-import { getDb } from "../../../db";
+import { getDb, requireDb } from "../../../db";
 import { tenantSettings } from "../../../../drizzle/schema";
 
 /**
@@ -281,7 +281,7 @@ export const auditLogRouter = router({
     )
     .mutation(async ({ input }) => {
       try {
-        const db = await getDb();
+        const db = await requireDb();
         await db
           .update(tenantSettings)
           .set({ auditLogRetentionDays: input.auditLogRetentionDays })

@@ -70,7 +70,7 @@ export function AdminAnalyticsDashboard() {
   const cacheChartData = useMemo(() => {
     if (!data?.cacheHistory) return [];
 
-    return data.cacheHistory.map((point) => ({
+    return data.cacheHistory.map((point: any) => ({
       timestamp: new Date(point.timestamp).toLocaleTimeString(),
       hitRate: point.metadata?.hitRate || 0,
       missRate: point.metadata?.missRate || 0,
@@ -82,7 +82,7 @@ export function AdminAnalyticsDashboard() {
   const responseTimeChartData = useMemo(() => {
     if (!data?.responseTimeHistory) return [];
 
-    return data.responseTimeHistory.map((point) => ({
+    return data.responseTimeHistory.map((point: any) => ({
       timestamp: new Date(point.timestamp).toLocaleTimeString(),
       responseTime: point.value,
     }));

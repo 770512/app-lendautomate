@@ -6,10 +6,10 @@
 import { z } from 'zod';
 import { protectedProcedure, router } from '../../../_core/trpc';
 import { TRPCError } from '@trpc/server';
-import { CreditScoringEngine } from '../core/creditScoringEngine';
+import { CreditScoringEngine } from '../creditScoringEngine';
 import { DocumentAnalysisEngine } from '../core/documentAnalysis/engine';
 import { RiskAssessmentEngine } from '../core/riskAssessment/engine';
-import { getDb } from '../../db';
+import { getDb } from '../../../db';
 import type { CreditScoreOutput, DocumentAnalysisOutput, RiskAssessmentOutput } from '../types';
 
 export const aiRouter = router({
@@ -277,7 +277,7 @@ export const aiRouter = router({
         .orderBy('created_at', 'desc')
         .execute();
 
-      return scores.map((score) => ({
+      return scores.map((score: any) => ({
         borrowerId: score.borrower_id,
         creditScore: score.credit_score,
         riskRating: score.risk_rating,
@@ -326,15 +326,15 @@ export const aiRouter = router({
         .where('lender_id', '=', ctx.user.lender_id || '')
         .execute();
 
-      const avgCreditScore = scores.length > 0 ? scores.reduce((sum, s) => sum + s.credit_score, 0) / scores.length : 0;
-      const avgRiskScore = scores.length > 0 ? scores.reduce((sum, s) => sum + s.risk_score, 0) / scores.length : 0;
-      const avgApprovalProb = scores.length > 0 ? scores.reduce((sum, s) => sum + s.approval_probability, 0) / scores.length : 0;
+      const avgCreditScore = scores.length > 0 ? scores.reduce((sum: any, s: any) => sum + s.credit_score, 0) / scores.length : 0;
+      const avgRiskScore = scores.length > 0 ? scores.reduce((sum: any, s: any) => sum + s.risk_score, 0) / scores.length : 0;
+      const avgApprovalProb = scores.length > 0 ? scores.reduce((sum: any, s: any) => sum + s.approval_probability, 0) / scores.length : 0;
 
       const riskDistribution = {
-        low: scores.filter((s) => s.risk_rating === 'low').length,
-        medium: scores.filter((s) => s.risk_rating === 'medium').length,
-        high: scores.filter((s) => s.risk_rating === 'high').length,
-        critical: scores.filter((s) => s.risk_rating === 'critical').length,
+        low: scores.filter((s: any) => s.risk_rating === 'low').length,
+        medium: scores.filter((s: any) => s.risk_rating === 'medium').length,
+        high: scores.filter((s: any) => s.risk_rating === 'high').length,
+        critical: scores.filter((s: any) => s.risk_rating === 'critical').length,
       };
 
       return {

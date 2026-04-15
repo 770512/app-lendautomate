@@ -1,6 +1,6 @@
 import { protectedProcedure, publicProcedure } from "../_core/trpc";
 import { z } from "zod";
-import { db } from "../db";
+import { requireDb } from "../db";
 import { storagePut, storageGet } from "../storage";
 import { TRPCError } from "@trpc/server";
 
@@ -40,10 +40,11 @@ export const mobileDocumentsRouter = {
   upload: protectedProcedure
     .input(DocumentUploadSchema)
     .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
       try {
         // Validate deal ownership
         const deal = await db.query.deals.findFirst({
-          where: (deals, { eq, and }) =>
+          where: (deals: any, { eq, and }) =>
             and(
               eq(deals.id, input.dealId),
               eq(deals.tenantId, ctx.user.tenantId)
@@ -101,6 +102,7 @@ export const mobileDocumentsRouter = {
   syncOfflineDocuments: protectedProcedure
     .input(DocumentSyncSchema)
     .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
       try {
         const syncResults = [];
 
@@ -109,7 +111,7 @@ export const mobileDocumentsRouter = {
             // Check for conflicts
             const existingDoc = doc.id
               ? await db.query.documents.findFirst({
-                  where: (docs, { eq }) => eq(docs.id, parseInt(doc.id!)),
+                  where: (docs: any, { eq }) => eq(docs.id, parseInt(doc.id!)),
                 })
               : null;
 
@@ -202,10 +204,11 @@ export const mobileDocumentsRouter = {
   getByDealId: protectedProcedure
     .input(z.object({ dealId: z.number(), limit: z.number().default(50) }))
     .query(async ({ ctx, input }) => {
+      const db = await requireDb();
       try {
         // Verify deal ownership
         const deal = await db.query.deals.findFirst({
-          where: (deals, { eq, and }) =>
+          where: (deals: any, { eq, and }) =>
             and(
               eq(deals.id, input.dealId),
               eq(deals.tenantId, ctx.user.tenantId)
@@ -220,13 +223,13 @@ export const mobileDocumentsRouter = {
         }
 
         const documents = await db.query.documents.findMany({
-          where: (docs, { eq }) => eq(docs.dealId, input.dealId),
+          where: (docs: any, { eq }) => eq(docs.dealId, input.dealId),
           limit: input.limit,
-          orderBy: (docs, { desc }) => desc(docs.uploadedAt),
+          orderBy: (docs: any, { desc }) => desc(docs.uploadedAt),
         });
 
         return {
-          documents: documents.map((doc) => ({
+          documents: documents.map((doc: any) => ({
             id: doc.id,
             dealId: doc.dealId,
             documentType: doc.documentType,
@@ -252,9 +255,10 @@ export const mobileDocumentsRouter = {
   getPresignedUrl: protectedProcedure
     .input(z.object({ documentId: z.number() }))
     .query(async ({ ctx, input }) => {
+      const db = await requireDb();
       try {
         const document = await db.query.documents.findFirst({
-          where: (docs, { eq }) => eq(docs.id, input.documentId),
+          where: (docs: any, { eq }) => eq(docs.id, input.documentId),
         });
 
         if (!document) {
@@ -266,7 +270,7 @@ export const mobileDocumentsRouter = {
 
         // Verify deal ownership
         const deal = await db.query.deals.findFirst({
-          where: (deals, { eq, and }) =>
+          where: (deals: any, { eq, and }) =>
             and(
               eq(deals.id, document.dealId),
               eq(deals.tenantId, ctx.user.tenantId)
@@ -301,9 +305,10 @@ export const mobileDocumentsRouter = {
   delete: protectedProcedure
     .input(z.object({ documentId: z.number() }))
     .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
       try {
         const document = await db.query.documents.findFirst({
-          where: (docs, { eq }) => eq(docs.id, input.documentId),
+          where: (docs: any, { eq }) => eq(docs.id, input.documentId),
         });
 
         if (!document) {
@@ -315,7 +320,7 @@ export const mobileDocumentsRouter = {
 
         // Verify deal ownership
         const deal = await db.query.deals.findFirst({
-          where: (deals, { eq, and }) =>
+          where: (deals: any, { eq, and }) =>
             and(
               eq(deals.id, document.dealId),
               eq(deals.tenantId, ctx.user.tenantId)

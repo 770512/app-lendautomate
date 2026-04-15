@@ -203,7 +203,7 @@ describe("checkDomainTxtRecord", () => {
 describe("recheckAllCustomDomains — DB unavailable", () => {
   it("returns zero counts when the database is unavailable", async () => {
     // Mock getDb to return null (simulates DB connection failure)
-    vi.mock("./db", () => ({ getDb: async () => null }));
+    vi.mock("./db", () => ({ getDb: async () => null, requireDb: async () => null, db: null }));
 
     const result = await recheckAllCustomDomains();
     expect(result.checked).toBe(0);

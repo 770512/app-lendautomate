@@ -1393,7 +1393,7 @@ export const nativeEsignRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
       // Build WHERE conditions
       const conditions = [eq(nativeEnvelopes.tenantId, tenantId)];
@@ -1455,7 +1455,7 @@ export const nativeEsignRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
       // Verify envelope belongs to tenant
       const [envelope] = await db.select().from(nativeEnvelopes)

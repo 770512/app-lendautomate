@@ -1,4 +1,4 @@
-import { db } from "./db";
+import { db, requireDb } from "./db";
 import {
   apiUsageLogs,
   apiQuotas,
@@ -27,6 +27,7 @@ export async function logApiUsage(
   userAgent?: string
 ): Promise<void> {
   try {
+    const db = await requireDb();
     await db.insert(apiUsageLogs).values({
       tenantId,
       userId,
@@ -49,6 +50,7 @@ export async function logApiUsage(
  * Get tenant's current API quota
  */
 export async function getTenantQuota(tenantId: number) {
+  const db = await requireDb();
   const quota = await db
     .select()
     .from(apiQuotas)
@@ -179,6 +181,7 @@ export async function updateTodayUsage(
     .limit(1);
 
   if (existing.length === 0) {
+    const db = await requireDb();
     await db.insert(apiQuotaUsage).values({
       tenantId,
       date: today,
@@ -264,6 +267,7 @@ export async function checkQuotaWarning(
 
   if (percentageUsed >= warningThreshold && percentageUsed < 100) {
     // Create rate limit event
+    const db = await requireDb();
     await db.insert(rateLimitEvents).values({
       tenantId,
       userId,
@@ -489,6 +493,7 @@ export async function generateUpgradeRecommendation(
         recommendedPlan = "enterprise";
       }
 
+      const db = await requireDb();
       await db.insert(upgradeRecommendations).values({
         tenantId,
         currentPlanType: quota.planType,

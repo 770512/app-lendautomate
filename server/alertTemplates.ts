@@ -62,7 +62,7 @@ export async function createOrUpdateAlertTemplate(
         updatedBy: userId,
       })
       .where(eq(alertTemplates.id, existing[0].id))
-      .returning();
+      .$returningId();
 
     return updated[0] as AlertTemplate;
   }
@@ -84,7 +84,7 @@ export async function createOrUpdateAlertTemplate(
       createdBy: userId,
       updatedBy: userId,
     })
-    .returning();
+    .$returningId();
 
   return created[0] as AlertTemplate;
 }

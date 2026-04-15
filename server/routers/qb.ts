@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { eq, desc } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
-import { getDb } from "../db";
+import { getDb, requireDb } from "../db";
 import { qbIntegration, qbSyncLog, qbFieldMapping, qbAccountCache, deals, qbCacheRefreshSchedule, qbCacheRefreshLog } from "../../drizzle/schema";
 import { notifyOwner } from "../_core/notification";
 import { like, and, or } from "drizzle-orm";
@@ -27,7 +27,7 @@ export const QB_FIELD_DEFAULTS: Array<{ fieldName: string; qbAccountCode: string
 // ─── Sprint 228: refreshQBToken helper ───────────────────────────────────────
 // Sprint 228: refreshQBToken — calls QB token refresh endpoint and updates stored tokens.
 export async function refreshQBToken(tenantId: number): Promise<boolean> {
-  const db = await getDb();
+  const db = await requireDb();
   if (!db) return false;
   const [row] = await db
     .select()
@@ -117,7 +117,7 @@ async function syncCustomerForDeal(
   realmId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) return { success: false, error: "DB unavailable" };
     const [deal] = await db
       .select()
@@ -127,7 +127,7 @@ async function syncCustomerForDeal(
     if (!deal) return { success: false, error: "Deal not found" };
 
     const body = JSON.stringify({
-      DisplayName: deal.borrowerName ?? `Deal #${dealId}`,
+      DisplayName: deal.coBorrowerName ?? `Deal #${dealId}`,
       PrimaryEmailAddr: { Address: deal.borrowerEmail ?? "" },
       PrimaryPhone: { FreeFormNumber: deal.borrowerPhone ?? "" },
     });
@@ -153,7 +153,7 @@ async function syncInvoiceForDeal(
   realmId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) return { success: false, error: "DB unavailable" };
     const [deal] = await db
       .select()
@@ -207,7 +207,7 @@ export const qbRouter = router({
     .mutation(async ({ ctx, input }) => {
       // Sprint 218: upsert qbIntegration row for the tenant
       const tenantId = ctx.user.tenantId!;
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new Error("DB unavailable");
       const existing = await db
         .select()
@@ -243,7 +243,7 @@ export const qbRouter = router({
   disconnect: protectedProcedure.mutation(async ({ ctx }) => {
     // Sprint 219: set isActive=false to disconnect QB for this tenant
     const tenantId = ctx.user.tenantId!;
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new Error("DB unavailable");
     await db
       .update(qbIntegration)
@@ -256,7 +256,7 @@ export const qbRouter = router({
   getStatus: protectedProcedure.query(async ({ ctx }) => {
     // Sprint 220: return QB connection status for the current tenant
     const tenantId = ctx.user.tenantId!;
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) return { isConnected: false, realmId: null, lastSyncAt: null };
     const [row] = await db
       .select()
@@ -277,7 +277,7 @@ export const qbRouter = router({
     .mutation(async ({ ctx, input }) => {
       // Sprint 221: create/update QB Customer for the deal's borrower
       const tenantId = ctx.user.tenantId!;
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new Error("DB unavailable");
       const [qb] = await db
         .select()
@@ -316,7 +316,7 @@ export const qbRouter = router({
     .mutation(async ({ ctx, input }) => {
       // Sprint 222: create QB Invoice for the origination fee
       const tenantId = ctx.user.tenantId!;
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new Error("DB unavailable");
       const [qb] = await db
         .select()
@@ -355,7 +355,7 @@ export const qbRouter = router({
     .mutation(async ({ ctx, input }) => {
       // Sprint 223: create QB Payment record for a collected loan payment
       const tenantId = ctx.user.tenantId!;
-      const db = await getDb();
+      const db = await requireDb();
       if (!db) throw new Error("DB unavailable");
       const [qb] = await db
         .select()
@@ -405,7 +405,7 @@ export const qbRouter = router({
   listSyncLog: protectedProcedure.query(async ({ ctx }) => {
     // Sprint 225: return last 50 QB sync log entries ordered by syncedAt desc
     const tenantId = ctx.user.tenantId!;
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) return [];
     const rows = await db
       .select()
@@ -420,7 +420,7 @@ export const qbRouter = router({
   fullSync: protectedProcedure.mutation(async ({ ctx }) => {
     // Sprint 227: full sync — runs syncCustomer and syncInvoice for all active deals
     const tenantId = ctx.user.tenantId!;
-    const db = await getDb();
+    const db = await requireDb();
     if (!db) throw new Error("DB unavailable");
     const [qb] = await db
       .select()
@@ -485,7 +485,7 @@ export const qbRouter = router({
   // Sprint 277: getMapping — return current field mappings for the tenant
   // Sprint 277: returns tenant-specific rows merged with QB_FIELD_DEFAULTS for any missing fields.
   getMapping: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db || !ctx.user.tenantId) return QB_FIELD_DEFAULTS;
     const rows = await db
       .select()
@@ -512,9 +512,9 @@ export const qbRouter = router({
       })),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db || !ctx.user.tenantId) throw new Error("DB unavailable");
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       for (const m of input.mappings) {
         // Sprint 278: upsert — insert or update on duplicate tenantId+fieldName
         await db
@@ -528,7 +528,7 @@ export const qbRouter = router({
   // Sprint 279: resetMapping — delete custom mappings and revert to defaults
   // Sprint 279: deletes all qbFieldMapping rows for the tenant so defaults are used.
   resetMapping: protectedProcedure.mutation(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db || !ctx.user.tenantId) throw new Error("DB unavailable");
     const { rowsAffected } = await db
       .delete(qbFieldMapping)
@@ -541,7 +541,7 @@ export const qbRouter = router({
   listQBAccounts: protectedProcedure
     .input(z.object({ search: z.string().optional() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db || !ctx.user.tenantId) return [];
       // Sprint 307: query qbAccountCache for the tenant, optionally filtered by search
       const rows = await db
@@ -565,7 +565,7 @@ export const qbRouter = router({
   // Sprint 308: refreshQBAccounts — fetch QB Account entities from the QB API
   // Sprint 308: and upsert into qbAccountCache for the tenant.
   refreshQBAccounts: protectedProcedure.mutation(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     if (!db || !ctx.user.tenantId) throw new Error("DB unavailable");
     // Sprint 308: fetch QB integration for the tenant to get realmId + accessToken
     const [integration] = await db
@@ -623,7 +623,7 @@ export const qbRouter = router({
   getQBAccount: protectedProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db || !ctx.user.tenantId) return null;
       // Sprint 309: query qbAccountCache for the specific accountId
       const [row] = await db
@@ -656,7 +656,7 @@ export const qbRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       if (!db || !ctx.user.tenantId) throw new Error("DB unavailable");
       for (const m of input.mappings) {
         await db
@@ -683,7 +683,7 @@ export const qbRouter = router({
 
   // Sprint 338: getRefreshSchedule — return the current nightly refresh scheduler config for the tenant
   getRefreshSchedule: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     // Sprint 338: query qbCacheRefreshSchedule for the tenant
     const rows = await db
       .select()
@@ -702,7 +702,7 @@ export const qbRouter = router({
       cronHour: z.number().int().min(0).max(23),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       // Sprint 339: upsert into qbCacheRefreshSchedule for the tenant
       await db
         .insert(qbCacheRefreshSchedule)
@@ -726,7 +726,7 @@ export const qbRouter = router({
   // Sprint 341: logs each run into qbCacheRefreshLog with status and accountsRefreshed count
   // Sprint 342: calls notifyOwner on failure so the platform owner is alerted
   runCacheRefreshForAllTenants: protectedProcedure.mutation(async ({ ctx }) => {
-    const db = await getDb();
+    const db = await requireDb();
     // Sprint 340: fetch all tenants with an active QB integration
     const integrations = await db
       .select()
@@ -809,7 +809,7 @@ export const qbRouter = router({
   listCacheRefreshLogs: protectedProcedure
     .input(z.object({ limit: z.number().int().min(1).max(100).default(20) }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await requireDb();
       // Sprint 343: query qbCacheRefreshLog for the tenant, ordered by createdAt descending
       return db
         .select()

@@ -24,7 +24,7 @@ export const dashboardRouter = router({
     }),
   getLOWorkload: protectedProcedure.query(async ({ ctx }) => {
     if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     // Fetch all open (non-terminal) deals for this tenant
     const openStages = ["application", "processing", "underwriting", "approved", "conditional_approval", "clear_to_close", "closing"];
     const dealsResult = await listDeals(tenantId, { limit: 500 });
@@ -52,7 +52,7 @@ export const dashboardRouter = router({
   }),
   getUWWorkload: protectedProcedure.query(async ({ ctx }) => {
     if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     const openStages = ["application", "processing", "underwriting", "approved", "conditional_approval", "clear_to_close", "closing"];
     const dealsResult = await listDeals(tenantId, { limit: 500 });
     const openDeals = dealsResult.data.filter((d: { stage?: string | null }) => openStages.includes(d.stage ?? ""));
@@ -78,7 +78,7 @@ export const dashboardRouter = router({
   }),
   getPendingSignatures: protectedProcedure.query(async ({ ctx }) => {
     if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     const db = await getDb();
     if (!db) return [];
     // Get sent/delivered envelopes (awaiting signature)
@@ -128,7 +128,7 @@ export const dashboardRouter = router({
 
   getPendingSignaturesCount: protectedProcedure.query(async ({ ctx }) => {
     if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     const db = await getDb();
     if (!db) return { count: 0 };
     const rows = await db
@@ -152,7 +152,7 @@ export const dashboardRouter = router({
     }))
     .query(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const db = await getDb();
       if (!db) return { items: [], total: 0 };
       // Fetch tenant esignOverdueDays setting
@@ -238,7 +238,7 @@ export const dashboardRouter = router({
     }))
     .query(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const db = await getDb();
       if (!db) return { items: [], total: 0 };
       const conditions: any[] = [eq(dealDocuments.tenantId, tenantId)];
@@ -310,7 +310,7 @@ export const dashboardRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const tenantId = ctx.user.tenantId;
+      const tenantId = ctx.user.tenantId!;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const [existing] = await db.select().from(dealDocuments)
@@ -334,7 +334,7 @@ export const dashboardRouter = router({
 
   getDocumentStats: protectedProcedure.query(async ({ ctx }) => {
     if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     const db = await getDb();
     if (!db) return { total: 0, required: 0, pending: 0, received: 0, approved: 0, rejected: 0, waived: 0 };
     const rows = await db
@@ -361,7 +361,7 @@ export const dashboardRouter = router({
 
   getStats: protectedProcedure.query(async ({ ctx }) => {
     if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     const [loanStats, fundStats, dealStageCounts] = await Promise.all([
       getLoanStats(tenantId),
       getFundStats(tenantId),
@@ -414,7 +414,7 @@ export const dashboardRouter = router({
 
   getHighResistanceEnvelopes: protectedProcedure.query(async ({ ctx }) => {
     if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     const db = await getDb();
     if (!db) return { envelopes: [], escalationEnabled: false, threshold: 3 };
     const [tSettings] = await db
@@ -461,7 +461,7 @@ export const dashboardRouter = router({
   // 3-step onboarding checklist: Account created → First deal → First funded loan
   getOnboardingChecklist: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
-    const tenantId = ctx.user.tenantId;
+    const tenantId = ctx.user.tenantId!;
     if (!db || !tenantId) {
       return {
         steps: [

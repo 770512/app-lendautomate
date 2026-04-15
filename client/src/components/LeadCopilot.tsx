@@ -70,11 +70,11 @@ Provide guidance on lead qualification, next steps, and loan structuring recomme
         contextId: leadId,
       },
       {
-        onSuccess: (response) => {
+        onSuccess: (response: any) => {
           const assistantMessage: Message = { role: "assistant", content: response };
           setMessages([...updatedMessages, assistantMessage]);
         },
-        onError: (error) => {
+        onError: (error: any) => {
           console.error("Chat error:", error);
         },
       }

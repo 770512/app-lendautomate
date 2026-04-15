@@ -31,9 +31,7 @@ const mockDb = {
   insert: mockInsert,
 };
 
-vi.mock("./db", () => ({
-  getDb: () => mockDb,
-}));
+vi.mock("./db", () => ({ getDb: () => mockDb, requireDb: () => mockDb, db: null }));
 
 // ── Mock sendEmail ────────────────────────────────────────────────────────────
 const mockSendEmail = vi.fn().mockResolvedValue({ sent: true });

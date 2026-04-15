@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { protectedProcedure, router } from '../../../_core/trpc';
 import { TRPCError } from '@trpc/server';
-import { getDb } from '../../db';
+import { getDb } from '../../../db';
 
 export const aiAdminRouter = router({
   /**
@@ -66,7 +66,7 @@ export const aiAdminRouter = router({
 
       const scores = await query.limit(100).execute();
 
-      return scores.map((score) => ({
+      return scores.map((score: any) => ({
         id: score.id,
         borrowerId: score.borrower_id,
         creditScore: score.credit_score,
@@ -124,21 +124,21 @@ export const aiAdminRouter = router({
         .execute();
 
       // Calculate metrics
-      const avgCreditScore = scores.length > 0 ? scores.reduce((sum, s) => sum + s.credit_score, 0) / scores.length : 0;
+      const avgCreditScore = scores.length > 0 ? scores.reduce((sum: any, s: any) => sum + s.credit_score, 0) / scores.length : 0;
       const totalPredictions = scores.length;
-      const totalOverrides = scores.filter((s) => !!s.override_reason).length;
+      const totalOverrides = scores.filter((s: any) => !!s.override_reason).length;
       const overrideRate = totalPredictions > 0 ? Math.round((totalOverrides / totalPredictions) * 100) : 0;
 
       // Risk distribution
-      const lowRiskCount = scores.filter((s) => s.risk_rating === 'low').length;
-      const mediumRiskCount = scores.filter((s) => s.risk_rating === 'medium').length;
-      const highRiskCount = scores.filter((s) => s.risk_rating === 'high').length;
-      const criticalRiskCount = scores.filter((s) => s.risk_rating === 'critical').length;
+      const lowRiskCount = scores.filter((s: any) => s.risk_rating === 'low').length;
+      const mediumRiskCount = scores.filter((s: any) => s.risk_rating === 'medium').length;
+      const highRiskCount = scores.filter((s: any) => s.risk_rating === 'high').length;
+      const criticalRiskCount = scores.filter((s: any) => s.risk_rating === 'critical').length;
 
       // Model accuracy (simplified: based on override rate and approval probability)
       const modelAccuracy = Math.max(
         0,
-        Math.min(100, 95 - overrideRate + (scores.length > 0 ? scores.reduce((sum, s) => sum + s.approval_probability, 0) / scores.length / 2 : 0))
+        Math.min(100, 95 - overrideRate + (scores.length > 0 ? scores.reduce((sum: any, s: any) => sum + s.approval_probability, 0) / scores.length / 2 : 0))
       );
 
       // Trend calculation (compare to previous period)
@@ -153,7 +153,7 @@ export const aiAdminRouter = router({
         .where('created_at', '<', startDate.toISOString())
         .execute();
 
-      const prevAvgCreditScore = prevScores.length > 0 ? prevScores.reduce((sum, s) => sum + s.credit_score, 0) / prevScores.length : 0;
+      const prevAvgCreditScore = prevScores.length > 0 ? prevScores.reduce((sum: any, s: any) => sum + s.credit_score, 0) / prevScores.length : 0;
       const creditScoreTrend = avgCreditScore - prevAvgCreditScore;
 
       return {
@@ -298,7 +298,7 @@ export const aiAdminRouter = router({
         .offset(input.offset)
         .execute();
 
-      return overrides.map((override) => ({
+      return overrides.map((override: any) => ({
         id: override.id,
         borrowerId: override.borrower_id,
         riskRating: override.risk_rating,
@@ -364,7 +364,7 @@ export const aiAdminRouter = router({
         'Created At',
       ];
 
-      const rows = scores.map((score) => [
+      const rows = scores.map((score: any) => [
         score.borrower_id,
         score.credit_score,
         score.risk_rating,
@@ -375,7 +375,7 @@ export const aiAdminRouter = router({
         new Date(score.created_at).toISOString(),
       ]);
 
-      const csv = [headers, ...rows].map((row) => row.map((cell) => `"${cell}"`).join(',')).join('\n');
+      const csv = [headers, ...rows].map((row) => row.map((cell: any) => `"${cell}"`).join(',')).join('\n');
 
       return {
         filename: `ai-scores-${new Date().toISOString().split('T')[0]}.csv`,

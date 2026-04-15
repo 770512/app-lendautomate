@@ -34,6 +34,7 @@ vi.mock("./db", () => ({
   createAuditLog: vi.fn(),
   getUserById: vi.fn(),
   getDb: vi.fn().mockResolvedValue(null),
+  requireDb: vi.fn().mockResolvedValue(null),
 }));
 
 import * as fundsDb from "./funds.db";

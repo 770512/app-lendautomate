@@ -664,7 +664,7 @@ export function NotificationBell() {
     };
   }, []);
   const { isReconnecting } = useNotificationWebSocket({
-    onNotification: useCallback((notification) => {
+    onNotification: useCallback((notification: any) => {
       // Invalidate queries so the bell count and list update instantly
       utils.notificationCenter.getNotificationsFull.invalidate();
       utils.notificationCenter.getUnreadCount.invalidate();
@@ -696,7 +696,7 @@ export function NotificationBell() {
         }
       }, 400);
     }, [utils, playSound]),
-    onWake: useCallback((payload) => {
+    onWake: useCallback((payload: any) => {
       utils.notificationCenter.getNotificationsFull.invalidate();
       utils.notificationCenter.getUnreadCount.invalidate();
       // Dismiss any existing wake toast before showing the new one so rapid
@@ -718,7 +718,7 @@ export function NotificationBell() {
       );
     }, [utils]),
     // Batch 36: campaign dispatched toast for lender
-    onCampaignDispatched: useCallback((payload) => {
+    onCampaignDispatched: useCallback((payload: any) => {
       toast.dismiss(CAMPAIGN_TOAST_ID);
       toast.success(
         `Campaign #${payload.campaignId} sent`,

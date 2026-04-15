@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
-import { getDb, createAuditLog } from "../db";
+import { getDb, requireDb, createAuditLog } from "../db";
 import { accessRequests, users, roles } from "../../drizzle/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { assignRoleToUser, getUserRoles } from "../db";
@@ -114,7 +114,7 @@ export const accessRequestsRouter = router({
       const tenantId = user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
 
-      const db = await getDb();
+      const db = await requireDb();
       const isAdmin =
         user.role === "admin" ||
         user.role === "super_admin" ||
@@ -182,7 +182,7 @@ export const accessRequestsRouter = router({
         });
       }
 
-      const db = await getDb();
+      const db = await requireDb();
 
       // Fetch the request with requester info for the email
       const [existing] = await db
@@ -280,7 +280,7 @@ export const accessRequestsRouter = router({
         throw new TRPCError({ code: "FORBIDDEN" });
       }
 
-      const db = await getDb();
+      const db = await requireDb();
 
       // Fetch all pending requests with requester info before updating
       const pendingRows = await db
@@ -378,7 +378,7 @@ export const accessRequestsRouter = router({
         });
       }
 
-      const db = await getDb();
+      const db = await requireDb();
 
       // Fetch the access request with requester info
       const [existing] = await db
@@ -492,7 +492,7 @@ export const accessRequestsRouter = router({
       user.systemRole === "admin";
     if (!isAdmin) return { count: 0 };
 
-    const db = await getDb();
+    const db = await requireDb();
     const rows = await db
       .select({ id: accessRequests.id })
       .from(accessRequests)

@@ -49,9 +49,7 @@ const mockDb = {
   insert: vi.fn(),
 };
 
-vi.mock("./db", () => ({
-  getDb: () => mockDb,
-}));
+vi.mock("./db", () => ({ getDb: () => mockDb, requireDb: () => mockDb, db: null }));
 
 vi.mock("../drizzle/schema", () => ({
   dealTasks: {

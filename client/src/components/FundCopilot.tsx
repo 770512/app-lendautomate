@@ -24,7 +24,7 @@ export function FundCopilot({ fundId }: FundCopilotProps) {
 Current Fund Information:
 - Name: ${fund.name}
 - Type: ${fund.fundType}
-- Status: ${fund.status}
+- Status: ${fund.stats}
 - Target Size: $${fund.targetSize || "0"}
 - Current AUM: $${fund.currentAUM || "0"}
 - Number of Investors: ${fund.investorCount || "0"}
@@ -70,11 +70,11 @@ Provide strategic advice on fund performance, capital allocation, investor commu
         contextId: fundId,
       },
       {
-        onSuccess: (response) => {
+        onSuccess: (response: any) => {
           const assistantMessage: Message = { role: "assistant", content: response };
           setMessages([...updatedMessages, assistantMessage]);
         },
-        onError: (error) => {
+        onError: (error: any) => {
           console.error("Chat error:", error);
         },
       }

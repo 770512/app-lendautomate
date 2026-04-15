@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { verifyUnsubscribeToken } from "../services/alertDigestService";
-import { db } from "../db";
+import { db, requireDb } from "../db";
 import { alertPreferences } from "../../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 
