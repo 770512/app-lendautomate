@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { useLocalAuth } from "@/contexts/AuthContext";
+import { useLocalAuth } from "@/_core/hooks/useAuth";
 
 /** Returns a human-readable relative time string, e.g. "2 hours ago" or "in 3 days" */
 function relativeTime(date: Date | string | null | undefined): string {

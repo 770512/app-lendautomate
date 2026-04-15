@@ -13,7 +13,7 @@
  */
 
 import { trpc } from "@/lib/trpc";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth } from "@/_core/hooks/useAuth";
 
 export type ModuleKey =
   | "deals" | "loans" | "leads" | "collections" | "documents"

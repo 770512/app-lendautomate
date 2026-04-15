@@ -1,4 +1,4 @@
-import { useLocalAuth } from "@/contexts/AuthContext";
+import { useLocalAuth } from "@/_core/hooks/useAuth";
 import { useLocation, useSearch } from "wouter";
 import { type ReactNode, useState, useEffect } from "react";
 import { HelpPanel, HelpButton } from "@/components/HelpPanel";
