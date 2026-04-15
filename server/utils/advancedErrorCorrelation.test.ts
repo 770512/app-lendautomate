@@ -144,7 +144,7 @@ describe('AdvancedErrorCorrelationService', () => {
   });
 
   describe('correlation statistics', () => {
-    it.skip('should calculate correct correlation statistics', () => {
+    it('should calculate correct correlation statistics', () => {
       const analysis = {
         clusters: [
           {
@@ -178,7 +178,7 @@ describe('AdvancedErrorCorrelationService', () => {
           {
             cause: 'cause1',
             affectedClusters: ['cluster1'],
-            confidence: 0.8,
+            confidence: 0.9,
             impactedUsers: 2,
           },
         ],

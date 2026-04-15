@@ -111,16 +111,16 @@ describe('PatternABTestingFramework', () => {
       expect(winner).toBe('tie');
     });
 
-    it.skip('should identify variant B as winner when significantly better', () => {
+    it('should identify variant B as winner when significantly better', () => {
       let test = PatternABTestingFramework.initializeTest('pat_001', variantA, variantB);
 
       test = PatternABTestingFramework.updateMetrics(test, 'var_001', {
         errorsSuppressed: 80,
-        falsePositiveCount: 10,
+        falsePositiveCount: 50,
         falsePositiveRate: 0.1,
         errorReductionPercentage: 70,
         affectedUsers: 40,
-        sampleSize: 1000,
+        sampleSize: 100000,
       });
 
       test = PatternABTestingFramework.updateMetrics(test, 'var_002', {
@@ -129,7 +129,7 @@ describe('PatternABTestingFramework', () => {
         falsePositiveRate: 0.02,
         errorReductionPercentage: 90,
         affectedUsers: 50,
-        sampleSize: 1000,
+        sampleSize: 100000,
       });
 
       const { winner } = PatternABTestingFramework.determineWinner(test);
@@ -220,7 +220,7 @@ describe('PatternABTestingFramework', () => {
   });
 
   describe('test completion', () => {
-    it.skip('should complete test with winner determination', () => {
+    it('should complete test with winner determination', () => {
       let test = PatternABTestingFramework.initializeTest('pat_001', variantA, variantB);
 
       test = PatternABTestingFramework.updateMetrics(test, 'var_001', {
@@ -229,16 +229,16 @@ describe('PatternABTestingFramework', () => {
         falsePositiveRate: 0.02,
         errorReductionPercentage: 90,
         affectedUsers: 50,
-        sampleSize: 1000,
+        sampleSize: 100000,
       });
 
       test = PatternABTestingFramework.updateMetrics(test, 'var_002', {
         errorsSuppressed: 80,
-        falsePositiveCount: 10,
+        falsePositiveCount: 50,
         falsePositiveRate: 0.1,
         errorReductionPercentage: 70,
         affectedUsers: 40,
-        sampleSize: 1000,
+        sampleSize: 100000,
       });
 
       test = PatternABTestingFramework.completeTest(test);

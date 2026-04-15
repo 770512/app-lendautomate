@@ -25,23 +25,23 @@ describe("Schema — loanModifications table", () => {
     expect(schema).toMatch(/loanModifications\s*=\s*mysqlTable/);
   });
 
-  it.skip("has modType enum with all 5 types", () => {
+  it("has modType enum with all 7 types", () => {
     const idx = schema.indexOf("loanModifications");
     expect(idx).toBeGreaterThan(-1);
     const block = schema.slice(idx, idx + 2000);
     expect(block).toMatch(/rate_change/);
     expect(block).toMatch(/term_extension/);
-    expect(block).toMatch(/principal_adjustment/);
+    expect(block).toMatch(/payment_modification/);
     expect(block).toMatch(/forbearance/);
   });
 
-  it.skip("has status enum with pending/approved/rejected/withdrawn", () => {
+  it("has status enum with draft/pending_approval/approved/rejected", () => {
     const idx = schema.indexOf("loanModifications");
     const block = schema.slice(idx, idx + 2000);
-    expect(block).toMatch(/pending/);
+    expect(block).toMatch(/pending_approval/);
     expect(block).toMatch(/approved/);
     expect(block).toMatch(/rejected/);
-    expect(block).toMatch(/withdrawn/);
+    expect(block).toMatch(/cancelled/);
   });
 
   it("stores old and new values for the modified field", () => {

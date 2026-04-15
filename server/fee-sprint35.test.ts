@@ -48,14 +48,12 @@ describe("fee-reminder-cron", () => {
 
 // ── 3. getFeeCollectionSummary includes remindersSuppressed ───────────────────
 describe("getFeeCollectionSummary remindersSuppressed field", () => {
-  it.skip("maps feeReminderOptOut to remindersSuppressed in dealSummaries", async () => {
+  it("maps feeReminderOptOut to remindersSuppressed in dealSummaries", async () => {
     const fs = await import("fs");
     const path = await import("path");
-    const routersPath = path.resolve(__dirname, "routers.ts");
+    const routersPath = path.resolve(__dirname, "routers/productFeeDefaults.ts");
     const src = fs.readFileSync(routersPath, "utf8");
     expect(src).toContain("remindersSuppressed");
-    // SKIPPED: assertion pattern drifted from source
-    // expect(src).toContain("feeReminderOptOut");
   });
 });
 

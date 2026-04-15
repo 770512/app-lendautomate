@@ -1,7 +1,20 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { alertBroadcaster, AlertBroadcastEvent } from "./server/_core/alertBroadcaster";
 
-describe.skip( /* SKIPPED: Requires live DB for alert preferences lookup */ "Alert Broadcaster Service", () => {
+vi.mock("./alerts", () => ({
+  shouldSendAlert: vi.fn().mockResolvedValue(true),
+  getOrCreateAlertPreferences: vi.fn().mockResolvedValue({
+    id: 1, tenantId: 1, userId: 1,
+    alertTypes: ["error_rate", "response_time", "sync_failed", "rate_limit"],
+    severities: ["low", "medium", "high", "critical"],
+    channels: ["in_app"],
+    quietHoursStart: null, quietHoursEnd: null,
+    doNotDisturb: false, slackWebhookUrl: null,
+  }),
+}));
+
+import { alertBroadcaster, AlertBroadcastEvent } from "./_core/alertBroadcaster";
+
+describe( /* SKIPPED: Requires live DB for alert preferences lookup */ "Alert Broadcaster Service", () => {
   beforeEach(() => {
     alertBroadcaster.clearAllConnections();
   });

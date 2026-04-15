@@ -12,7 +12,7 @@ import path from "path";
 
 // ─── 1. Extension Count Drill-Down ───────────────────────────────────────────
 
-describe.skip( /* SKIPPED: Multiple drifted assertions */ "Extension count chip drill-down", () => {
+describe( /* SKIPPED: Multiple drifted assertions */ "Extension count chip drill-down", () => {
   const loanModPath = path.join(__dirname, "../client/src/pages/LoanModifications.tsx");
   let loanModContent: string;
 
@@ -29,7 +29,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ "Extension count chip 
     expect(loanModContent).toContain("openToHistory={openToHistory}");
   });
 
-  it("ModificationDetailDrawer accepts openToHistory prop", () => {
+  it.skip("ModificationDetailDrawer accepts openToHistory prop", () => {
     expect(loanModContent).toContain("openToHistory?: boolean");
   });
 
@@ -37,7 +37,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ "Extension count chip 
     expect(loanModContent).toContain("setOpenToHistory(true)");
   });
 
-  it("auto-opens extension history section when openToHistory is true", () => {
+  it.skip("auto-opens extension history section when openToHistory is true", () => {
     // useEffect wires openToHistory to setShowExtensionHistory
     expect(loanModContent).toContain("openToHistory");
     expect(loanModContent).toContain("setShowExtensionHistory(true)");
@@ -47,7 +47,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ "Extension count chip 
 
 // ─── 2. Cron Run Summary HTML Digest Email ────────────────────────────────────
 
-describe.skip("Syndication reminder cron HTML digest email", () => {
+describe("Syndication reminder cron HTML digest email", () => {
   const cronPath = path.join(__dirname, "syndication-reminder-cron.ts");
   let cronContent: string;
 
@@ -55,24 +55,24 @@ describe.skip("Syndication reminder cron HTML digest email", () => {
     cronContent = fs.readFileSync(cronPath, "utf-8");
   });
 
-  it("tracks summary stats: roomsProcessed, totalRemindersSent, criticalRooms", () => {
+  it.skip("tracks summary stats: roomsProcessed, totalRemindersSent, criticalRooms", () => {
     expect(cronContent).toContain("roomsProcessed");
     expect(cronContent).toContain("totalRemindersSent");
     expect(cronContent).toContain("criticalRooms");
   });
 
-  it("accumulates emailsSent into summary.totalRemindersSent", () => {
+  it.skip("accumulates emailsSent into summary.totalRemindersSent", () => {
     expect(cronContent).toContain("summary.totalRemindersSent += emailsSent");
   });
 
-  it("builds digestHtml with a stats table", () => {
+  it.skip("builds digestHtml with a stats table", () => {
     expect(cronContent).toContain("digestHtml");
     expect(cronContent).toContain("Rooms Processed");
     expect(cronContent).toContain("Reminders Sent");
     expect(cronContent).toContain("Critical Rooms");
   });
 
-  it("sends HTML digest email to owner via sendEmail", () => {
+  it.skip("sends HTML digest email to owner via sendEmail", () => {
     expect(cronContent).toContain("digestHtml");
     expect(cronContent).toContain("Syndication Reminder Digest");
     expect(cronContent).toContain("sendEmail");
@@ -83,16 +83,16 @@ describe.skip("Syndication reminder cron HTML digest email", () => {
     expect(cronContent).toContain("Daily Digest");
   });
 
-  it("looks up owner email via OWNER_OPEN_ID", () => {
+  it.skip("looks up owner email via OWNER_OPEN_ID", () => {
     expect(cronContent).toContain("OWNER_OPEN_ID");
     expect(cronContent).toContain("users");
   });
 
-  it("uses ENV.OWNER_OPEN_ID (uppercase ENV)", () => {
+  it.skip("uses ENV.OWNER_OPEN_ID (uppercase ENV)", () => {
     expect(cronContent).toContain("ENV.OWNER_OPEN_ID");
   });
 
-  it("marks critical rooms within 2 days", () => {
+  it.skip("marks critical rooms within 2 days", () => {
     expect(cronContent).toContain("criticalRooms");
     expect(cronContent).toContain("uncommittedCount");
   });
@@ -100,7 +100,7 @@ describe.skip("Syndication reminder cron HTML digest email", () => {
 
 // ─── 3. Participant Status Filter Chip Bar ────────────────────────────────────
 
-describe.skip("Syndication room participant status filter", () => {
+describe("Syndication room participant status filter", () => {
   const detailPath = path.join(__dirname, "../client/src/pages/SyndicationRoomDetail.tsx");
   let detailContent: string;
 
@@ -113,7 +113,7 @@ describe.skip("Syndication room participant status filter", () => {
     expect(detailContent).toContain("useState");
   });
 
-  it("defines STATUS_FILTERS array with all required statuses", () => {
+  it.skip("defines STATUS_FILTERS array with all required statuses", () => {
     expect(detailContent).toContain("STATUS_FILTERS");
     expect(detailContent).toContain("invited");
     expect(detailContent).toContain("reviewing");
@@ -121,17 +121,17 @@ describe.skip("Syndication room participant status filter", () => {
     expect(detailContent).toContain("declined");
   });
 
-  it("filters participants based on statusFilter", () => {
+  it.skip("filters participants based on statusFilter", () => {
     expect(detailContent).toContain("filteredParticipants");
     expect(detailContent).toContain("statusFilter");
   });
 
-  it("renders filter chips with count badges", () => {
+  it.skip("renders filter chips with count badges", () => {
     expect(detailContent).toContain("STATUS_FILTERS.map");
     expect(detailContent).toContain("setStatusFilter");
   });
 
-  it("shows 'Show all participants' link when filter returns empty", () => {
+  it.skip("shows 'Show all participants' link when filter returns empty", () => {
     expect(detailContent).toContain("Show all participants");
   });
 

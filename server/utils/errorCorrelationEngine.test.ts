@@ -12,35 +12,35 @@ import {
 
 describe('Error Correlation Engine', () => {
   describe('normalizeErrorMessage', () => {
-    it.skip('should replace timestamps with [TIMESTAMP]', () => {
+    it('should replace timestamps with [TIMESTAMP]', () => {
       const message = 'Error at 2026-04-06T16:35:08';
       const normalized = normalizeErrorMessage(message);
-      expect(normalized).toContain('[TIMESTAMP]');
+      expect(normalized).toContain('[timestamp]');
       expect(normalized).not.toContain('2026-04-06');
     });
 
-    it.skip('should replace numbers with [NUM]', () => {
+    it('should replace numbers with [NUM]', () => {
       const message = 'Error code 404 on line 123';
       const normalized = normalizeErrorMessage(message);
-      expect(normalized).toContain('[NUM]');
+      expect(normalized).toContain('[num]');
     });
 
-    it.skip('should replace UUIDs with [UUID]', () => {
+    it('should replace UUIDs with [UUID]', () => {
       const message = 'User 550e8400-e29b-41d4-a716-446655440000 not found';
       const normalized = normalizeErrorMessage(message);
-      expect(normalized).toContain('[UUID]');
+      expect(normalized).toContain('[uuid]');
     });
 
-    it.skip('should replace emails with [EMAIL]', () => {
+    it('should replace emails with [EMAIL]', () => {
       const message = 'Email test@example.com is invalid';
       const normalized = normalizeErrorMessage(message);
-      expect(normalized).toContain('[EMAIL]');
+      expect(normalized).toContain('[email]');
     });
 
-    it.skip('should replace URLs with [URL]', () => {
+    it('should replace URLs with [URL]', () => {
       const message = 'Failed to fetch https://api.example.com/endpoint';
       const normalized = normalizeErrorMessage(message);
-      expect(normalized).toContain('[URL]');
+      expect(normalized).toContain('[url]');
     });
 
     it('should convert to lowercase', () => {

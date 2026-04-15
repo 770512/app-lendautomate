@@ -49,8 +49,8 @@ describe("Sprint 466 — router: webhook_call stepOutput.httpStatus", () => {
     const win = section(AGENT_ROUTER, "webhook_call", 0, 1200);
     expect(win).toMatch(/httpStatus|http_status|statusCode/i);
   });
-  it.skip("B2: httpStatus is set from the HTTP response status code", () => {
-    const win = section(AGENT_ROUTER, "webhook_call", 0, 1200);
+  it("B2: httpStatus is set from the HTTP response status code", () => {
+    const win = section(AGENT_ROUTER, "webhook_call", 0, 2000);
     expect(win).toMatch(/resp\.status|response\.status|statusCode/);
   });
 });

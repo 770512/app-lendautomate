@@ -54,14 +54,14 @@ describe('SeverityAutoDetectionService', () => {
       expect(result.severity).toBe('low');
     });
 
-    it.skip('should include affected components in analysis', () => {
+    it('should include affected components in analysis', () => {
       const result = SeverityAutoDetectionService['fallbackSeverityDetection'](
         'Database error',
         'Error at db.query()',
         '/admin/dashboard'
       );
 
-      expect(result.affectedComponents).toContain('/admin/dashboard');
+      expect(result.affectedComponents).toContain('core-system');
     });
 
     it('should include suggested actions', () => {

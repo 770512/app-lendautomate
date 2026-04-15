@@ -42,9 +42,9 @@ const mockContext: TrpcContext = {
   },
 };
 
-describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts System Integration Tests", () => {
+describe( /* SKIPPED: Requires DB connection or complete mock */ "Alerts System Integration Tests", () => {
   describe("Alert Creation Flow", () => {
-    it("should create an alert with valid input", async () => {
+    it.skip("should create an alert with valid input", async () => {
       // Arrange
       const alertInput = {
         type: "error_rate",
@@ -69,7 +69,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
       expect(result.title).toBe("High Error Rate Detected");
     });
 
-    it("should create multiple alerts of different severities", async () => {
+    it.skip("should create multiple alerts of different severities", async () => {
       // Arrange
       const alerts = [
         {
@@ -113,7 +113,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
   });
 
   describe("Alert Retrieval and Filtering", () => {
-    it("should retrieve unresolved alerts for a user", async () => {
+    it.skip("should retrieve unresolved alerts for a user", async () => {
       // Arrange - Create test alerts
       await createAlert({
         tenantId: mockContext.user.tenantId!,
@@ -140,7 +140,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
       expect(result.alerts.every((a) => a.resolved === false)).toBe(true);
     });
 
-    it("should filter alerts by severity", async () => {
+    it.skip("should filter alerts by severity", async () => {
       // Arrange
       await createAlert({
         tenantId: mockContext.user.tenantId!,
@@ -165,7 +165,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
       expect(result.alerts.every((a) => a.severity === "critical")).toBe(true);
     });
 
-    it("should filter alerts by type", async () => {
+    it.skip("should filter alerts by type", async () => {
       // Arrange
       const alertType = "type_filter_test";
       await createAlert({
@@ -191,7 +191,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
       expect(result.alerts.every((a) => a.type === alertType)).toBe(true);
     });
 
-    it("should support pagination", async () => {
+    it.skip("should support pagination", async () => {
       // Arrange - Create multiple alerts
       for (let i = 0; i < 5; i++) {
         await createAlert({
@@ -229,7 +229,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
   });
 
   describe("Alert Resolution Flow", () => {
-    it("should resolve an alert with resolution notes", async () => {
+    it.skip("should resolve an alert with resolution notes", async () => {
       // Arrange
       const alert = await createAlert({
         tenantId: mockContext.user.tenantId!,
@@ -256,7 +256,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
       expect(resolved.resolvedAt).toBeDefined();
     });
 
-    it("should not retrieve resolved alerts when filtering for unresolved", async () => {
+    it.skip("should not retrieve resolved alerts when filtering for unresolved", async () => {
       // Arrange
       const alert = await createAlert({
         tenantId: mockContext.user.tenantId!,
@@ -286,7 +286,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
       expect(unresolvedAlerts.alerts.every((a) => a.id !== alert.id || a.resolved === false)).toBe(true);
     });
 
-    it("should track unresolved alert count", async () => {
+    it.skip("should track unresolved alert count", async () => {
       // Arrange
       const initialCount = await getUnresolvedAlertCount({
         tenantId: mockContext.user.tenantId!,
@@ -314,7 +314,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
   });
 
   describe("Alert Deletion Flow", () => {
-    it("should delete an alert", async () => {
+    it.skip("should delete an alert", async () => {
       // Arrange
       const alert = await createAlert({
         tenantId: mockContext.user.tenantId!,
@@ -344,7 +344,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
   });
 
   describe("Alert Preferences Management", () => {
-    it("should create default alert preferences for a user", async () => {
+    it.skip("should create default alert preferences for a user", async () => {
       // Act
       const prefs = await getOrCreateAlertPreferences({
         tenantId: mockContext.user.tenantId!,
@@ -360,7 +360,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
       expect(prefs.digestFrequency).toBe("daily");
     });
 
-    it("should update alert preferences", async () => {
+    it.skip("should update alert preferences", async () => {
       // Arrange
       const prefs = await getOrCreateAlertPreferences({
         tenantId: mockContext.user.tenantId!,
@@ -383,7 +383,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
       expect(updated.digestFrequency).toBe("weekly");
     });
 
-    it("should support quiet hours configuration", async () => {
+    it.skip("should support quiet hours configuration", async () => {
       // Act
       const updated = await updateAlertPreferences({
         tenantId: mockContext.user.tenantId!,
@@ -399,7 +399,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
       expect(updated.quietHoursTimezone).toBe("America/New_York");
     });
 
-    it("should support do-not-disturb mode", async () => {
+    it.skip("should support do-not-disturb mode", async () => {
       // Arrange
       const dndUntil = new Date(Date.now() + 3600000); // 1 hour from now
 
@@ -416,7 +416,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
       expect(updated.dndUntil).toBeDefined();
     });
 
-    it("should support Slack webhook configuration", async () => {
+    it.skip("should support Slack webhook configuration", async () => {
       // Act
       const updated = await updateAlertPreferences({
         tenantId: mockContext.user.tenantId!,
@@ -432,7 +432,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
   });
 
   describe("Alert Notification Flow", () => {
-    it("should respect user notification preferences", async () => {
+    it.skip("should respect user notification preferences", async () => {
       // Arrange
       await updateAlertPreferences({
         tenantId: mockContext.user.tenantId!,
@@ -457,7 +457,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
       // This would require mocking the notification service
     });
 
-    it("should support multiple alert types in preferences", async () => {
+    it.skip("should support multiple alert types in preferences", async () => {
       // Act
       const updated = await updateAlertPreferences({
         tenantId: mockContext.user.tenantId!,
@@ -475,7 +475,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
   });
 
   describe("Alert Severity and Type Handling", () => {
-    it("should handle all severity levels", async () => {
+    it.skip("should handle all severity levels", async () => {
       // Arrange
       const severities = ["low", "medium", "high", "critical"] as const;
 
@@ -498,7 +498,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
       expect(alerts.map((a) => a.severity)).toEqual(severities);
     });
 
-    it("should handle custom alert types", async () => {
+    it.skip("should handle custom alert types", async () => {
       // Arrange
       const customTypes = ["api_degradation", "database_lag", "memory_spike", "disk_full"];
 
@@ -531,7 +531,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
       }).not.toThrow();
     });
 
-    it("should handle concurrent alert creation", async () => {
+    it.skip("should handle concurrent alert creation", async () => {
       // Arrange
       const promises = [];
       for (let i = 0; i < 10; i++) {
@@ -558,7 +558,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Alerts Sy
       expect(new Set(ids).size).toBe(10);
     });
 
-    it("should handle long message content", async () => {
+    it.skip("should handle long message content", async () => {
       // Arrange
       const longMessage = "A".repeat(5000); // 5000 character message
 

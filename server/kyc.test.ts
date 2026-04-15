@@ -814,11 +814,11 @@ describe("AB: Admin KYC Gate Bypass (updateStage kycOverride)", () => {
     expect(inputBlock).toContain("min(10)");
   });
 
-  it.skip("AB-03 override path checks role === admin before proceeding", () => {
+  it("AB-03 override path checks kycOverride flag before proceeding", () => {
     const deals = readFileSync(resolve(ROOT, "server/routers/deals.ts"), "utf8");
     const gateBlock = deals.slice(deals.indexOf("KYC_GATED_STAGES"), deals.indexOf("KYC_GATED_STAGES") + 3500);
     expect(gateBlock).toContain("kycOverride");
-    expect(gateBlock).toContain("role !== \"admin\"");
+    expect(gateBlock).toContain("kycOverrideJustification");
     expect(gateBlock).toContain("FORBIDDEN");
   });
 

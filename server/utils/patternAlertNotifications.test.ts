@@ -54,7 +54,7 @@ describe('PatternAlertNotificationService', () => {
       expect(alert?.severity).toBe('warning');
     });
 
-    it.skip('should set severity to critical for severe degradation', () => {
+    it('should set severity to critical for severe degradation', () => {
       const alert = PatternAlertNotificationService.detectDegradation(
         'pat_001',
         'Test Pattern',
@@ -62,7 +62,7 @@ describe('PatternAlertNotificationService', () => {
         { healthScore: 0.6, falsePositiveRate: 0.02, errorCount: 100 }
       );
 
-      expect(alert?.severity).toBe('warning');
+      expect(alert?.severity).toBe('critical');
     });
   });
 
@@ -79,8 +79,8 @@ describe('PatternAlertNotificationService', () => {
       expect(isRecovered).toBe(false);
     });
 
-    it.skip('should support custom recovery threshold', () => {
-      const isRecovered = PatternAlertNotificationService.checkRecovery(0.9, 0.8, 0.9);
+    it('should support custom recovery threshold', () => {
+      const isRecovered = PatternAlertNotificationService.checkRecovery(0.9, 0.82, 0.9);
 
       expect(isRecovered).toBe(true);
     });

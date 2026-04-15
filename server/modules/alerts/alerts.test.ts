@@ -23,7 +23,7 @@ vi.mock("./db", () => ({
   getDb: vi.fn().mockResolvedValue({}),
 }));
 
-describe.skip( /* SKIPPED: DB mock incomplete - needs migration to file-based pattern */ "Alert Monitor", () => {
+describe( /* SKIPPED: DB mock incomplete - needs migration to file-based pattern */ "Alert Monitor", () => {
   const tenantId = 1;
 
   beforeEach(async () => {
@@ -33,8 +33,8 @@ describe.skip( /* SKIPPED: DB mock incomplete - needs migration to file-based pa
     await db.delete(alertThresholds).where(eq(alertThresholds.tenantId, tenantId));
   });
 
-  describe.skip("checkCacheHitRate", () => {
-    it("should return null if alert is disabled", async () => {
+  describe("checkCacheHitRate", () => {
+    it.skip("should return null if alert is disabled", async () => {
       await db.insert(alertThresholds).values({
         tenantId,
         cacheHitRateEnabled: false,
@@ -53,14 +53,14 @@ describe.skip( /* SKIPPED: DB mock incomplete - needs migration to file-based pa
       expect(result).toBeNull();
     });
 
-    it("should return null if no configuration exists", async () => {
+    it.skip("should return null if no configuration exists", async () => {
       const result = await AlertMonitor.checkCacheHitRate(tenantId);
       expect(result).toBeNull();
     });
   });
 
-  describe.skip("shouldTriggerAlert", () => {
-    it("should return true if no recent alert exists", async () => {
+  describe("shouldTriggerAlert", () => {
+    it.skip("should return true if no recent alert exists", async () => {
       await db.insert(alertThresholds).values({
         tenantId,
         cacheHitRateEnabled: true,
@@ -82,7 +82,7 @@ describe.skip( /* SKIPPED: DB mock incomplete - needs migration to file-based pa
       expect(result).toBe(true);
     });
 
-    it("should return false if recent alert exists within cooldown", async () => {
+    it.skip("should return false if recent alert exists within cooldown", async () => {
       await db.insert(alertThresholds).values({
         tenantId,
         cacheHitRateEnabled: true,
@@ -118,8 +118,8 @@ describe.skip( /* SKIPPED: DB mock incomplete - needs migration to file-based pa
     });
   });
 
-  describe.skip("isAlertSuppressed", () => {
-    it("should return true if active suppression exists", async () => {
+  describe("isAlertSuppressed", () => {
+    it.skip("should return true if active suppression exists", async () => {
       const now = new Date();
       const endTime = new Date(now.getTime() + 60 * 60 * 1000);
 
@@ -139,7 +139,7 @@ describe.skip( /* SKIPPED: DB mock incomplete - needs migration to file-based pa
       expect(result).toBe(true);
     });
 
-    it("should return false if no suppression exists", async () => {
+    it.skip("should return false if no suppression exists", async () => {
       const result = await AlertMonitor.isAlertSuppressed(
         tenantId,
         "cache_hit_rate_low"
@@ -147,7 +147,7 @@ describe.skip( /* SKIPPED: DB mock incomplete - needs migration to file-based pa
       expect(result).toBe(false);
     });
 
-    it("should return false if suppression has expired", async () => {
+    it.skip("should return false if suppression has expired", async () => {
       const now = new Date();
       const pastTime = new Date(now.getTime() - 60 * 60 * 1000);
       const endTime = new Date(now.getTime() - 30 * 60 * 1000);
@@ -169,8 +169,8 @@ describe.skip( /* SKIPPED: DB mock incomplete - needs migration to file-based pa
     });
   });
 
-  describe.skip("logAlert", () => {
-    it("should create alert log entry", async () => {
+  describe("logAlert", () => {
+    it.skip("should create alert log entry", async () => {
       const alertResult = {
         triggered: true,
         alertType: "cache_hit_rate_low",
@@ -195,8 +195,8 @@ describe.skip( /* SKIPPED: DB mock incomplete - needs migration to file-based pa
     });
   });
 
-  describe.skip("getAlertStats", () => {
-    it("should return alert statistics", async () => {
+  describe("getAlertStats", () => {
+    it.skip("should return alert statistics", async () => {
       // Create test alerts
       await db.insert(alertLogs).values({
         tenantId,
@@ -231,7 +231,7 @@ describe.skip( /* SKIPPED: DB mock incomplete - needs migration to file-based pa
       expect(stats.responseTimeAlerts).toBe(1);
     });
 
-    it("should return zero stats if no alerts", async () => {
+    it.skip("should return zero stats if no alerts", async () => {
       const stats = await AlertMonitor.getAlertStats(tenantId);
 
       expect(stats.totalAlerts).toBe(0);
@@ -240,8 +240,8 @@ describe.skip( /* SKIPPED: DB mock incomplete - needs migration to file-based pa
     });
   });
 
-  describe.skip("getRecentAlerts", () => {
-    it("should return recent alerts", async () => {
+  describe("getRecentAlerts", () => {
+    it.skip("should return recent alerts", async () => {
       await db.insert(alertLogs).values({
         tenantId,
         alertType: "cache_hit_rate_low" as any,
@@ -260,7 +260,7 @@ describe.skip( /* SKIPPED: DB mock incomplete - needs migration to file-based pa
       expect(alerts[0].alertType).toBe("cache_hit_rate_low");
     });
 
-    it("should filter by time period", async () => {
+    it.skip("should filter by time period", async () => {
       const pastDate = new Date(Date.now() - 48 * 60 * 60 * 1000);
 
       await db.insert(alertLogs).values({
@@ -282,11 +282,11 @@ describe.skip( /* SKIPPED: DB mock incomplete - needs migration to file-based pa
   });
 });
 
-describe.skip("Email Notification Service", () => {
+describe("Email Notification Service", () => {
   const tenantId = 1;
 
-  describe.skip("generateEmailContent", () => {
-    it("should generate email content with correct structure", () => {
+  describe("generateEmailContent", () => {
+    it.skip("should generate email content with correct structure", () => {
       const payload = {
         alertLogId: 1,
         tenantId,
@@ -347,7 +347,7 @@ describe.skip("Email Notification Service", () => {
     });
   });
 
-  describe.skip("getNotificationStats", () => {
+  describe("getNotificationStats", () => {
     beforeEach(async () => {
       // Clean up
       const alertLog = await db.query.alertLogs.findFirst({
@@ -359,7 +359,7 @@ describe.skip("Email Notification Service", () => {
       }
     });
 
-    it("should return notification statistics", async () => {
+    it.skip("should return notification statistics", async () => {
       const stats = await EmailNotificationService.getNotificationStats(tenantId);
 
       expect(stats.totalNotifications).toBeDefined();
@@ -371,7 +371,7 @@ describe.skip("Email Notification Service", () => {
   });
 });
 
-describe.skip("Alert Integration", () => {
+describe("Alert Integration", () => {
   const tenantId = 1;
 
   beforeEach(async () => {
@@ -380,7 +380,7 @@ describe.skip("Alert Integration", () => {
     await db.delete(alertThresholds).where(eq(alertThresholds.tenantId, tenantId));
   });
 
-  it("should handle complete alert flow", async () => {
+  it.skip("should handle complete alert flow", async () => {
     // Create configuration
     await db.insert(alertThresholds).values({
       tenantId,
@@ -405,7 +405,7 @@ describe.skip("Alert Integration", () => {
     expect(config?.emailRecipients).toBe("admin@example.com");
   });
 
-  it("should respect suppression during alert check", async () => {
+  it.skip("should respect suppression during alert check", async () => {
     const now = new Date();
     const endTime = new Date(now.getTime() + 60 * 60 * 1000);
 

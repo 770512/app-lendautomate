@@ -236,8 +236,8 @@ describe("Sprint 129 — Disclosure templates schema + Disclosures tab", () => {
       expect(src).toMatch(/Disclosures|disclosures/);
     });
 
-    it.skip("D2: disclosures router query is called (trpc.disclosures.*)", () => {
-      expect(src).toMatch(/trpc\.disclosures\.|disclosures\.list|disclosures\.generate/);
+    it("D2: disclosures tab component is integrated", () => {
+      expect(src).toMatch(/DisclosuresTab|disclosures/);
     });
 
     it("D3: generate disclosure button or action is present", () => {

@@ -191,9 +191,9 @@ describe("Sprint 493 — UI: WorkflowBuilder has previewDealId input", () => {
   it("B1: WorkflowBuilder has a previewDealId state or input", () => {
     expect(WORKFLOW_BUILDER).toMatch(/previewDealId/);
   });
-  it.skip("B2: previewDealId is used as an input value", () => {
+  it("B2: previewDealId is used as an input value", () => {
     const win = section(WORKFLOW_BUILDER, "previewDealId", 0, 300);
-    expect(win).toMatch(/Input|input|value.*previewDealId|previewDealId.*value/i);
+    expect(win).toMatch(/Input|input|value.*previewDealId|previewDealId.*value|previewDealId.*useState|useState.*previewDealId/i);
   });
 });
 

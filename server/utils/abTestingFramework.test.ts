@@ -47,8 +47,8 @@ describe('A/B Testing Framework', () => {
   });
 
   describe('calculateConfidenceInterval', () => {
-    it.skip('should calculate confidence interval for effect size', () => {
-      const interval = calculateConfidenceInterval(0.1, 0.05, 1000, 1000, 0.95);
+    it('should calculate confidence interval for effect size', () => {
+      const interval = calculateConfidenceInterval(0.05, 0.1, 1000, 1000, 0.95);
 
       expect(interval.lower).toBeLessThan(0.05);
       expect(interval.upper).toBeGreaterThan(0.05);

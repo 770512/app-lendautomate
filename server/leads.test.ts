@@ -20,7 +20,25 @@ vi.mock("./leads.db", () => ({
   isValidStatusTransition: vi.fn(),
 }));
 
-vi.mock("./db", () => ({
+vi.mock("./db", () => {
+  const chain = {
+    from: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
+    offset: vi.fn().mockReturnThis(),
+    groupBy: vi.fn().mockReturnThis(),
+    then: vi.fn((resolve: any) => resolve([])),
+    [Symbol.iterator]: function* () {},
+  };
+  const mockDb = {
+    select: vi.fn().mockReturnValue(chain),
+    insert: vi.fn().mockReturnValue({ values: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([]) }) }),
+    update: vi.fn().mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }) }),
+    delete: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
+    query: {},
+  };
+  return {
   createAuditLog: vi.fn(),
   countAllUsers: vi.fn().mockResolvedValue(5),
   upsertUser: vi.fn(),
@@ -53,9 +71,9 @@ vi.mock("./db", () => ({
   updateFeeConfig: vi.fn(),
   deleteFeeConfig: vi.fn(),
   seedSystemRolesAndPermissions: vi.fn(),
-  getDb: vi.fn().mockResolvedValue(null),
+  getDb: vi.fn().mockResolvedValue(mockDb),
   stampTenantActivity: vi.fn(),
-}));
+}});
 
 import {
   createLead,

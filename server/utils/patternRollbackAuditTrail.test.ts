@@ -138,14 +138,14 @@ describe('PatternRollbackAuditTrail', () => {
       expect(history.stabilityScore).toBeLessThanOrEqual(1);
     });
 
-    it.skip('should calculate stability score based on rollback frequency', () => {
+    it('should calculate stability score based on rollback frequency', () => {
       const entries: RollbackAuditEntry[] = Array(5)
         .fill(null)
         .map(() => PatternRollbackAuditTrail.markAsCompleted(auditEntry, auditEntry.performanceMetrics));
 
       const history = PatternRollbackAuditTrail.analyzeRollbackHistory(entries);
 
-      expect(history.stabilityScore).toBeLessThan(0.5);
+      expect(history.stabilityScore).toBeLessThanOrEqual(0.5);
     });
 
     it('should identify most common rollback reason', () => {

@@ -43,8 +43,26 @@ vi.mock("./deals.db", () => ({
   updateDealDocument: vi.fn(),
 }));
 
-vi.mock("./db", () => ({
-  getDb: vi.fn(),
+vi.mock("./db", () => {
+  const chain = {
+    from: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
+    offset: vi.fn().mockReturnThis(),
+    groupBy: vi.fn().mockReturnThis(),
+    then: vi.fn((resolve: any) => resolve([])),
+    [Symbol.iterator]: function* () {},
+  };
+  const mockDb = {
+    select: vi.fn().mockReturnValue(chain),
+    insert: vi.fn().mockReturnValue({ values: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([{ insertId: 1 }]), $returningId: vi.fn().mockResolvedValue([{ insertId: 1 }]) }) }),
+    update: vi.fn().mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }) }),
+    delete: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
+    query: {},
+  };
+  return {
+  getDb: vi.fn().mockResolvedValue(mockDb),
   upsertUser: vi.fn(),
   getUserByOpenId: vi.fn(),
   getUserById: vi.fn(),
@@ -67,7 +85,11 @@ vi.mock("./db", () => ({
   upsertProductConfig: vi.fn(),
   listFeeConfigs: vi.fn(),
   upsertFeeConfig: vi.fn(),
-  stampTenantActivity: vi.fn(),
+  stampTenantActivity: vi.fn().mockResolvedValue(undefined),
+}});
+
+vi.mock("./dripTrigger", () => ({
+  triggerDripEnrollments: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("./leads.db", () => ({
@@ -271,7 +293,7 @@ function makeCtx(tenantId = 1, role = "admin"): TrpcContext {
 describe("servicing.activateLoan", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it.skip("activates a funded deal and creates a loan with schedule", async () => {
+  it("activates a funded deal and creates a loan with schedule", async () => {
     const mockDeal = {
       deal: {
         id: 1,
@@ -375,7 +397,7 @@ describe("servicing.activateLoan", () => {
 describe("servicing.postPayment", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it.skip("posts a payment and creates transaction and ledger entry", async () => {
+  it("posts a payment and creates transaction and ledger entry", async () => {
     const mockLoan = {
       id: 1, tenantId: 1, status: "active",
       currentPrincipal: "500000", interestRate: "10",
@@ -449,7 +471,7 @@ describe("servicing.postPayment", () => {
     ).rejects.toThrow("paid off");
   });
 
-  it.skip("includes outstanding fees in allocation", async () => {
+  it("includes outstanding fees in allocation", async () => {
     const mockLoan = {
       id: 1, tenantId: 1, status: "active",
       currentPrincipal: "500000", interestRate: "10",

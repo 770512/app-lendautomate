@@ -63,10 +63,10 @@ interface CorrelationMetrics {
 export function normalizeErrorMessage(message: string): string {
   return message
     .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/g, '[TIMESTAMP]')
-    .replace(/\d+/g, '[NUM]')
     .replace(/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/gi, '[UUID]')
     .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g, '[EMAIL]')
     .replace(/https?:\/\/[^\s]+/g, '[URL]')
+    .replace(/\d+/g, '[NUM]')
     .toLowerCase()
     .trim();
 }

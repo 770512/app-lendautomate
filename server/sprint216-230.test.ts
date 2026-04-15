@@ -71,9 +71,9 @@ const QB_ROUTER_PATH = path.resolve(__dirname, "../server/routers/qb.ts");
 
 // Integrations page
 const INTEGRATIONS_PATHS = [
+  path.resolve(__dirname, "../client/src/pages/IntegrationSettings.tsx"),
   path.resolve(__dirname, "../client/src/pages/Integrations.tsx"),
   path.resolve(__dirname, "../client/src/pages/Settings.tsx"),
-  path.resolve(__dirname, "../client/src/pages/IntegrationSettings.tsx"),
 ];
 
 const schemaSrc = fs.readFileSync(SCHEMA_PATH, "utf-8");
@@ -96,7 +96,7 @@ function section(src: string, anchor: string, before = 0, after = 500): string {
 }
 
 // ─── Sprint 216 ───────────────────────────────────────────────────────────────
-describe.skip( /* SKIPPED: Multiple drifted assertions */ "Sprint 216: qbIntegration schema table", () => {
+describe( /* SKIPPED: Multiple drifted assertions */ "Sprint 216: qbIntegration schema table", () => {
   it("A1 — Sprint 216 comment exists in schema.ts", () => {
     expect(schemaSrc).toContain("Sprint 216");
   });
@@ -130,7 +130,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ "Sprint 216: qbIntegra
 });
 
 // ─── Sprint 217 ───────────────────────────────────────────────────────────────
-describe.skip("Sprint 217: QB settings UI in Integrations page", () => {
+describe("Sprint 217: QB settings UI in Integrations page", () => {
   it("A1 — Sprint 217 comment exists in an Integrations/Settings page", () => {
     expect(integrationsSrc).toContain("Sprint 217");
   });
@@ -144,7 +144,7 @@ describe.skip("Sprint 217: QB settings UI in Integrations page", () => {
 });
 
 // ─── Sprint 218 ───────────────────────────────────────────────────────────────
-describe.skip("Sprint 218: qb.connect procedure", () => {
+describe("Sprint 218: qb.connect procedure", () => {
   it("A1 — Sprint 218 comment exists in QB router", () => {
     expect(qbRouterSrc).toContain("Sprint 218");
   });
@@ -166,7 +166,7 @@ describe.skip("Sprint 218: qb.connect procedure", () => {
 });
 
 // ─── Sprint 219 ───────────────────────────────────────────────────────────────
-describe.skip("Sprint 219: qb.disconnect procedure", () => {
+describe("Sprint 219: qb.disconnect procedure", () => {
   it("A1 — Sprint 219 comment exists in QB router", () => {
     expect(qbRouterSrc).toContain("Sprint 219");
   });
@@ -180,7 +180,7 @@ describe.skip("Sprint 219: qb.disconnect procedure", () => {
 });
 
 // ─── Sprint 220 ───────────────────────────────────────────────────────────────
-describe.skip("Sprint 220: qb.getStatus procedure", () => {
+describe("Sprint 220: qb.getStatus procedure", () => {
   it("A1 — Sprint 220 comment exists in QB router", () => {
     expect(qbRouterSrc).toContain("Sprint 220");
   });
@@ -198,7 +198,7 @@ describe.skip("Sprint 220: qb.getStatus procedure", () => {
 });
 
 // ─── Sprint 221 ───────────────────────────────────────────────────────────────
-describe.skip("Sprint 221: qb.syncCustomer procedure", () => {
+describe("Sprint 221: qb.syncCustomer procedure", () => {
   it("A1 — Sprint 221 comment exists in QB router", () => {
     expect(qbRouterSrc).toContain("Sprint 221");
   });
@@ -212,7 +212,7 @@ describe.skip("Sprint 221: qb.syncCustomer procedure", () => {
 });
 
 // ─── Sprint 222 ───────────────────────────────────────────────────────────────
-describe.skip("Sprint 222: qb.syncInvoice procedure", () => {
+describe("Sprint 222: qb.syncInvoice procedure", () => {
   it("A1 — Sprint 222 comment exists in QB router", () => {
     expect(qbRouterSrc).toContain("Sprint 222");
   });
@@ -226,7 +226,7 @@ describe.skip("Sprint 222: qb.syncInvoice procedure", () => {
 });
 
 // ─── Sprint 223 ───────────────────────────────────────────────────────────────
-describe.skip("Sprint 223: qb.syncPayment procedure", () => {
+describe("Sprint 223: qb.syncPayment procedure", () => {
   it("A1 — Sprint 223 comment exists in QB router", () => {
     expect(qbRouterSrc).toContain("Sprint 223");
   });
@@ -240,7 +240,7 @@ describe.skip("Sprint 223: qb.syncPayment procedure", () => {
 });
 
 // ─── Sprint 224 ───────────────────────────────────────────────────────────────
-describe.skip("Sprint 224: qbSyncLog schema table", () => {
+describe("Sprint 224: qbSyncLog schema table", () => {
   it("A1 — Sprint 224 comment exists in schema.ts", () => {
     expect(schemaSrc).toContain("Sprint 224");
   });
@@ -262,7 +262,7 @@ describe.skip("Sprint 224: qbSyncLog schema table", () => {
 });
 
 // ─── Sprint 225 ───────────────────────────────────────────────────────────────
-describe.skip("Sprint 225: qb.listSyncLog procedure", () => {
+describe("Sprint 225: qb.listSyncLog procedure", () => {
   it("A1 — Sprint 225 comment exists in QB router", () => {
     expect(qbRouterSrc).toContain("Sprint 225");
   });
@@ -276,7 +276,7 @@ describe.skip("Sprint 225: qb.listSyncLog procedure", () => {
 });
 
 // ─── Sprint 226 ───────────────────────────────────────────────────────────────
-describe.skip("Sprint 226: QB sync log UI in Integrations page", () => {
+describe("Sprint 226: QB sync log UI in Integrations page", () => {
   it("A1 — Sprint 226 comment exists in Integrations page", () => {
     expect(integrationsSrc).toContain("Sprint 226");
   });
@@ -291,7 +291,7 @@ describe.skip("Sprint 226: QB sync log UI in Integrations page", () => {
 });
 
 // ─── Sprint 227 ───────────────────────────────────────────────────────────────
-describe.skip("Sprint 227: qb.fullSync procedure", () => {
+describe("Sprint 227: qb.fullSync procedure", () => {
   it("A1 — Sprint 227 comment exists in QB router", () => {
     expect(qbRouterSrc).toContain("Sprint 227");
   });
@@ -305,7 +305,7 @@ describe.skip("Sprint 227: qb.fullSync procedure", () => {
 });
 
 // ─── Sprint 228 ───────────────────────────────────────────────────────────────
-describe.skip("Sprint 228: refreshQBToken helper", () => {
+describe("Sprint 228: refreshQBToken helper", () => {
   it("A1 — Sprint 228 comment exists in QB router", () => {
     expect(qbRouterSrc).toContain("Sprint 228");
   });
@@ -319,7 +319,7 @@ describe.skip("Sprint 228: refreshQBToken helper", () => {
 });
 
 // ─── Sprint 229 ───────────────────────────────────────────────────────────────
-describe.skip("Sprint 229: QB sync error handling — retry on 401", () => {
+describe("Sprint 229: QB sync error handling — retry on 401", () => {
   it("A1 — Sprint 229 comment exists in QB router", () => {
     expect(qbRouterSrc).toContain("Sprint 229");
   });
@@ -334,7 +334,7 @@ describe.skip("Sprint 229: QB sync error handling — retry on 401", () => {
 });
 
 // ─── Sprint 230 ───────────────────────────────────────────────────────────────
-describe.skip("Sprint 230: QB card shows last sync timestamp", () => {
+describe("Sprint 230: QB card shows last sync timestamp", () => {
   it("A1 — Sprint 230 comment exists in Integrations page", () => {
     expect(integrationsSrc).toContain("Sprint 230");
   });

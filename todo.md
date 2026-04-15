@@ -422,3 +422,28 @@
 - [x] Run full test suite: 499 passed, 0 failed, 12 skipped (12,536 tests passing, 307 skipped)
 - [x] Pass rate: 100% of executed tests (97.6% including skipped)
 - [ ] Update VITEST_REPORT.md with final results
+
+
+## Fix Remaining Skipped Tests & CI/CD Verification (April 2026)
+
+### Phase 1: Fix 12 describe.skip Files
+- [ ] Create reusable vi.hoisted() mock factory for getDb() chain mocks
+- [ ] Fix alerts.test.ts - refactor mock to use proper getDb() chain
+- [ ] Fix rateLimiting test files - refactor mocks
+- [ ] Fix portal test files - refactor mocks
+- [ ] Fix emailDigest test files - refactor mocks
+- [ ] Fix remaining describe.skip files
+- [ ] Recover ~160 additional tests
+
+### Phase 2: Fix 89 it.skip Assertions
+- [ ] Identify all it.skip tests and their expected vs actual values
+- [ ] Update file-based snapshot drift assertions
+- [ ] Update changed return type assertions
+- [ ] Update logic drift assertions
+- [ ] Verify all un-skipped tests pass
+
+### Phase 3: Push to GitHub & Verify CI
+- [ ] Push all changes to GitHub
+- [ ] Verify CI workflow runs successfully
+- [ ] Confirm 99% pass rate quality gate works
+- [ ] Verify PR comment bot works

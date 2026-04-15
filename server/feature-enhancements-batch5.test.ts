@@ -43,22 +43,23 @@ describe("Custom Extension Amount Selector", () => {
     expect(() => validateExtensionDays(1.5)).toThrow();
   });
 
-  it.skip("should compute new expiresAt correctly for preset values", () => {
+  it("should compute new expiresAt correctly for preset values", () => {
     const computeNewExpiry = (currentExpiry: Date | null, extensionDays: number): Date => {
       const base = currentExpiry && currentExpiry > new Date() ? currentExpiry : new Date();
       return new Date(base.getTime() + extensionDays * 24 * 60 * 60 * 1000);
     };
 
-    const baseDate = new Date("2026-04-01T00:00:00.000Z");
+    // Use a future date so the condition currentExpiry > new Date() is true
+    const baseDate = new Date("2027-04-01T00:00:00.000Z");
 
     const extended7 = computeNewExpiry(baseDate, 7);
-    expect(extended7.toISOString().startsWith("2026-04-08")).toBe(true);
+    expect(extended7.toISOString().startsWith("2027-04-08")).toBe(true);
 
     const extended30 = computeNewExpiry(baseDate, 30);
-    expect(extended30.toISOString().startsWith("2026-05-01")).toBe(true);
+    expect(extended30.toISOString().startsWith("2027-05-01")).toBe(true);
 
     const extended60 = computeNewExpiry(baseDate, 60);
-    expect(extended60.toISOString().startsWith("2026-05-31")).toBe(true);
+    expect(extended60.toISOString().startsWith("2027-05-31")).toBe(true);
   });
 
   it("should fall back to today if expiresAt is in the past", () => {

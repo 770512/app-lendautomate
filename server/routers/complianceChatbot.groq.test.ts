@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { invokeLLMWithProvider } from "../_core/llmProvider";
 
-describe("Compliance Chatbot with Groq Provider", () => {
+describe("Compliance Chatbot with Groq Provider", { timeout: 30000 }, () => {
   beforeAll(() => {
     if (!process.env.GROQ_API_KEY) {
       throw new Error("GROQ_API_KEY is not set");

@@ -132,13 +132,13 @@ describe('Anomaly Detection', () => {
   });
 
   describe('detectPatternAnomalies', () => {
-    it.skip('should detect unusual patterns at specific times', () => {
+    it('should detect unusual patterns at specific times', () => {
       const now = new Date();
       const hour = now.getHours();
       const dayOfWeek = now.getDay();
 
-      // Create historical metrics for similar times
-      const historicalMetrics = Array(50)
+      // Create historical metrics for similar times (need 100+ for the function)
+      const historicalMetrics = Array(150)
         .fill(null)
         .map((_, i) => {
           const date = new Date(now);
