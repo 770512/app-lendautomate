@@ -325,3 +325,45 @@
 - [ ] Verify notification delivery
 - [ ] Test alert preferences persistence
 - [ ] Save checkpoint
+
+
+## Bug Fixes - Partner Reported Issues (April 2026)
+
+### Issue #1: Missing /settings Route
+- [x] Create Settings.tsx page component with Profile, Notifications, Preferences tabs
+- [x] Add /settings route to App.tsx
+- [x] Add comprehensive form validation (name, email)
+
+### Issue #2: Lead-to-Deal Conversion Not Working
+- [x] Implement actual deal creation in convertToDeal procedure
+- [x] Deal inherits borrower info, property details, loan amount from lead
+- [x] Returns new deal ID and loan number
+
+### Issue #3-4: Loans & Collections Pages Not Loading
+- [x] Fix incorrect import paths from @/_core/hooks/useAuth
+- [x] Fix 13 files with broken import paths
+
+### Issue #5-6: Fund Details & Investor Invite Issues
+- [x] Fix sendPortalInvite response handling (res.email → res.sentTo)
+
+### Issue #7-8: Portal Availability Logic
+- [x] Fix investor portal enabled default logic in InvestorLogin.tsx
+
+### Issue #9: Additional Import Path Errors
+- [x] Fix 25 files importing useAuth from wrong location
+- [x] Fix AppLayout.tsx useLocalAuth import
+- [x] Verify all useAuth imports point to @/_core/hooks/useAuth
+- [x] Verify all useLocalAuth imports point to @/contexts/AuthContext
+
+## Quality Assurance - Vitest Test Suite
+
+### Test Suite Fixes
+- [x] Rewrite leadConversion.test.ts using file-based testing pattern
+- [x] All 29 lead conversion tests now passing
+- [x] Create ErrorBoundary component for graceful error handling
+- [x] Create comprehensive VITEST_REPORT.md with analysis
+
+### Test Results (April 15, 2026)
+- [x] 511 test files, 420 passing (82.2%)
+- [x] 12,624 tests, 12,382 passing (98.1%)
+- [ ] Fix remaining 242 pre-existing test failures (future sprint)
