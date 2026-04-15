@@ -19,7 +19,7 @@ import {
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
-import { useLocalAuth } from "@/_core/hooks/useAuth";
+import { useLocalAuth } from "@/contexts/AuthContext";
 import { AIScoreDisplay } from "@/components/AIScoreDisplay";
 import { PageHelpButton } from "@/components/PageHelpButton";
 

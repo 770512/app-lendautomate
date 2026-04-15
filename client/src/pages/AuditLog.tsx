@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback } from "react";
 import { trpc } from "@/lib/trpc";
-import { useLocalAuth } from "@/_core/hooks/useAuth";
+import { useLocalAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { PageHelpButton } from "@/components/PageHelpButton";
 import { Input } from "@/components/ui/input";
