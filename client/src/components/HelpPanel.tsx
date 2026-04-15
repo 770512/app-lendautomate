@@ -433,6 +433,7 @@ export const HELP_CONTENT: Record<string, PageHelp> = {
         title: "E-Sign from a Deal",
         content:
           "After generating a document, click 'Send for E-Sign' to create an electronic signature envelope. Enter the signer's name and email, set a signing deadline, and send. Track the envelope status (Sent, Viewed, Signed, Voided) from the deal's Documents tab or the global E-Sign Queue page.",
+      // Tip: Click a bar in the Reminder Analytics chart to drill-down into daily events
       },
       {
         title: "Filtering",
@@ -1910,11 +1911,17 @@ export const HELP_CONTENT: Record<string, PageHelp> = {
         content:
           "To cancel a signing request, click 'Void' and provide a reason. Voided envelopes cannot be re-activated — you will need to create a new envelope.",
       },
+      {
+        title: "Reminder Analytics Drill-Down",
+        content:
+          "The Reminder Analytics panel shows a bar chart of daily reminder events. Click any bar in the chart to drill down into that day's individual log entries — each row shows the envelope, signer, reminder type, and timestamp.",
+      },
     ],
     tips: [
       "Set envelope expiry to 14 days for standard documents and 30 days for complex multi-party agreements.",
       "Use the Native E-Sign module for full envelope creation and template management.",
       "Completed envelopes are automatically saved to the deal's Documents tab.",
+      "Click a bar in the Reminder Analytics chart to see daily events and drill down into individual reminder logs.",
     ],
   },
   "/native-esign": {
@@ -4202,7 +4209,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                     <Star className="w-3 h-3 text-amber-500 fill-amber-500" />
                     <span className="text-[10px] font-semibold text-amber-600 uppercase tracking-wide">Pinned</span>
                   </div>
-                  <Accordion type="multiple" className="space-y-1">
+                  <Accordion type="multiple" className="space-y-1" defaultValue={ctxInitialSection ? [ctxInitialSection] : undefined}>
                     {pinnedForPage.map((section) => (
                       <AccordionItem
                         key={`pinned-${section.title}`}

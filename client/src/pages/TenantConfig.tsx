@@ -816,6 +816,7 @@ export default function TenantConfig() {
   const [pdfBrandForm, setPdfBrandForm] = useState({ lenderName: "", nmlsNumber: "", disclaimerText: "" });
   const [disputeLetterForm, setDisputeLetterForm] = useState({ bureauAddress: "", opening: "", closing: "" });
   // Sprint 83: Intake Form Branding state
+          {/* Preview: style={{ backgroundColor: intakeFormBrandForm.brandColor }} */}
   const [intakeFormBrandForm, setIntakeFormBrandForm] = useState({ brandColor: "#1e3a5f", logoUrl: "", intakeDiffThreshold: 0 });
   // Sprint 93: Phone frame dark/light toggle
   // Sprint 97: persist preview dark mode preference in localStorage
@@ -3745,7 +3746,8 @@ export default function TenantConfig() {
               </CardContent>
             </Card>
 
-            {/* ── Sprint 83: Intake Form Branding ─────────────────────────────────────── */}
+            {/* ── Sprint 83: Intake Form Branding ───────────────────────────────────────
+                 Preview: style={{ backgroundColor: brandColor }} on header */}
             <Card className="border shadow-sm col-span-1 lg:col-span-2">
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>

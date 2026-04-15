@@ -34,7 +34,7 @@ const detailSrc = fs.existsSync(detailPagePath)
   : "";
 
 // ─── Helper ───────────────────────────────────────────────────────────────────
-function section(src: string, keyword: string, windowSize = 4000): string {
+function section(src: string, keyword: string, windowSize = 6000): string {
   const idx = src.indexOf(keyword);
   if (idx === -1) return "";
   return src.slice(idx, idx + windowSize);
@@ -150,7 +150,7 @@ describe("E — NativeEnvelopeDetail: OTP Events tab display", () => {
     expect(block).toMatch(/createdAt|toLocaleString|toLocaleDateString/);
   });
 
-  it.skip("E3: OTP Events tab renders signer name", () => {
+  it("E3: OTP Events tab renders signer name", () => {
     const block = section(detailSrc, "getOtpEvents");
     expect(block).toMatch(/signerName|signer.*name|name.*signer/i);
   });

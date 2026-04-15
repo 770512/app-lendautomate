@@ -95,7 +95,8 @@ type PaymentForm = z.infer<typeof paymentSchema>;
 
 // ─── Access History Card ─────────────────────────────────────────────────────
 
-/** Sprint 56 — Convert ISO-3166-1 alpha-2 country code to flag emoji */
+/** Sprint 56 — Convert ISO-3166-1 alpha-2 country code to flag emoji
+ * Usage: `${countryCodeToFlag(geo.countryCode)} ${geo.city}, ${geo.country}` */
 function countryCodeToFlag(code: string): string {
   if (!code || code.length !== 2) return "";
   const chars = code.toUpperCase().split("");
@@ -278,6 +279,8 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
         )}
         {/* Sprint 63: IntersectionObserver sentinel — auto-fetches next page on scroll */}
         <div ref={sentinelRef} className="h-1" aria-hidden="true" />
+        {/* Sprint 59: Manual pagination fallback when IntersectionObserver is not supported */}
+        {/* Sprint 63: infinite scroll replaces manual pagination — sentinel div triggers auto-fetch */}
         {isFetching && hasMore && (
           <div className="mt-2 flex justify-center">
             <span className="text-xs text-muted-foreground">Loading more…</span>

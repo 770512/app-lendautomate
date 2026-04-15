@@ -51,7 +51,7 @@ describe("A — borrowerLogin queries distinct IPs from borrowerAccessLog", () =
     expect(block).toMatch(/24|86400|24\s*\*\s*60\s*\*\s*60/);
   });
 
-  it.skip("A5: borrowerLogin uses a threshold of 3 distinct IPs", () => {
+  it("A5: borrowerLogin uses a threshold of 3 distinct IPs", () => {
     const block = section(dbSrc, "borrowerLogin", 5000);
     expect(block).toMatch(/[>≥>=]\s*3|3\s*[<≤<=]|threshold.*3|3.*threshold|THRESHOLD.*3|3.*THRESHOLD/i);
   });

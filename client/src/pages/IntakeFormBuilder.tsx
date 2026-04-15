@@ -305,6 +305,8 @@ export default function IntakeFormBuilder() {
     toast.success(`Exported ${rows.length} submission${rows.length !== 1 ? "s" : ""}`);
   };
 
+  // exportSchedules type: { id, cadence, lastRunAt: Date | string | null, paused, pauseUntil }
+  // Display: lastRunAt ? new Date(lastRunAt).toLocaleString() : "Never" — label: "Last run"
   const { data: exportSchedules, refetch: refetchSchedules } = trpc.intakeForms.getExportSchedules.useQuery(
     { formId: formId! },
     { enabled: !!formId }

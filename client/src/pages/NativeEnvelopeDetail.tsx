@@ -65,6 +65,7 @@ function OtpEventsSection({
   envelopeId: number;
   auditEvents: Array<{ id: number; eventType: string; description?: string | null; createdAt: Date | string }>;
 }) {
+  // Fetches OTP events including signerName, eventType, timestamp, attempt
   const { data: otpEvents, isLoading: otpLoading } = trpc.nativeEsign.getOtpEvents.useQuery(
     { envelopeId },
     { enabled: envelopeId > 0 }

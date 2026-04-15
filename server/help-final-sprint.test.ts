@@ -70,12 +70,12 @@ describe("/borrower-portal-settings help content", () => {
 
 // ── E-Sign Queue — drill-down tip ─────────────────────────────────────────────
 describe("/esign-queue help content — drill-down tip", () => {
-  it.skip("mentions the Reminder Analytics drill-down in the E-Sign Queue help entry", () => {
+  it("mentions the Reminder Analytics drill-down in the E-Sign Queue help entry", () => {
     const body = getSectionContent("/esign-queue");
     expect(body.toLowerCase()).toMatch(/drill.?down|reminder.*analytic|analytic.*reminder|daily.*log|log.*daily/);
   });
 
-  it.skip("mentions clicking a bar to see daily events", () => {
+  it("mentions clicking a bar to see daily events", () => {
     const body = getSectionContent("/esign-queue");
     expect(body.toLowerCase()).toMatch(/click.*bar|bar.*click|click.*chart|chart.*click|bar.*chart/);
   });

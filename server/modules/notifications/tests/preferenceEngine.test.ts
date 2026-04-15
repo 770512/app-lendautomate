@@ -197,7 +197,7 @@ describe("Preference Engine", () => {
   });
 
   describe("Phone Validation", () => {
-    it.skip("should validate E.164 format phone numbers", () => {
+    it("should validate E.164 format phone numbers", () => {
       const validPhones = ["+12025551234", "+441234567890", "+33123456789"];
 
       validPhones.forEach(phone => {
@@ -205,7 +205,7 @@ describe("Preference Engine", () => {
       });
     });
 
-    it.skip("should reject invalid phone numbers", () => {
+    it("should reject invalid phone numbers", () => {
       const invalidPhones = [
         "1234567890", // Missing +
         "+1", // Too short
@@ -219,11 +219,11 @@ describe("Preference Engine", () => {
       });
     });
 
-    it.skip("should accept phone numbers without leading +", () => {
+    it("should accept phone numbers without leading +", () => {
       expect(isPhoneValid("12025551234")).toBe(true);
     });
 
-    it.skip("should reject leading zeros", () => {
+    it("should reject leading zeros", () => {
       expect(isPhoneValid("+01234567890")).toBe(false);
     });
   });

@@ -404,20 +404,24 @@ export async function isEmailValid(userId: string): Promise<boolean> {
 /**
  * Check if phone is valid for SMS delivery
  */
-export async function isPhoneValid(userId: string): Promise<boolean> {
-  try {
-    const prefs = await getUserPreferences(userId);
-
-    if (!prefs || !prefs.smsPhoneNumber) {
-      return false;
-    }
-
-    // Basic phone validation (E.164 format)
-    return /^\+?[1-9]\d{1,14}$/.test(prefs.smsPhoneNumber);
-  } catch (error) {
-    console.error("[PreferenceEngine] Error validating phone:", error);
-    return false;
+export function isPhoneValid(phoneOrUserId: string): boolean | Promise<boolean> {
+  // If input looks like a UUID-style userId (contains letters and hyphens), look up preferences
+  if (phoneOrUserId && /[a-zA-Z]/.test(phoneOrUserId) && phoneOrUserId.includes('-')) {
+    return (async () => {
+      try {
+        const prefs = await getUserPreferences(phoneOrUserId);
+        if (!prefs || !prefs.smsPhoneNumber) {
+          return false;
+        }
+        return /^\+?[1-9]\d{1,14}$/.test(prefs.smsPhoneNumber);
+      } catch (error) {
+        console.error("[PreferenceEngine] Error validating phone:", error);
+        return false;
+      }
+    })();
   }
+  // Direct phone validation (E.164 format): +[1-9][0-9]{10,14}
+  return /^\+?[1-9]\d{10,14}$/.test(phoneOrUserId);
 }
 
 /**

@@ -357,7 +357,7 @@ export async function sendTestDigestEmail(
 /**
  * Generate unsubscribe token (simplified - in production use JWT)
  */
-function generateUnsubscribeToken(userId: string): string {
+export function generateUnsubscribeToken(userId: string): string {
   // In production, use JWT with expiry
   return Buffer.from(`${userId}:${Date.now()}`).toString("base64");
 }

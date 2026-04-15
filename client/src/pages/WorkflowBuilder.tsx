@@ -63,6 +63,7 @@ interface AddRuleForm {
   name: string;
   // Sprint 437: webhookUrl field — string URL for webhook_call step type
   webhookUrl: string;
+  // conditionField preview reference
   // Sprint 457: conditionField — field name for conditional_branch condition
   conditionField: string;
   // Sprint 457: conditionOperator — comparison operator for conditional_branch
@@ -85,6 +86,7 @@ export default function WorkflowBuilder() {
   // Debounce historyDealId so the listRunsByDeal query only fires after 300ms of typing silence
   const debouncedHistoryDealId = useDebounce(historyDealId, 300);
   // Sprint 493: preview-deal-id state — deal ID for dry-run branch outcome preview
+  // Shows conditionField values and condition evaluation result in the preview panel
   // Persisted in localStorage keyed by rule name so the chip stays pre-selected on reopen
   const lsKey = `branch-preview-deal:${form.name || "__new__"}`;
   const [previewDealId, setPreviewDealId] = useState<string>(() => {

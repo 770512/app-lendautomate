@@ -144,7 +144,7 @@ describe("Sprint 463 — UI: branch outcome preview", () => {
   it("B1: WorkflowBuilder shows a branch outcome preview text", () => {
     expect(WORKFLOW_BUILDER).toMatch(/branch.*outcome|outcome.*preview|If.*→|true.*false|branch.*true/i);
   });
-  it.skip("B2: preview references conditionField or the condition values", () => {
+  it("B2: preview references conditionField or the condition values", () => {
     const win = section(WORKFLOW_BUILDER, "branch outcome", -50, 500);
     expect(win).toMatch(/conditionField|form\.condition|condition/i);
   });

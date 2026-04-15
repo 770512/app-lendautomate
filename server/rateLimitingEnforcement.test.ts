@@ -23,7 +23,7 @@ describe("Rate Limiting Enforcement", () => {
   });
 
   describe("Daily Request Quota", () => {
-    it.skip("should allow requests within quota", async () => {
+    it("should allow requests within quota", async () => {
       const result = await checkDailyRequestQuota(testTenantId, testUserId);
 
       expect(result.allowed).toBeDefined();
@@ -48,7 +48,7 @@ describe("Rate Limiting Enforcement", () => {
   });
 
   describe("Monthly Request Quota", () => {
-    it.skip("should allow requests within monthly quota", async () => {
+    it("should allow requests within monthly quota", async () => {
       const result = await checkMonthlyRequestQuota(testTenantId, testUserId);
 
       expect(result.allowed).toBeDefined();
@@ -83,7 +83,7 @@ describe("Rate Limiting Enforcement", () => {
   });
 
   describe("Storage Quota", () => {
-    it.skip("should allow storage within quota", async () => {
+    it("should allow storage within quota", async () => {
       const result = await checkStorageQuota(testTenantId, testUserId, 1);
 
       expect(result.allowed).toBeDefined();
@@ -216,7 +216,7 @@ describe("Rate Limiting Enforcement", () => {
   });
 
   describe("Quota Calculations", () => {
-    it.skip("should calculate remaining quota correctly", async () => {
+    it("should calculate remaining quota correctly", async () => {
       const result = await checkDailyRequestQuota(testTenantId, testUserId);
 
       if (result.allowed) {
@@ -226,7 +226,7 @@ describe("Rate Limiting Enforcement", () => {
       }
     });
 
-    it.skip("should never return negative remaining", async () => {
+    it("should never return negative remaining", async () => {
       const result = await checkDailyRequestQuota(testTenantId, testUserId);
 
       expect(result.remaining).toBeGreaterThanOrEqual(0);

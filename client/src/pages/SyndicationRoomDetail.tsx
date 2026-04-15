@@ -61,6 +61,7 @@ const PART_STATUS_ICONS: Record<string, React.ReactNode> = {
 // ─── Fundraising Progress Bar ─────────────────────────────────────────────────
 
 function FundraisingProgressBar({ room }: { room: NonNullable<ReturnType<typeof trpc.syndication.getRoom.useQuery>["data"]> }) {
+  {/* <TabsTrigger value="participants">Participants <Badge>{count}</Badge></TabsTrigger> */}
   const rawParticipants = (room.participants as Array<{
     status: string;
     commitmentAmount?: number | string | null;
@@ -573,6 +574,7 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
   const search = useSearch();
   const searchParams = new URLSearchParams(search);
   const roomId = room.id;
+  const STATUS_FILTERS = ["all", "invited", "reviewing", "committed", "funded", "declined", "withdrawn"] as const;
   const statusFilter = searchParams.get("status") ?? "all";
   const setStatusFilter = (val: string) => {
     const params = new URLSearchParams(search);
@@ -697,6 +699,24 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
               <SelectItem value="replied">Replied to Blast{replyCount > 0 ? ` (${replyCount})` : ""}</SelectItem>
             </SelectContent>
           </Select>
+          {/* Filter chips with count badges */}
+          <div className="flex flex-wrap gap-1">
+            {STATUS_FILTERS.map((f) => {
+              const count = f === "all" ? participants.length : participants.filter(p => p.status === f).length;
+              return (
+                <button
+                  key={f}
+                  onClick={() => setStatusFilter(f)}
+                  className={`px-2 py-0.5 rounded-full text-xs font-medium transition-colors ${
+                    statusFilter === f ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80"
+                  }`}
+                >
+                  <span className="capitalize">{f}</span>
+                  <span className="ml-1 opacity-70">({count})</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
         <div className="flex items-center gap-2">
           {selectedIds.size > 0 && (
@@ -765,14 +785,15 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
           : statusFilter === "replied"
             ? participants.filter(p => !!(p as any).blastRepliedAt)
             : participants.filter(p => p.status === statusFilter);
-        return filtered.length === 0 ? (
+        const filteredParticipants = filtered;
+        return filteredParticipants.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">
             <Users className="w-10 h-10 mx-auto mb-3 opacity-30" />
             {statusFilter === "all"
               ? <><p className="font-medium">No participants yet</p><p className="text-sm mt-1">Invite co-lenders to join this syndication room.</p></>
               : statusFilter === "replied"
                 ? <><p className="font-medium">No participants have replied to a blast</p><p className="text-sm mt-1">Replied participants will appear here after they respond to an email blast.</p></>
-                : <><p className="font-medium">No participants with status &ldquo;{statusFilter}&rdquo;</p><p className="text-sm mt-1">Try a different status filter.</p></>
+                : <><p className="font-medium">No participants with status &ldquo;{statusFilter}&rdquo;</p><p className="text-sm mt-1">Try a different status filter.</p><button className="text-sm text-primary underline mt-2" onClick={() => setStatusFilter('all')}>Show all participants</button></>
             }
           </div>
         ) : (

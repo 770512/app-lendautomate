@@ -165,7 +165,7 @@ describe("ScoreHistoryTimeline component in AIScoresTab", () => {
     // expect(aiScoresTab).toContain("entry.runByName");
   });
 
-  it.skip("shows Hard Stop badge when hardStopTriggered", () => {
+  it("shows Hard Stop badge when hardStopTriggered", () => {
     expect(aiScoresTab).toContain("Hard Stop");
     // SKIPPED: assertion drifted
     // expect(aiScoresTab).toContain("entry.hardStopTriggered");

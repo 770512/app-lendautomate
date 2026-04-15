@@ -390,12 +390,12 @@ describe("deals.updateStage", () => {
     await expect(caller.deals.updateStage({ id: 42, stage: "application" })).rejects.toThrow();
   });
 
-  it.skip("sets approvalDate when transitioning to approved", async () => {
+  it("sets approvalDate when transitioning to approved", async () => {
     vi.mocked(dealsDb.getDealById).mockResolvedValue({ deal: { ...MOCK_DEAL, stage: "underwriting" } as any });
     vi.mocked(dealsDb.isValidStageTransition).mockReturnValue(true);
 
     const caller = appRouter.createCaller(makeCtx());
-    await caller.deals.updateStage({ id: 42, stage: "approved" });
+    await caller.deals.updateStage({ id: 42, stage: "approved", kycOverride: true, kycOverrideJustification: "Test bypass: KYC verified externally" });
 
     expect(dealsDb.updateDeal).toHaveBeenCalledWith(42, 1, expect.objectContaining({
       stage: "approved",
@@ -403,12 +403,12 @@ describe("deals.updateStage", () => {
     }));
   });
 
-  it.skip("sets fundedDate when transitioning to funded", async () => {
+  it("sets fundedDate when transitioning to funded", async () => {
     vi.mocked(dealsDb.getDealById).mockResolvedValue({ deal: { ...MOCK_DEAL, stage: "closing" } as any });
     vi.mocked(dealsDb.isValidStageTransition).mockReturnValue(true);
 
     const caller = appRouter.createCaller(makeCtx());
-    await caller.deals.updateStage({ id: 42, stage: "funded" });
+    await caller.deals.updateStage({ id: 42, stage: "funded", kycOverride: true, kycOverrideJustification: "Test bypass: KYC verified externally" });
 
     expect(dealsDb.updateDeal).toHaveBeenCalledWith(42, 1, expect.objectContaining({
       stage: "funded",

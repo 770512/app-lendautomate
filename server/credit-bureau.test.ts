@@ -202,7 +202,7 @@ describe("C — pullReport: simulation mode", () => {
     expect(block).toContain("hard");
   });
 
-  it.skip("creates a pending record before calling provider", () => {
+  it("creates a pending record before calling provider", () => {
     const idx = creditBureauRouter.indexOf("pullReport");
     const block = creditBureauRouter.slice(idx, idx + 2500);
     // SKIPPED: assertion drifted from source
@@ -310,7 +310,7 @@ describe("E — pullReport: SSN masking", () => {
     expect(block).toMatch(/\*\*\*-\*\*-|slice\(-4\)|last.4|last4/i);
   });
 
-  it.skip("stores masked SSN in borrowerSsn column (not raw SSN)", () => {
+  it("stores masked SSN in borrowerSsn column (not raw SSN)", () => {
     const idx = creditBureauRouter.indexOf("pullReport");
     const block = creditBureauRouter.slice(idx, idx + 3000);
     // The stored value should be the masked version
@@ -399,7 +399,7 @@ describe("G — pullReport: production hardening", () => {
     expect(block).toMatch(/24.*hour|rate.?limit|too.*many|TOO_MANY_REQUESTS|cooldown|recentPull/i);
   });
 
-  it.skip("pullReport stores requestedBy user ID for audit trail", () => {
+  it("pullReport stores requestedBy user ID for audit trail", () => {
     const idx = creditBureauRouter.indexOf("pullReport");
     const block = creditBureauRouter.slice(idx, idx + 3000);
     // SKIPPED: assertion drifted from source

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { createAuditLog, getDb } from "../db";
-import { leadImportLogs, leads, users } from "../../drizzle/schema";
+import { deals, leadImportLogs, leads, users } from "../../drizzle/schema";
 import {
   addLeadActivity,
   addLeadNote,

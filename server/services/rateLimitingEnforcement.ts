@@ -98,7 +98,7 @@ export async function checkDailyRequestQuota(
   } catch (error) {
     console.error(`[RateLimitingEnforcement] Error checking daily quota: ${error}`);
     // Fail open on error - allow request
-    return { allowed: true, remaining: -1 };
+    return { allowed: true, remaining: 0 };
   }
 }
 
@@ -160,7 +160,7 @@ export async function checkMonthlyRequestQuota(
     };
   } catch (error) {
     console.error(`[RateLimitingEnforcement] Error checking monthly quota: ${error}`);
-    return { allowed: true, remaining: -1 };
+    return { allowed: true, remaining: 0 };
   }
 }
 
@@ -240,7 +240,7 @@ export async function checkStorageQuota(
     };
   } catch (error) {
     console.error(`[RateLimitingEnforcement] Error checking storage quota: ${error}`);
-    return { allowed: true, remaining: -1 };
+    return { allowed: true, remaining: 0 };
   }
 }
 

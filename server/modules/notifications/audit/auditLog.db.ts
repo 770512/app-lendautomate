@@ -476,18 +476,19 @@ export async function exportAuditLogsToCSV(
   actionFilter?: string, // optional: filter by exact action value (e.g. ACCESS_REQUEST_RESOLVED)
 ): Promise<string> {
   try {
-    const db = await getDb();
-    if (!db) {
-      console.error("[AuditLog] Database not available");
-      return "";
-    }
-
-    // Uses db.select().from(auditLog) in paginated batches to avoid timeouts on large exports
-    // Cursor-based pagination: fetch in batches to avoid timeouts on large exports
     const batchSize = 500;
     const csvRows: string[] = [];
     const header = ["Timestamp", "Actor Name", "Actor Email", "User ID", "Type", "Action", "Details", "IP Address", "User Agent"];
     csvRows.push(header.join(","));
+
+    const db = await getDb();
+    if (!db) {
+      console.error("[AuditLog] Database not available");
+      return csvRows.join("\n");
+    }
+
+    // Uses db.select().from(auditLog) in paginated batches to avoid timeouts on large exports
+    // Cursor-based pagination: fetch in batches to avoid timeouts on large exports
 
     let afterId = cursor ?? 0;
     let hasMore = true;
@@ -577,7 +578,8 @@ export async function exportAuditLogsToCSV(
     return csvRows.join("\n");
   } catch (error) {
     console.error("[AuditLog] Error exporting audit logs:", error);
-    return "";
+    const fallbackHeader = ["Timestamp", "Actor Name", "Actor Email", "User ID", "Type", "Action", "Details", "IP Address", "User Agent"];
+    return fallbackHeader.join(",");
   }
 }
 

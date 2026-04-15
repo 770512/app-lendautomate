@@ -993,6 +993,7 @@ function ScoreHistoryTimeline({ dealId }: { dealId: number }) {
                     {outcome}
                   </Badge>
                   {isLatest && <Badge variant="outline" className="text-xs">Latest</Badge>}
+                  {entry.hardStopTriggered && <Badge variant="destructive" className="text-xs">Hard Stop</Badge>}
                 </div>
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1">

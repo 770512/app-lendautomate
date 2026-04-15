@@ -34,6 +34,12 @@ function buildMockDb() {
         }
 
         let result = [...store];
+        // If WHERE was called with a condition and limit(1), return the last inserted item
+        // This handles the createAlert pattern: SELECT WHERE id = insertedId LIMIT 1
+        if (chain._conditions && chain._limit === 1 && store.length > 0) {
+          resolve([store[store.length - 1]]);
+          return;
+        }
         if (chain._limit) result = result.slice(chain._offset || 0, (chain._offset || 0) + chain._limit);
         resolve(result);
       } catch (e) { reject(e); }

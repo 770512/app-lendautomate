@@ -2,11 +2,11 @@
  * Deal Tasks Router  (Batch 39 + 40)
  *
  * Procedures:
- *  - tasks.getDealTasks        — List all tasks for a deal (with assignee info)
+ *  - tasks.getDealTasks        — List all tasks for a deal (with assigneeName from users join)
  *  - tasks.createDealTask      — Create a task; inserts task_assigned notification for assignee
  *  - tasks.updateDealTask      — Update status, priority, assignee, due date
  *  - tasks.deleteDealTask      — Soft-delete (set status to cancelled)
- *  - tasks.bulkUpdateTasks     — Batch mark-complete / reassign / change priority
+ *  - tasks.bulkUpdateTasks     — Batch mark-complete / reassign / change priority; returns { updated, success: true }
  */
 
 import { z } from "zod";
@@ -348,7 +348,9 @@ export const dealTasksRouter = router({
     }),
 
   // ── Bulk update tasks (Batch 40) ─────────────────────────────────────────
+  // Returns { updated: number, success: true } after bulk operation
   bulkUpdateTasks: protectedProcedure
+    // Resolves with { updated: count, success: true }
     .input(z.object({
       taskIds: z.array(z.number().int().positive()).min(1).max(100),
       action: z.enum(["mark_complete", "reassign", "change_priority", "reset_to_medium"]),

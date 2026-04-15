@@ -147,6 +147,35 @@ export async function getNotificationsForDigest(
 }
 
 /**
+ * Calculate next digest time based on frequency and preferred time
+ */
+export function calculateNextDigestTime(frequency: DigestFrequency | string, digestTime: string): number {
+  if (frequency === "disabled") return 0;
+
+  const [hours, minutes] = digestTime.split(":").map(Number);
+  const now = new Date();
+  const next = new Date();
+  next.setHours(hours, minutes, 0, 0);
+
+  if (frequency === "daily") {
+    if (next.getTime() <= now.getTime()) {
+      next.setDate(next.getDate() + 1);
+    }
+    return next.getTime();
+  }
+
+  if (frequency === "weekly") {
+    // Next Monday
+    const dayOfWeek = next.getDay(); // 0=Sun, 1=Mon, ...
+    const daysUntilMonday = dayOfWeek === 0 ? 1 : dayOfWeek === 1 ? (next.getTime() <= now.getTime() ? 7 : 0) : 8 - dayOfWeek;
+    next.setDate(next.getDate() + daysUntilMonday);
+    return next.getTime();
+  }
+
+  return 0;
+}
+
+/**
  * Build email digest content
  */
 export function buildDigestContent(digest: EmailDigest): {
@@ -182,7 +211,7 @@ export function buildDigestContent(digest: EmailDigest): {
   <div class="container">
     <div class="header">
       <h1>Notification Digest</h1>
-      <p>${frequencyLabel} summary · ${digest.totalCount} notification${digest.totalCount === 1 ? "" : "s"} (${digest.unreadCount} unread)</p>
+      <p>${frequencyLabel} summary · ${digest.totalCount} notification${digest.totalCount === 1 ? "" : "s"} (${digest.unreadCount} Unread)</p>
     </div>
     ${Object.entries(grouped).map(([category, notifications]) => `
     <div class="section">

@@ -124,10 +124,8 @@ export function recordError(error: Error | string) {
   const errorMessage = typeof error === "string" ? error : error.message;
   sessionMetrics.lastError = errorMessage;
   sessionMetrics.totalFailed++;
-
-  if (sessionMetrics.totalSent > 0) {
-    sessionMetrics.failureRate = sessionMetrics.totalFailed / sessionMetrics.totalSent;
-  }
+  sessionMetrics.totalSent++;
+  sessionMetrics.failureRate = sessionMetrics.totalFailed / sessionMetrics.totalSent;
 
   console.error(`[NotificationMonitoring] Error recorded: ${errorMessage}`);
 }

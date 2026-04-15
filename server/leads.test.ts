@@ -403,7 +403,7 @@ describe("leads.logActivity", () => {
 describe("leads.convertToDeal", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it.skip("converts a negotiating lead to deal", async () => {
+  it("converts a negotiating lead to deal", async () => {
     vi.mocked(getLeadById).mockResolvedValue({ lead: { ...SAMPLE_LEAD, status: "negotiating" } } as any);
     vi.mocked(isValidStatusTransition).mockReturnValue(true);
     vi.mocked(updateLead).mockResolvedValue(undefined);

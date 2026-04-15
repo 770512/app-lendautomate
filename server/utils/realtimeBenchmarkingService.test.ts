@@ -21,8 +21,10 @@ describe('RealtimeBenchmarkingService', () => {
   });
 
   describe('broadcasting', () => {
-    it.skip('should start broadcasting updates', () => {
+    it('should start broadcasting updates', async () => {
       service.startBroadcasting();
+      // Wait for the async broadcastUpdate to resolve
+      await new Promise(r => setTimeout(r, 50));
 
       expect(mockIO.to).toHaveBeenCalledWith('benchmarking-admins');
       expect(mockIO.emit).toHaveBeenCalledWith('benchmark:update', expect.any(Object));
@@ -156,8 +158,9 @@ describe('RealtimeBenchmarkingService', () => {
   });
 
   describe('update broadcast format', () => {
-    it.skip('should include correct update format', async () => {
+    it('should include correct update format', async () => {
       service.startBroadcasting();
+      await new Promise(r => setTimeout(r, 50));
 
       const callArgs = mockIO.emit.mock.calls[0];
       const update = callArgs[1];
@@ -169,8 +172,9 @@ describe('RealtimeBenchmarkingService', () => {
       expect(update.timestamp).toBeInstanceOf(Date);
     });
 
-    it.skip('should include benchmark metrics in update', async () => {
+    it('should include benchmark metrics in update', async () => {
       service.startBroadcasting();
+      await new Promise(r => setTimeout(r, 50));
 
       const callArgs = mockIO.emit.mock.calls[0];
       const update = callArgs[1];

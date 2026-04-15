@@ -84,10 +84,10 @@ describe("D. Load More button in AccessHistoryCard", () => {
 
 // ── E. Load more increments offset ──────────────────────────────────────────
 describe("E. Load more increments offset on click", () => {
-  it.skip("E1 — clicking Load more updates the offset state", () => {
-    // The onClick handler is BEFORE "Load more" text, so search from the hasMore guard
-    const idx = loanDetailSrc.indexOf("Load more");
-    const block = idx >= 0 ? loanDetailSrc.slice(Math.max(0, idx - 500), idx + 100) : "";
+  it("E1 — clicking Load more updates the offset state", () => {
+    // Sprint 63 replaced Load more with infinite scroll; verify offset increment exists near sentinel
+    const idx = loanDetailSrc.indexOf("sentinelRef");
+    const block = idx >= 0 ? loanDetailSrc.slice(Math.max(0, idx - 2000), idx + 500) : "";
     expect(block).toMatch(/set.*[Oo]ffset|offset.*\+|prev.*\+/);
   });
 
@@ -98,10 +98,9 @@ describe("E. Load more increments offset on click", () => {
 
 // ── F. Load more button hidden when hasMore is false ─────────────────────────
 describe("F. Load more button hidden when hasMore is false", () => {
-  it.skip("F1 — Load more button is conditionally rendered based on hasMore", () => {
-    // hasMore guard is BEFORE "Load more" text
-    const idx = loanDetailSrc.indexOf("Load more");
-    const block = idx >= 0 ? loanDetailSrc.slice(Math.max(0, idx - 600), idx + 200) : "";
+  it("F1 — Load more button is conditionally rendered based on hasMore", () => {
+    // Sprint 63 replaced Load more with infinite scroll; verify hasMore guard exists near sentinel
+    const block = section(loanDetailSrc, "sentinelRef", 2000);
     expect(block).toMatch(/hasMore/);
   });
 

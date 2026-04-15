@@ -77,7 +77,7 @@ describe("B — Frontend: preview panel visual structure", () => {
     expect(block).toMatch(/Loan Application|Application Form|Sample Form|Preview/i);
   });
 
-  it.skip("B2: preview panel applies brand colour as background or border style", () => {
+  it("B2: preview panel applies brand colour as background or border style", () => {
     const src = fs.readFileSync(tenantConfigPath, "utf8");
     const brandingIdx = (() => { const i1 = src.indexOf("Intake Form Branding"); return src.indexOf("Intake Form Branding", i1 + 1); })();
     const block = src.slice(brandingIdx, brandingIdx + 5000);

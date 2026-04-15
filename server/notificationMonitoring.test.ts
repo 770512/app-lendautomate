@@ -108,7 +108,7 @@ describe("Notification Monitoring", () => {
   });
 
   describe("Failure rate alerts", () => {
-    it.skip("should alert on high failure rate", () => {
+    it("should alert on high failure rate", () => {
       // Simulate 15% failure rate (above 10% threshold)
       for (let i = 0; i < 100; i++) {
         recordError("Error");

@@ -26,18 +26,18 @@ describe("A. sendTestDigestEmail mutation exists in the tenants router", () => {
   it("A1 — sendTestDigestEmail is defined in routers.ts", () => {
     expect(routersSrc).toMatch(/sendTestDigestEmail/);
   });
-  it.skip("A2 — it is a mutation (not a query)", () => {
+  it("A2 — it is a mutation (not a query)", () => {
     const block = section(routersSrc, "sendTestDigestEmail", 200);
     expect(block).toMatch(/mutation/);
   });
-  it.skip("A3 — it is a protectedProcedure", () => {
+  it("A3 — it is a protectedProcedure", () => {
     const block = section(routersSrc, "sendTestDigestEmail", 300);
     expect(block).toMatch(/protectedProcedure/);
   });
 });
 
 describe("B. Mutation sends email to ctx.user.email using buildHtmlEmail", () => {
-  it.skip("B1 — mutation reads ctx.user.email as the recipient", () => {
+  it("B1 — mutation reads ctx.user.email as the recipient", () => {
     const block = section(routersSrc, "sendTestDigestEmail", 1500);
     expect(block).toMatch(/ctx\.user\.email/);
   });
@@ -45,7 +45,7 @@ describe("B. Mutation sends email to ctx.user.email using buildHtmlEmail", () =>
     const block = section(routersSrc, "sendTestDigestEmail", 1500);
     expect(block).toMatch(/sendEmail|send.*email/i);
   });
-  it.skip("B3 — mutation calls buildHtmlEmail to build the email body", () => {
+  it("B3 — mutation calls buildHtmlEmail to build the email body", () => {
     const block = section(routersSrc, "sendTestDigestEmail", 1500);
     expect(block).toMatch(/buildHtmlEmail/);
   });

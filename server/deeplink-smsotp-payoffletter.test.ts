@@ -74,7 +74,7 @@ describe("Deep-link Help Auto-open — HelpPanel", () => {
     expect(helpPanelSrc).toMatch(/initialSection|openSection|ctxInitialSection/);
   });
 
-  it.skip("HelpPanel uses initialSection to set the Accordion defaultValue", () => {
+  it("HelpPanel uses initialSection to set the Accordion defaultValue", () => {
     // The Accordion should use ctxInitialSection in its defaultValue
     const block = helpPanelSrc.slice(helpPanelSrc.indexOf("<Accordion")).slice(0, 400);
     expect(block).toMatch(/ctxInitialSection|initialSection|openSection/i);

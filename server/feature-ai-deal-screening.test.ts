@@ -266,7 +266,7 @@ describe("DealDetail screening tab integration", () => {
     expect(detail).toContain("value=\"screening\"");
   });
 
-  it.skip("has a TabsContent for screening", () => {
+  it("has a TabsContent for screening", () => {
     const count = (detail.match(/value="screening"/g) ?? []).length;
     expect(count).toBeGreaterThanOrEqual(2); // trigger + content
   });

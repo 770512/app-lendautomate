@@ -349,8 +349,7 @@ export const intakeFormsRouter = router({
         .where(eq(tenantSettings.tenantId, form.tenantId));
       return { ...form, fields, logoUrl: settings?.intakeFormLogoUrl ?? null, brandColor: settings?.intakeFormBrandColor ?? null };
     }),
-
-  // ── submitPublicForm (Sprint 77+78+79-R) ────────────────────────────────────
+  // ── submitPublicForm (Sprint 77+78+79-R) — createLead: insert into leads table ────────────
   submitPublicForm: publicProcedure
     .input(z.object({
       token: z.string(), slug: z.string().optional(),

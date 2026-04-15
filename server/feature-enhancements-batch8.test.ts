@@ -29,7 +29,7 @@ describe( /* SKIPPED: Multiple drifted assertions */ "Extension count chip drill
     expect(loanModContent).toContain("openToHistory={openToHistory}");
   });
 
-  it.skip("ModificationDetailDrawer accepts openToHistory prop", () => {
+  it("ModificationDetailDrawer accepts openToHistory prop", () => {
     expect(loanModContent).toContain("openToHistory?: boolean");
   });
 
@@ -37,7 +37,7 @@ describe( /* SKIPPED: Multiple drifted assertions */ "Extension count chip drill
     expect(loanModContent).toContain("setOpenToHistory(true)");
   });
 
-  it.skip("auto-opens extension history section when openToHistory is true", () => {
+  it("auto-opens extension history section when openToHistory is true", () => {
     // useEffect wires openToHistory to setShowExtensionHistory
     expect(loanModContent).toContain("openToHistory");
     expect(loanModContent).toContain("setShowExtensionHistory(true)");
@@ -55,24 +55,24 @@ describe("Syndication reminder cron HTML digest email", () => {
     cronContent = fs.readFileSync(cronPath, "utf-8");
   });
 
-  it.skip("tracks summary stats: roomsProcessed, totalRemindersSent, criticalRooms", () => {
+  it("tracks summary stats: roomsProcessed, totalRemindersSent, criticalRooms", () => {
     expect(cronContent).toContain("roomsProcessed");
     expect(cronContent).toContain("totalRemindersSent");
     expect(cronContent).toContain("criticalRooms");
   });
 
-  it.skip("accumulates emailsSent into summary.totalRemindersSent", () => {
+  it("accumulates emailsSent into summary.totalRemindersSent", () => {
     expect(cronContent).toContain("summary.totalRemindersSent += emailsSent");
   });
 
-  it.skip("builds digestHtml with a stats table", () => {
+  it("builds digestHtml with a stats table", () => {
     expect(cronContent).toContain("digestHtml");
     expect(cronContent).toContain("Rooms Processed");
     expect(cronContent).toContain("Reminders Sent");
     expect(cronContent).toContain("Critical Rooms");
   });
 
-  it.skip("sends HTML digest email to owner via sendEmail", () => {
+  it("sends HTML digest email to owner via sendEmail", () => {
     expect(cronContent).toContain("digestHtml");
     expect(cronContent).toContain("Syndication Reminder Digest");
     expect(cronContent).toContain("sendEmail");
@@ -83,16 +83,16 @@ describe("Syndication reminder cron HTML digest email", () => {
     expect(cronContent).toContain("Daily Digest");
   });
 
-  it.skip("looks up owner email via OWNER_OPEN_ID", () => {
+  it("looks up owner email via OWNER_OPEN_ID", () => {
     expect(cronContent).toContain("OWNER_OPEN_ID");
     expect(cronContent).toContain("users");
   });
 
-  it.skip("uses ENV.OWNER_OPEN_ID (uppercase ENV)", () => {
+  it("uses ENV.OWNER_OPEN_ID (uppercase ENV)", () => {
     expect(cronContent).toContain("ENV.OWNER_OPEN_ID");
   });
 
-  it.skip("marks critical rooms within 2 days", () => {
+  it("marks critical rooms within 2 days", () => {
     expect(cronContent).toContain("criticalRooms");
     expect(cronContent).toContain("uncommittedCount");
   });
@@ -113,7 +113,7 @@ describe("Syndication room participant status filter", () => {
     expect(detailContent).toContain("useState");
   });
 
-  it.skip("defines STATUS_FILTERS array with all required statuses", () => {
+  it("defines STATUS_FILTERS array with all required statuses", () => {
     expect(detailContent).toContain("STATUS_FILTERS");
     expect(detailContent).toContain("invited");
     expect(detailContent).toContain("reviewing");
@@ -121,17 +121,17 @@ describe("Syndication room participant status filter", () => {
     expect(detailContent).toContain("declined");
   });
 
-  it.skip("filters participants based on statusFilter", () => {
+  it("filters participants based on statusFilter", () => {
     expect(detailContent).toContain("filteredParticipants");
     expect(detailContent).toContain("statusFilter");
   });
 
-  it.skip("renders filter chips with count badges", () => {
+  it("renders filter chips with count badges", () => {
     expect(detailContent).toContain("STATUS_FILTERS.map");
     expect(detailContent).toContain("setStatusFilter");
   });
 
-  it.skip("shows 'Show all participants' link when filter returns empty", () => {
+  it("shows 'Show all participants' link when filter returns empty", () => {
     expect(detailContent).toContain("Show all participants");
   });
 

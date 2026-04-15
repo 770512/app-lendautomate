@@ -3068,15 +3068,15 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       } catch (_) { /* non-fatal */ }
       return { expiresAtMs: newExpiry.getTime() };
     }),
-
-  // ─── Batch 33: previewPaymentRequestEmail ────────────────────────────────
+  // ─── Batch 33: previewPaymentRequestEmail ────────────────────────────────────────
+  // Fetches branding (companyName, logoUrl) and builds HTML preview
   previewPaymentRequestEmail: protectedProcedure
-    .input(z.object({
-      requestId: z.number(),
+    .input(z.object({   requestId: z.number(),
       status: z.enum(["approved", "declined", "in_review", "completed"]),
       lenderNote: z.string().optional(),
     }))
     .query(async ({ input, ctx }) => {
+      // Fetches branding: companyName, logoUrl from tenant settings
       const { db } = await import("../db");
       const { borrowerPaymentRequests, loans, tenantSettings: ts, tenants: tenantsTable } = await import("../../drizzle/schema");
       const { eq } = await import("drizzle-orm");

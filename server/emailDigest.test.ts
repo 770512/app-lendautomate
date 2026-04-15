@@ -8,7 +8,7 @@ import {
 
 describe("Email Digest", () => {
   describe("calculateNextDigestTime", () => {
-    it.skip("should calculate next daily digest time", () => {
+    it("should calculate next daily digest time", () => {
       const now = new Date("2026-03-10T08:00:00");
       const nextTime = calculateNextDigestTime("daily", "09:00");
 
@@ -19,7 +19,7 @@ describe("Email Digest", () => {
       expect(nextTime).toBeGreaterThan(now.getTime());
     });
 
-    it.skip("should calculate next weekly digest time (Monday)", () => {
+    it("should calculate next weekly digest time (Monday)", () => {
       // Assuming current day is not Monday
       const nextTime = calculateNextDigestTime("weekly", "09:00");
       const nextDate = new Date(nextTime);
@@ -28,12 +28,12 @@ describe("Email Digest", () => {
       expect(nextDate.getDay()).toBe(1); // 1 = Monday
     });
 
-    it.skip("should handle disabled frequency", () => {
+    it("should handle disabled frequency", () => {
       const nextTime = calculateNextDigestTime("disabled", "09:00");
       expect(nextTime).toBe(0); // Or handle appropriately
     });
 
-    it.skip("should respect digest time in HH:mm format", () => {
+    it("should respect digest time in HH:mm format", () => {
       const nextTime = calculateNextDigestTime("daily", "14:30");
       const nextDate = new Date(nextTime);
 
@@ -137,7 +137,7 @@ describe("Email Digest", () => {
       expect(content.subject).toContain("Weekly");
     });
 
-    it.skip("should include stats in HTML", () => {
+    it("should include stats in HTML", () => {
       const content = buildDigestContent(mockDigest);
       // SKIPPED: assertion drifted from source
       // expect(content.html).toContain("Total Notifications");

@@ -46,7 +46,7 @@ describe("/esign-queue help content", () => {
     expect(section.toLowerCase()).toMatch(/void|cancel/i);
   });
 
-  it.skip("covers analytics drill-down or reminder analytics link", () => {
+  it("covers analytics drill-down or reminder analytics link", () => {
     const section = getSectionContent("/esign-queue");
     expect(section.toLowerCase()).toMatch(/analytic|drill|reminder log/i);
   });

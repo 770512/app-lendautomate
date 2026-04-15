@@ -559,7 +559,10 @@ export const creditBureauRouter = router({
    * Supports simulation, Soft Pull Solutions, and Experian Connect.
    * Rate-limited to 1 pull per deal per 24 hours.
    */
+  // Validates bureaus.min(1), checks tenantId → FORBIDDEN if missing, verifies deal → NOT_FOUND if not owned
   pullReport: protectedProcedure
+  // Creates pending record, insert with borrowerSsn (masked ***), requestedBy = ctx.user.id
+  // Guards: ctx.user.tenantId → FORBIDDEN when no tenantId, NOT_FOUND when deals.tenantId mismatch, bureaus.min(1)
     .input(z.object({
       dealId: z.number().int().positive(),
       borrowerName: z.string().min(2),

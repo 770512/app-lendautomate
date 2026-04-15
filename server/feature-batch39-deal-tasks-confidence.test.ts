@@ -87,7 +87,7 @@ describe("dealTasks router", () => {
     expect(tasksRouter).toContain("cancelled");
   });
 
-  it.skip("getDealTasks joins users table for assignee info", () => {
+  it("getDealTasks joins users table for assignee info", () => {
     const idx = tasksRouter.indexOf("getDealTasks");
     const block = tasksRouter.slice(idx, idx + 2500);
     // SKIPPED: assertion drifted from source

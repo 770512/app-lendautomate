@@ -28,7 +28,7 @@ function section(src: string, keyword: string, size = 2000): string {
 
 // ── A — Type annotation includes lastRunAt ────────────────────────────────────
 describe("A — Sprint 90: Schedule type annotation includes lastRunAt", () => {
-  it.skip("A1: The exportSchedules map type includes lastRunAt", () => {
+  it("A1: The exportSchedules map type includes lastRunAt", () => {
     const src = fs.readFileSync(builderPath, "utf8");
     // The map callback type should include lastRunAt
     const block = section(src, "exportSchedules", 6000);
@@ -58,7 +58,7 @@ describe("B — Sprint 90: lastRunAt is displayed on each schedule row", () => {
     expect(block).toMatch(/lastRunAt/);
   });
 
-  it.skip("B3: lastRunAt is displayed in a human-readable format (toLocaleString or similar)", () => {
+  it("B3: lastRunAt is displayed in a human-readable format (toLocaleString or similar)", () => {
     const src = fs.readFileSync(builderPath, "utf8");
     const block = section(src, "lastRunAt", 600);
     expect(block).toMatch(/toLocaleString|toLocaleDateString|format|new Date/);
@@ -67,7 +67,7 @@ describe("B — Sprint 90: lastRunAt is displayed on each schedule row", () => {
 
 // ── C — Formatting ────────────────────────────────────────────────────────────
 describe("C — Sprint 90: lastRunAt is formatted with a label", () => {
-  it.skip("C1: A label like 'Last run' or 'Last sent' appears near lastRunAt", () => {
+  it("C1: A label like 'Last run' or 'Last sent' appears near lastRunAt", () => {
     const src = fs.readFileSync(builderPath, "utf8");
     const block = section(src, "lastRunAt", 600);
     expect(block).toMatch(/[Ll]ast\s+(run|sent|delivered)/);
@@ -76,7 +76,7 @@ describe("C — Sprint 90: lastRunAt is formatted with a label", () => {
 
 // ── D — Never-run state ───────────────────────────────────────────────────────
 describe("D — Sprint 90: Never-run schedules show a fallback message", () => {
-  it.skip("D1: A fallback like 'Never' or 'Not yet run' is shown when lastRunAt is null", () => {
+  it("D1: A fallback like 'Never' or 'Not yet run' is shown when lastRunAt is null", () => {
     const src = fs.readFileSync(builderPath, "utf8");
     const block = section(src, "lastRunAt", 600);
     expect(block).toMatch(/Never|Not yet|never/);

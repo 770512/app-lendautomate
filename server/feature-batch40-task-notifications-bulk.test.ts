@@ -134,7 +134,7 @@ describe("Batch 40 — bulkUpdateTasks procedure", () => {
     expect(block).toContain("task_assigned");
   });
 
-  it.skip("returns { updated, success } shape", () => {
+  it("returns { updated, success } shape", () => {
     const router = readFile("server/routers/dealTasks.ts");
     const bulkIdx = router.indexOf("bulkUpdateTasks:");
     const block = router.slice(bulkIdx, bulkIdx + 3000);

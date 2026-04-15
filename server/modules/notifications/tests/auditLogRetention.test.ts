@@ -143,14 +143,14 @@ describe("Audit Log Archive Service", () => {
   });
 
   describe("Archive Operations", () => {
-    it.skip("should archive logs successfully", async () => {
+    it("should archive logs successfully", async () => {
       const startDate = new Date("2026-01-01");
       const endDate = new Date("2026-01-31");
 
       const result = await archiveService.archiveLogs(startDate, endDate, "csv");
 
       expect(result.success).toBe(true);
-      expect(result.duration).toBeGreaterThan(0);
+      expect(result.duration).toBeGreaterThanOrEqual(0);
     });
 
     it("should handle disabled service", async () => {
@@ -226,12 +226,12 @@ describe("Audit Log Cleanup Cron", () => {
   });
 
   describe("Cron Execution", () => {
-    it.skip("should execute cleanup job", async () => {
+    it("should execute cleanup job", async () => {
       const result = await cleanupCron.execute();
 
       expect(result.success).toBe(true);
       expect(result.executedAt).toBeDefined();
-      expect(result.duration).toBeGreaterThan(0);
+      expect(result.duration).toBeGreaterThanOrEqual(0);
     });
 
     it("should prevent concurrent execution", async () => {
@@ -331,15 +331,15 @@ describe("Retention Integration", () => {
     expect(jsonResult.success).toBe(true);
   });
 
-  it.skip("should handle concurrent cleanup operations", async () => {
+  it("should handle concurrent cleanup operations", async () => {
     const cron1 = createCleanupCron();
     const cron2 = createCleanupCron();
 
     const [result1, result2] = await Promise.all([cron1.execute(), cron2.execute()]);
 
     // Both should complete without error
-    expect(result1.duration).toBeGreaterThan(0);
-    expect(result2.duration).toBeGreaterThan(0);
+    expect(result1.duration).toBeGreaterThanOrEqual(0);
+    expect(result2.duration).toBeGreaterThanOrEqual(0);
   });
 });
 

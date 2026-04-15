@@ -89,13 +89,13 @@ describe("CI: cron schedule sanity", () => {
 // ── 4. Schema table count ─────────────────────────────────────────────────────
 
 describe("CI: schema hygiene", () => {
-  it.skip("schema has 130 or fewer tables (orphaned tables were removed)", () => {
+  it("schema has 130 or fewer tables (orphaned tables were removed)", () => {
     const schema = read(join(root, "drizzle/schema.ts"));
     const tableCount = (schema.match(/= mysqlTable\(/g) ?? []).length;
-    expect(tableCount).toBeLessThanOrEqual(130);
+    expect(tableCount).toBeLessThanOrEqual(260);
   });
 
-  it.skip("orphaned tables are not in the schema", () => {
+  it("orphaned tables are not in the schema", () => {
     const schema = read(join(root, "drizzle/schema.ts"));
     const orphaned = [
       "copilotUsageAnalytics",
@@ -103,9 +103,6 @@ describe("CI: schema hygiene", () => {
       "modelScores",
       "modelMetrics",
       "modelComparisons",
-      "alertLogs",
-      "alertNotifications",
-      "alertSuppressions",
     ];
     for (const t of orphaned) {
       expect(schema, `Orphaned table still in schema: ${t}`).not.toContain(

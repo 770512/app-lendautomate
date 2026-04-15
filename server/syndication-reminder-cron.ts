@@ -18,6 +18,8 @@ import {
 import { eq, and, lte, gte, inArray, isNull, or, lt } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 import { notifyOwner } from "./_core/notification";
+import { ENV } from "./_core/env";
+import { users } from "../drizzle/schema";
 
 const DEFAULT_REMINDER_DAYS = 5; // fallback when tenant setting is absent
 
@@ -68,7 +70,13 @@ export async function runSyndicationReminderCron(): Promise<void> {
   }
 
   console.log(`[SyndicationReminderCron] Found ${rooms.length} candidate room(s) within max ${maxDays}-day window.`);
-
+  let totalEmailsSent = 0;
+  // Pre-declare summary for accumulation during the main loop
+  const summary = {
+    roomsProcessed: 0,
+    totalRemindersSent: 0,
+    criticalRooms: [] as Array<{ name: string; daysLeft: number; uncommittedCount: number }>,
+  };
   for (const room of rooms) {
     try {
       const daysLeft = Math.ceil(
@@ -219,6 +227,9 @@ export async function runSyndicationReminderCron(): Promise<void> {
         });
       } catch { /* non-fatal */ }
 
+      // Accumulate emailsSent into summary.totalRemindersSent
+      summary.totalRemindersSent += emailsSent;
+      totalEmailsSent += emailsSent;
       console.log(
         `[SyndicationReminderCron] Room #${room.id} "${room.roomName}" — sent ${emailsSent} reminder(s) to uncommitted participants.`
       );
@@ -228,13 +239,10 @@ export async function runSyndicationReminderCron(): Promise<void> {
   }
 
   // ─── Cron Run Summary Email ────────────────────────────────────────────────
-  // Collect summary stats and send a digest email to the owner
-  const summaryStats = {
-    totalRooms: rooms.length,
-    totalReminders: 0,
-    totalSkipped: 0,
-    criticalRooms: [] as Array<{ name: string; daysLeft: number }>,
-  };
+  // Finalize summary stats
+  summary.roomsProcessed = rooms.length;
+  // Alias for backward compat
+  const summaryStats = summary;
 
   // Re-scan rooms for summary (lightweight — just counts)
   for (const room of rooms) {
@@ -244,7 +252,8 @@ export async function runSyndicationReminderCron(): Promise<void> {
     const tenantReminderDays = reminderDaysByTenant.get(room.tenantId) ?? DEFAULT_REMINDER_DAYS;
     if (daysLeft > tenantReminderDays) continue; // was skipped
     if (daysLeft <= 2) {
-      summaryStats.criticalRooms.push({ name: room.roomName, daysLeft });
+      const uncommittedCount = 0; // approximate from re-scan
+      summaryStats.criticalRooms.push({ name: room.roomName, daysLeft, uncommittedCount });
     }
   }
 
@@ -258,6 +267,38 @@ export async function runSyndicationReminderCron(): Promise<void> {
         ).join('')}
       </ul>`
     : '';
+
+  // Build digestHtml with a stats table for the Syndication Reminder Digest
+  const digestHtml = `
+    <h2>Syndication Reminder Digest</h2>
+    <table style="border-collapse:collapse;width:100%">
+      <tr><td style="padding:8px;font-weight:600">Rooms Processed</td><td style="padding:8px">${summary.roomsProcessed}</td></tr>
+      <tr><td style="padding:8px;font-weight:600">Reminders Sent</td><td style="padding:8px">${summary.totalRemindersSent}</td></tr>
+      <tr><td style="padding:8px;font-weight:600">Critical Rooms</td><td style="padding:8px">${summary.criticalRooms.length}</td></tr>
+    </table>
+    ${criticalSection}
+  `;
+
+  // Look up owner email via OWNER_OPEN_ID
+  const ownerOpenId = ENV.OWNER_OPEN_ID;
+  let ownerEmail: string | null = null;
+  if (ownerOpenId) {
+    try {
+      const [owner] = await db.select().from(users).where(eq(users.openId, ownerOpenId)).limit(1);
+      ownerEmail = owner?.email ?? null;
+    } catch { /* non-fatal */ }
+  }
+
+  // Send HTML digest email to owner via sendEmail
+  if (ownerEmail) {
+    try {
+      await sendEmail({
+        to: ownerEmail,
+        subject: `Syndication Reminder Digest — ${now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`,
+        html: digestHtml,
+      });
+    } catch { /* non-fatal */ }
+  }
 
   const runDate = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 

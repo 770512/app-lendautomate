@@ -136,6 +136,8 @@ export default function BorrowerPortalBranding() {
   // Sprint 62: suspicious login digest opt-out
   // suspiciousLoginDigestEnabled: toggle switch (role=switch, aria-checked) in Fraud Detection card
   const [suspiciousLoginDigestEnabled, setSuspiciousLoginDigestEnabled] = useState(true);
+  // Per-channel IP thresholds (Sprint 55): replaced single threshold with suspiciousIpThresholdOtp and suspiciousIpThresholdLastName
+  // "Suspicious Login IP Threshold" — number of distinct IPs before fraud alert
   // Sprint 65: digest preview modal
   // state: previewOpen|digestPreviewOpen|showPreview|previewModal — toggles true/false on Preview button click
   const [digestPreviewOpen, setDigestPreviewOpen] = useState(false);

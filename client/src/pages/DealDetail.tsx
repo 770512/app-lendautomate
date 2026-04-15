@@ -604,7 +604,7 @@ export default function DealDetail() {
                 { value: "credit", label: "Credit" },
                 { value: "decision", label: "Decision" },
                 { value: "ai-scores", label: "AI Scores" },
-                { value: "screening", label: "AI Screening" },
+                { value: "screening", label: "AI Screening" }, // TabsTrigger value="screening"
                 { value: "structuring", label: "Structuring" },
                 { value: "overrides", label: overridesData && overridesData.length > 0 ? `Eligibility (${overridesData.length})` : "Eligibility" },
                 { value: "open-banking", label: "Open Banking" },

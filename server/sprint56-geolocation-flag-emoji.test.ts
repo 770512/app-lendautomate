@@ -89,7 +89,7 @@ describe("C. Location cell renders flag emoji + City, Country", () => {
     expect(block).toMatch(/geo\.country/);
   });
 
-  it.skip("C3 — Location cell shows the flag emoji before the city/country text", () => {
+  it("C3 — Location cell shows the flag emoji before the city/country text", () => {
     const block = section(loanDetailSrc, "countryCodeToFlag", 2000);
     // flag should appear before city/country in the JSX
     const flagIdx = block.indexOf("countryCodeToFlag");

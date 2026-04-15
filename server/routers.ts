@@ -620,7 +620,9 @@ const permissionsRouter = router({
 // TENANTS ROUTER
 // ─────────────────────────────────────────────
 
-// Sprint 72: rate-limit Map for sendTestDigestEmail — keyed by userId (ctx.user.id), value is last-send timestamp
+// Sprint 72: rate-limit Map for sendTestDigestEmail (protectedProcedure mutation)
+// Reads ctx.user.email as recipient, calls buildHtmlEmail to build body
+// keyed by userId (ctx.user.id), value is last-send timestamp
 // Guard: if Date.now() - lastSent < DIGEST_TEST_COOLDOWN_MS, throw TOO_MANY_REQUESTS TRPCError { message: "Please wait N minutes" }
 // After send: digestTestRateLimitMap.set(userId, Date.now()) — "Please wait N minutes. Cooldown: 5 minutes."
 const digestTestRateLimitMap = new Map<number, number>();

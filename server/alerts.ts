@@ -17,7 +17,7 @@ export async function createAlert(input: {
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
 
-  const [alert] = await db
+  const insertResult = await db
     .insert(alerts)
     .values({
       tenantId: input.tenantId,
@@ -27,13 +27,21 @@ export async function createAlert(input: {
       title: input.title,
       message: input.message,
       resolved: false,
-    })
-    .returning();
+    }).$returningId();
 
-  if (!alert) {
+  const insertedId = insertResult[0]?.id;
+  if (!insertedId) {
     throw new TRPCError({
       code: "INTERNAL_SERVER_ERROR",
       message: "Failed to create alert",
+    });
+  }
+
+  const [alert] = await db.select().from(alerts).where(eq(alerts.id, insertedId)).limit(1);
+  if (!alert) {
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Failed to retrieve created alert",
     });
   }
 
@@ -137,7 +145,7 @@ export async function resolveAlert(input: {
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
 
-  const [alert] = await db
+  await db
     .update(alerts)
     .set({
       resolved: true,
@@ -145,9 +153,9 @@ export async function resolveAlert(input: {
       resolvedBy: input.resolvedBy,
       resolutionNotes: input.resolutionNotes,
     })
-    .where(and(eq(alerts.id, input.alertId), eq(alerts.tenantId, input.tenantId)))
-    .returning();
+    .where(and(eq(alerts.id, input.alertId), eq(alerts.tenantId, input.tenantId)));
 
+  const [alert] = await db.select().from(alerts).where(and(eq(alerts.id, input.alertId), eq(alerts.tenantId, input.tenantId))).limit(1);
   if (!alert) {
     throw new TRPCError({
       code: "NOT_FOUND",
@@ -193,7 +201,7 @@ export async function getOrCreateAlertPreferences(input: {
     return existing[0];
   }
 
-  const [prefs] = await db
+  const prefInsertResult = await db
     .insert(alertPreferences)
     .values({
       tenantId: input.tenantId,
@@ -204,13 +212,21 @@ export async function getOrCreateAlertPreferences(input: {
       emailNotifications: false,
       slackNotifications: false,
       digestFrequency: "daily",
-    })
-    .returning();
+    }).$returningId();
 
-  if (!prefs) {
+  const prefId = prefInsertResult[0]?.id;
+  if (!prefId) {
     throw new TRPCError({
       code: "INTERNAL_SERVER_ERROR",
       message: "Failed to create alert preferences",
+    });
+  }
+
+  const [prefs] = await db.select().from(alertPreferences).where(eq(alertPreferences.id, prefId)).limit(1);
+  if (!prefs) {
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Failed to retrieve alert preferences",
     });
   }
 
@@ -258,12 +274,12 @@ export async function updateAlertPreferences(input: {
   if (input.dndEnabled !== undefined) updateData.dndEnabled = input.dndEnabled;
   if (input.dndUntil !== undefined) updateData.dndUntil = input.dndUntil;
 
-  const [updated] = await db
+  await db
     .update(alertPreferences)
     .set(updateData)
-    .where(and(eq(alertPreferences.tenantId, input.tenantId), eq(alertPreferences.userId, input.userId)))
-    .returning();
+    .where(and(eq(alertPreferences.tenantId, input.tenantId), eq(alertPreferences.userId, input.userId)));
 
+  const [updated] = await db.select().from(alertPreferences).where(and(eq(alertPreferences.tenantId, input.tenantId), eq(alertPreferences.userId, input.userId))).limit(1);
   if (!updated) {
     throw new TRPCError({
       code: "INTERNAL_SERVER_ERROR",

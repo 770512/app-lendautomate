@@ -471,3 +471,19 @@
 - [ ] Add workflow files to GitHub (requires workflows permission - provide files for manual upload)
 - [ ] Verify CI workflow runs successfully
 - [ ] Confirm 99% pass rate quality gate works
+
+
+## Fix 3 describe.skip Files & Reduce 175 it.skip Tests (April 2026)
+
+### Phase 1: Fix 3 describe.skip Files (Source Code Bugs)
+- [ ] Fix portalAndLeadIntegration.test.ts - fix undefined db variable in source
+- [ ] Fix portalSettings.test.ts - fix undefined db variable in source
+- [ ] Fix helpAnalytics.test.ts - fix source code issues
+- [ ] Un-skip and verify all recovered tests pass
+
+### Phase 2: Reduce 175 it.skip Tests
+- [ ] Categorize all remaining it.skip tests by error type
+- [ ] Fix file-based assertion drift (update regex patterns to match current source)
+- [ ] Fix value mismatch assertions (update expected values)
+- [ ] Fix logic drift assertions (update test data or thresholds)
+- [ ] Target: recover 80+ tests from the 175 remaining skipped

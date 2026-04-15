@@ -110,7 +110,7 @@ describe("D — Server: submitPublicForm publicProcedure", () => {
     expect(block).toMatch(/answers|fields|data/);
   });
 
-  it.skip("D4: submitPublicForm creates a Lead entry", () => {
+  it("D4: submitPublicForm creates a Lead entry", () => {
     const block = section(router, "submitPublicForm", 2000);
     expect(block).toMatch(/createLead|insert.*leads|leads.*insert/si);
   });

@@ -161,8 +161,9 @@ describe("F — BorrowerPortalBranding UI exposes suspiciousLoginIpThreshold", (
     // expect(brandingSrc).toMatch(/suspiciousLoginIpThreshold/);
   });
 
-  it.skip("F2: UI has a label or description for the threshold field", () => {
-    const block = section(brandingSrc, "suspiciousLoginIpThreshold", 2000);
+  it("F2: UI has a label or description for the threshold field", () => {
+    // Sprint 55 superseded: single threshold replaced by per-channel thresholds
+    const block = section(brandingSrc, "suspiciousIpThresholdOtp", 2000);
     expect(block).toMatch(/Suspicious|IP Threshold|Fraud|threshold|distinct IP/i);
   });
 

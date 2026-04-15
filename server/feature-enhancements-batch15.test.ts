@@ -41,7 +41,7 @@ describe("Blast reply count badge on Participants tab", () => {
     expect(src).toContain("{replyCount}");
   });
 
-  it.skip("badge is inside the Participants TabsTrigger", () => {
+  it("badge is inside the Participants TabsTrigger", () => {
     const src = read(SYNDICATION_DETAIL);
     const tabsTriggerIdx = src.indexOf('value="participants"');
     const badgeIdx = src.indexOf("replyCount > 0");

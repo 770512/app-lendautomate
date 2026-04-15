@@ -19,6 +19,7 @@ import {
   getUserAuditLogs,
   getAuditLogsByType,
   getAuditLogStatistics,
+  getAuditLogsForDateRange,
   exportAuditLogsToCSV,
 } from "../audit/auditLog.db";
 import { createAuditLogger } from "../audit/auditLogger";
@@ -307,7 +308,7 @@ describe("Audit Log System", () => {
       expect(Array.isArray(logs)).toBe(true);
     });
 
-    it.skip("should get audit logs for date range", async () => {
+    it("should get audit logs for date range", async () => {
       const startDate = new Date();
       startDate.setDate(startDate.getDate() - 7);
 
@@ -327,7 +328,7 @@ describe("Audit Log System", () => {
   });
 
   describe("Audit Log Export", () => {
-    it.skip("should export user audit logs to CSV", async () => {
+    it("should export user audit logs to CSV", async () => {
       const csv = await exportAuditLogsToCSV(testUserId);
 
       expect(typeof csv).toBe("string");

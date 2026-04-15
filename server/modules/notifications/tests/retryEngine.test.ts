@@ -79,7 +79,7 @@ describe("Retry Engine", () => {
       expect(result).toBe(true);
     });
 
-    it.skip("should return true for rate limit error", () => {
+    it("should return true for rate limit error", () => {
       const result = shouldRetry("Rate limited", 0);
 
       expect(result).toBe(true);
@@ -218,7 +218,7 @@ describe("Retry Engine", () => {
   });
 
   describe("Error Classification", () => {
-    it.skip("should classify network errors as retryable", () => {
+    it("should classify network errors as retryable", () => {
       const networkErrors = [
         "NETWORK_ERROR",
         "network error",
@@ -243,7 +243,7 @@ describe("Retry Engine", () => {
       });
     });
 
-    it.skip("should classify service errors as retryable", () => {
+    it("should classify service errors as retryable", () => {
       const serviceErrors = [
         "Service unavailable",
         "Temporarily unavailable",

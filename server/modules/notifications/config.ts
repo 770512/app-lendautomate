@@ -23,10 +23,16 @@ export const NOTIFICATION_CONFIG: NotificationModuleConfig = {
     backoffDelays: [1000, 5000, 30000], // 1s, 5s, 30s
     retryableErrors: [
       "NETWORK_ERROR",
+      "network error",
       "TIMEOUT",
       "RATE_LIMITED",
+      "rate limit",
       "SERVICE_UNAVAILABLE",
+      "service unavailable",
       "TEMPORARY_ERROR",
+      "temporarily unavailable",
+      "connection refused",
+      "too many requests",
     ],
   },
 

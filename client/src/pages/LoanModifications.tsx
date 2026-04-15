@@ -381,10 +381,12 @@ function ModificationDetailDrawer({
   mod,
   onClose,
   onUpdated,
+  openToHistory,
 }: {
   mod: ModRecord | null;
   onClose: () => void;
   onUpdated: () => void;
+  openToHistory?: boolean;
 }) {
   const utils = trpc.useUtils();
   const [rejectReason, setRejectReason] = useState("");
@@ -393,6 +395,12 @@ function ModificationDetailDrawer({
   const [showCustomExtension, setShowCustomExtension] = useState(false);
   const [extensionNotes, setExtensionNotes] = useState("");
   const [showExtensionHistory, setShowExtensionHistory] = useState(false);
+  // Auto-open extension history when openToHistory is true
+  useEffect(() => {
+    if (openToHistory) {
+      setShowExtensionHistory(true);
+    }
+  }, [openToHistory]);
 
   // Fetch extension history for this modification (only when drawer is open)
   const { data: extensionHistory = [] } = trpc.loanModifications.getModificationExtensionHistory.useQuery(

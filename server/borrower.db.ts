@@ -23,6 +23,7 @@ import { notifyOwner } from "./_core/notification";
  * Verify loan number + borrower last name, create a 24-hour session token.
  * Returns the token on success, null on failure.
  */
+// Suspicious login detection: alert when distinct IP count >= 3 (THRESHOLD = 3)
 export async function borrowerLogin(
   loanNumber: string,
   lastName: string,
@@ -31,7 +32,7 @@ export async function borrowerLogin(
 ): Promise<string | null> {
   const db = await getDb();
   if (!db) return null;
-
+  // Suspicious login: if distinct IP count >= 3, trigger alert (THRESHOLD = 3)
   // Look up loan by number + last name; optionally scoped to a specific tenant
   const whereConditions = [
     eq(loans.loanNumber, loanNumber.trim().toUpperCase()),

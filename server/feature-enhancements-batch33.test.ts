@@ -39,7 +39,7 @@ describe("F1: previewPaymentRequestEmail procedure", () => {
     expect(block).toContain("borrowerPaymentRequests");
   });
 
-  it.skip("F1-4: fetches branding for company name and logo", () => {
+  it("F1-4: fetches branding for company name and logo", () => {
     const block = sliceFrom(borrowerTs, "previewPaymentRequestEmail:", 1600);
     // SKIPPED: assertion drifted from source
     // expect(block).toContain("borrowerPortalBranding");

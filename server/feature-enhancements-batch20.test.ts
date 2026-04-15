@@ -149,7 +149,7 @@ describe("Batch 20 — Reply Threading: Procedures", () => {
     expect((borrowerRouter as any)._def?.procedures?.getSupportReplies).toBeDefined();
   });
 
-  it.skip("10. replyToSupportRequest sends email when borrower email exists", async () => {
+  it("10. replyToSupportRequest sends email when borrower email exists", async () => {
     const mockDb = {
       select: vi.fn().mockReturnThis(),
       from: vi.fn().mockReturnThis(),
@@ -169,7 +169,9 @@ describe("Batch 20 — Reply Threading: Procedures", () => {
         // Third call: get tenant
         .mockResolvedValueOnce([{ name: "Acme Lending" }])
         // Fourth call: get brand settings
-        .mockResolvedValueOnce([{ companyName: "Acme Lending" }]),
+        .mockResolvedValueOnce([{ companyName: "Acme Lending" }])
+        // Fifth call: get borrower notification prefs
+        .mockResolvedValueOnce([{ supportReplies: 1 }]),
       insert: vi.fn().mockReturnThis(),
       values: vi.fn().mockResolvedValue(undefined),
       update: vi.fn().mockReturnThis(),
