@@ -3091,7 +3091,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
         borrowerPortalCompanyName: ts.borrowerPortalCompanyName,
         borrowerPortalLogoUrl: ts.borrowerPortalLogoUrl,
         borrowerPortalPrimaryColor: ts.borrowerPortalPrimaryColor,
-      }).from(ts).where(eq(ts.tenantId, ctx.user.tenantId)).limit(1);
+      }).from(ts).where(eq(ts.tenantId, ctx.user.tenantId!)).limit(1);
       const { buildPaymentRequestStatusEmail } = await import("../_core/emailBorrower");
       const html = buildPaymentRequestStatusEmail({
         borrowerName: req[0].borrowerName ?? "Borrower",
@@ -3133,7 +3133,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       const { scheduledReengagementCampaigns } = await import("../../drizzle/schema");
       const { eq, desc } = await import("drizzle-orm");
       const rows = await db.select().from(scheduledReengagementCampaigns)
-        .where(eq(scheduledReengagementCampaigns.tenantId, ctx.user.tenantId))
+        .where(eq(scheduledReengagementCampaigns.tenantId, ctx.user.tenantId!))
         .orderBy(desc(scheduledReengagementCampaigns.scheduledForMs))
         .limit(50);
       return rows;
@@ -3150,7 +3150,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
         .set({ status: "cancelled", cancelledAt: Date.now() })
         .where(and(
           eq(scheduledReengagementCampaigns.id, input.campaignId),
-          eq(scheduledReengagementCampaigns.tenantId, ctx.user.tenantId),
+          eq(scheduledReengagementCampaigns.tenantId, ctx.user.tenantId!),
         ));
       return { success: true };
     }),

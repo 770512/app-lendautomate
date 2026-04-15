@@ -297,7 +297,7 @@ export async function getRetryStatistics(days: number = 7): Promise<{
       .where(
         and(
           // Add date filter if schema supports it
-          // gte(notificationDeliveryLog.createdAt, startTime)
+          // gte(notificationDeliveryLog.createdAt, new Date(startTime))
         )
       );
 

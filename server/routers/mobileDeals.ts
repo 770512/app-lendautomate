@@ -64,19 +64,19 @@ export const mobileDealsRouter = router({
       // Query deals assigned to the current loan officer
       const query = db
         .selectDistinct({
-          id: db.raw("deals.id"),
-          borrowerName: db.raw("CONCAT(deals.borrower_first_name, ' ', deals.borrower_last_name)"),
-          loanAmount: db.raw("CAST(deals.loan_amount AS DECIMAL(15,2))"),
-          status: db.raw("deals.stage"),
-          daysInPipeline: db.raw(
+          id: (db as any).raw("deals.id"),
+          borrowerName: (db as any).raw("CONCAT(deals.borrower_first_name, ' ', deals.borrower_last_name)"),
+          loanAmount: (db as any).raw("CAST(deals.loan_amount AS DECIMAL(15,2))"),
+          status: (db as any).raw("deals.stage"),
+          daysInPipeline: (db as any).raw(
             "DATEDIFF(NOW(), deals.created_at)"
           ),
-          createdAt: db.raw("deals.created_at"),
-          assignedTo: db.raw("deals.assigned_lo"),
+          createdAt: (db as any).raw("deals.created_at"),
+          assignedTo: (db as any).raw("deals.assigned_lo"),
         })
-        .from(db.raw("deals"))
+        .from((db as any).raw("deals"))
         .where(
-          db.raw(
+          (db as any).raw(
             `deals.tenant_id = ? AND deals.assigned_lo = ? ${
               stage ? "AND deals.stage = ?" : ""
             }`,
@@ -84,7 +84,7 @@ export const mobileDealsRouter = router({
           )
         )
         .orderBy(
-          db.raw(
+          (db as any).raw(
             `deals.${
               input.sortBy === "daysInPipeline"
                 ? "created_at"
@@ -102,11 +102,11 @@ export const mobileDealsRouter = router({
       // Get total count
       const countResult = await db
         .selectDistinct({
-          count: db.raw("COUNT(DISTINCT deals.id)"),
+          count: (db as any).raw("COUNT(DISTINCT deals.id)"),
         })
-        .from(db.raw("deals"))
+        .from((db as any).raw("deals"))
         .where(
-          db.raw(
+          (db as any).raw(
             `deals.tenant_id = ? AND deals.assigned_lo = ? ${
               stage ? "AND deals.stage = ?" : ""
             }`,
@@ -228,9 +228,9 @@ export const mobileDealsRouter = router({
       const db = await requireDb();
       const note = await db
         .selectDistinct()
-        .from(db.raw("deal_notes"))
+        .from((db as any).raw("deal_notes"))
         .where(
-          db.raw(
+          (db as any).raw(
             "id = ? AND tenant_id = ? AND created_by = ?",
             [input.noteId, tenantId, userId]
           )

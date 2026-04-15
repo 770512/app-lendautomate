@@ -87,8 +87,10 @@ describe("UX-57: verifyResendSignature uses svix Webhook class", () => {
 // UX-57: webhooks.ts uses rawBody for verification
 // ─────────────────────────────────────────────
 describe("UX-57: webhooks.ts uses rawBody for signature verification", () => {
-  it("reads rawBody from req.rawBody", () => {
-    expect(webhooksSrc).toContain("req.rawBody");
+  it("reads rawBody from req (with type cast)", () => {
+    // The actual code uses (req as any).rawBody for TypeScript compatibility
+    expect(webhooksSrc).toContain(".rawBody");
+    expect(webhooksSrc).toMatch(/req\b.*\.rawBody/);
   });
 
   it("passes req.headers to verifyResendSignature (not a single header string)", () => {

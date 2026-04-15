@@ -31,7 +31,7 @@ export const mobileFeedbackRouter = {
         });
 
         // Send notification to admin
-        await ctx.notifyOwner({
+        await (ctx as any).notifyOwner({
           title: `New ${input.type.replace(/_/g, ' ')} from ${input.userEmail}`,
           content: `${input.title}\n\n${input.description}`,
         });

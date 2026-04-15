@@ -1373,6 +1373,9 @@ function PaymentSettings() {
   const [nsfAutoAssessFee, setNsfAutoAssessFee] = useState(true);
   const [nsfAutoSendLetter, setNsfAutoSendLetter] = useState(true);
   const [autoPayEnabled, setAutoPayEnabled] = useState(false);
+  const [addonPriceSmsAutomation, setAddonPriceSmsAutomation] = useState("");
+  const [addonPriceCompliancePack, setAddonPriceCompliancePack] = useState("");
+  const [addonPriceAiCredit, setAddonPriceAiCredit] = useState("");
 
   useEffect(() => {
     if (data) {

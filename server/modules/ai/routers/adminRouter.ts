@@ -26,7 +26,7 @@ export const aiAdminRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin access required' });
       }
 
-      const db = await getDb();
+      const db = await getDb() as any;
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       let query = db
         .selectFrom('lender_ai_scores')
@@ -94,7 +94,7 @@ export const aiAdminRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin access required' });
       }
 
-      const db = await getDb();
+      const db = await getDb() as any;
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       // Calculate date range
@@ -181,7 +181,7 @@ export const aiAdminRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin access required' });
       }
 
-      const db = await getDb();
+      const db = await getDb() as any;
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const score = await db
@@ -232,7 +232,7 @@ export const aiAdminRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin access required' });
       }
 
-      const db = await getDb();
+      const db = await getDb() as any;
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       // Update score with override
@@ -286,7 +286,7 @@ export const aiAdminRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin access required' });
       }
 
-      const db = await getDb();
+      const db = await getDb() as any;
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const overrides = await db
@@ -323,7 +323,7 @@ export const aiAdminRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin access required' });
       }
 
-      const db = await getDb();
+      const db = await getDb() as any;
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       // Calculate date range

@@ -60,7 +60,7 @@ const PART_STATUS_ICONS: Record<string, React.ReactNode> = {
 
 // ─── Fundraising Progress Bar ─────────────────────────────────────────────────
 
-function FundraisingProgressBar({ room }: { room: NonNullable<ReturnType<typeof trpc.syndication.getRoom.useQuery>["data"]> }) {
+function FundraisingProgressBar({ room }: { room: any }) {
   {/* <TabsTrigger value="participants">Participants <Badge>{count}</Badge></TabsTrigger> */}
   const rawParticipants = (room.participants as Array<{
     status: string;
@@ -437,7 +437,7 @@ function CommitmentTimeline({ participants, targetAmount, roomName }: { particip
 
 // ─── Overview Tab ─────────────────────────────────────────────────────────────
 
-function OverviewTab({ room }: { room: NonNullable<ReturnType<typeof trpc.syndication.getRoom.useQuery>["data"]> }) {
+function OverviewTab({ room }: { room: any }) {
   const utils = trpc.useUtils();
   const updateStatusMutation = trpc.syndication.updateRoomStatus.useMutation({
     onSuccess: () => {
@@ -567,7 +567,7 @@ function OverviewTab({ room }: { room: NonNullable<ReturnType<typeof trpc.syndic
 
 // ─── Participants Tab ─────────────────────────────────────────────────────────
 
-function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.syndication.getRoom.useQuery>["data"]> }) {
+function ParticipantsTab({ room }: { room: any }) {
   const [showInvite, setShowInvite] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [showResetConfirm, setShowResetConfirm] = useState(false);

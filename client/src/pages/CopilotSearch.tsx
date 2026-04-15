@@ -72,6 +72,7 @@ type GroupedResults = {
 };
 
 export default function CopilotSearch() {
+  const [isLoading] = useState(false);
   const [, navigate] = useLocation();
   const searchStr = useSearch();
   const { hasModule: hasCopilot, isLoading: copilotLoading } = useModuleAccess("copilotAccess");

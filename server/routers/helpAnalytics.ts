@@ -41,8 +41,8 @@ export const helpAnalyticsRouter = router({
         eventType: input.eventType,
         timeSpent: input.timeSpent || 0,
         searchQuery: input.searchQuery,
-        ipAddress: ctx.ipAddress,
-        userAgent: ctx.userAgent,
+        ipAddress: (ctx.req.ip || ctx.req.headers["x-forwarded-for"] || "unknown"),
+        userAgent: (ctx.req.headers["user-agent"] || "unknown"),
       });
       return { success: true };
     }),

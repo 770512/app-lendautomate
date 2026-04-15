@@ -334,13 +334,13 @@ export const filterPresetsRouter = router({
 
       // Build time-range filter on filter_preset_uses.createdAt
       const usageConditions = input.days > 0
-        ? [gte(filterPresetUses.createdAt, new Date(Date.now() - input.days * 24 * 60 * 60 * 1000))]
+        ? [gte(filterPresetUses.usedAt, new Date(Date.now() - input.days * 24 * 60 * 60 * 1000))]
         : [];
 
       // When a time-range is active we need to count only uses within the window.
       // We achieve this with a conditional count: COUNT(CASE WHEN uses.created_at >= cutoff THEN 1 END)
       const useCountExpr = input.days > 0
-        ? sql<number>`COUNT(CASE WHEN ${filterPresetUses.createdAt} >= ${new Date(Date.now() - input.days * 24 * 60 * 60 * 1000)} THEN 1 END)`.as("use_count")
+        ? sql<number>`COUNT(CASE WHEN ${filterPresetUses.usedAt} >= ${new Date(Date.now() - input.days * 24 * 60 * 60 * 1000)} THEN 1 END)`.as("use_count")
         : count(filterPresetUses.id);
 
       const rows = await db
@@ -409,32 +409,32 @@ export const filterPresetsRouter = router({
       // Aggregate by day-of-week (0=Sun … 6=Sat) using DAYOFWEEK (MySQL: 1=Sun, 7=Sat → subtract 1)
       const byDow = await db
         .select({
-          dow: sql<number>`DAYOFWEEK(${filterPresetUses.createdAt}) - 1`.as("dow"),
+          dow: sql<number>`DAYOFWEEK(${filterPresetUses.usedAt}) - 1`.as("dow"),
           count: count(filterPresetUses.id).as("count"),
         })
         .from(filterPresetUses)
         .where(
           and(
             eq(filterPresetUses.presetId, input.presetId),
-            gte(filterPresetUses.createdAt, cutoff)
+            gte(filterPresetUses.usedAt, cutoff)
           )
         )
-        .groupBy(sql`DAYOFWEEK(${filterPresetUses.createdAt})`);
+        .groupBy(sql`DAYOFWEEK(${filterPresetUses.usedAt})`);
 
       // Aggregate by hour-of-day (0–23)
       const byHour = await db
         .select({
-          hour: sql<number>`HOUR(${filterPresetUses.createdAt})`.as("hour"),
+          hour: sql<number>`HOUR(${filterPresetUses.usedAt})`.as("hour"),
           count: count(filterPresetUses.id).as("count"),
         })
         .from(filterPresetUses)
         .where(
           and(
             eq(filterPresetUses.presetId, input.presetId),
-            gte(filterPresetUses.createdAt, cutoff)
+            gte(filterPresetUses.usedAt, cutoff)
           )
         )
-        .groupBy(sql`HOUR(${filterPresetUses.createdAt})`);
+        .groupBy(sql`HOUR(${filterPresetUses.usedAt})`);
 
       // Build full 7-slot DOW array (0–6) and 24-slot hour array (0–23)
       const dowMap = new Map(byDow.map((r) => [Number(r.dow), Number(r.count)]));

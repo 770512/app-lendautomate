@@ -30,6 +30,7 @@ function batchStatusColor(status: string) {
 }
 
 export function BonusPayoutAutomation() {
+  const [isLoading] = useState(false);
   const { localUser } = useLocalAuth();
   const tenantId = localUser?.tenantId ?? 1;
 

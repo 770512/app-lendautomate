@@ -73,7 +73,7 @@ export async function sendUserDigestEmail(
     const prefsRows = await db
       .select()
       .from(lenderNotificationDigestPrefs)
-      .where(eq(lenderNotificationDigestPrefs.userId, userId))
+      .where(eq(lenderNotificationDigestPrefs.userId, userId!))
       .limit(1);
 
     if (!prefsRows || prefsRows.length === 0) {
@@ -107,10 +107,10 @@ export async function sendUserDigestEmail(
       .from(lenderNotifications)
       .where(
         and(
-          eq(lenderNotifications.userId, userId),
-          eq(lenderNotifications.tenantId, tenantId),
-          gte(lenderNotifications.createdAt, startTime),
-          lte(lenderNotifications.createdAt, now)
+          eq(lenderNotifications.userId, userId!),
+          eq(lenderNotifications.tenantId, tenantId!),
+          gte(lenderNotifications.createdAt, new Date(startTime)),
+          lte(lenderNotifications.createdAt, new Date(now))
         )
       );
 

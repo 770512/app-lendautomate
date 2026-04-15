@@ -54,7 +54,7 @@ export async function getTenantQuota(tenantId: number) {
   const quota = await db
     .select()
     .from(apiQuotas)
-    .where(eq(apiQuotas.tenantId, tenantId))
+    .where(eq(apiQuotas.tenantId, tenantId!))
     .limit(1);
 
   if (quota.length === 0) {
@@ -99,7 +99,7 @@ export async function getTodayUsage(tenantId: number) {
     .from(apiQuotaUsage)
     .where(
       and(
-        eq(apiQuotaUsage.tenantId, tenantId),
+        eq(apiQuotaUsage.tenantId, tenantId!),
         eq(apiQuotaUsage.date, today)
       )
     )
@@ -133,7 +133,7 @@ export async function getCurrentMonthUsage(tenantId: number) {
     .from(apiQuotaUsageMonthly)
     .where(
       and(
-        eq(apiQuotaUsageMonthly.tenantId, tenantId),
+        eq(apiQuotaUsageMonthly.tenantId, tenantId!),
         eq(apiQuotaUsageMonthly.year, year),
         eq(apiQuotaUsageMonthly.month, month)
       )
@@ -174,7 +174,7 @@ export async function updateTodayUsage(
     .from(apiQuotaUsage)
     .where(
       and(
-        eq(apiQuotaUsage.tenantId, tenantId),
+        eq(apiQuotaUsage.tenantId, tenantId!),
         eq(apiQuotaUsage.date, today)
       )
     )
@@ -202,7 +202,7 @@ export async function updateTodayUsage(
       })
       .where(
         and(
-          eq(apiQuotaUsage.tenantId, tenantId),
+          eq(apiQuotaUsage.tenantId, tenantId!),
           eq(apiQuotaUsage.date, today)
         )
       );
@@ -351,7 +351,7 @@ export async function upgradeTenantPlan(
         prioritySupportEnabled: p.prioritySupportEnabled || false,
         updatedAt: new Date(),
       })
-      .where(eq(apiQuotas.tenantId, tenantId));
+      .where(eq(apiQuotas.tenantId, tenantId!));
 
     console.log(`[RateLimiting] Tenant ${tenantId} upgraded to ${newPlanType}`);
     return true;
@@ -374,7 +374,7 @@ export async function getUsageAnalytics(tenantId: number, days: number = 7) {
     .from(apiUsageLogs)
     .where(
       and(
-        eq(apiUsageLogs.tenantId, tenantId),
+        eq(apiUsageLogs.tenantId, tenantId!),
         gte(apiUsageLogs.timestamp, startDate)
       )
     );
@@ -432,7 +432,7 @@ export async function getTopEndpoints(tenantId: number, limit: number = 10) {
     .from(apiUsageLogs)
     .where(
       and(
-        eq(apiUsageLogs.tenantId, tenantId),
+        eq(apiUsageLogs.tenantId, tenantId!),
         gte(apiUsageLogs.timestamp, startDate)
       )
     );

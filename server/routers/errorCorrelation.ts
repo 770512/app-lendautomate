@@ -38,7 +38,7 @@ export const errorCorrelationRouter = router({
         // Query recent errors
         const cutoffTime = new Date(Date.now() - input.timeRangeHours * 60 * 60 * 1000);
 
-        const recentErrors = await db.query.errorFeedback.findMany({
+        const recentErrors = await (db.query as any).errorFeedback.findMany({
           where: (feedback: any, { gte }) => gte(feedback.createdAt, cutoffTime),
         });
 
@@ -157,7 +157,7 @@ export const errorCorrelationRouter = router({
       // Query all errors from last 7 days
       const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-      const allErrors = await db.query.errorFeedback.findMany({
+      const allErrors = await (db.query as any).errorFeedback.findMany({
         where: (feedback: any, { gte }) => gte(feedback.createdAt, sevenDaysAgo),
       });
 
@@ -254,7 +254,7 @@ export const errorCorrelationRouter = router({
         }
 
         // Query errors matching pattern
-        const allErrors = await db.query.errorFeedback.findMany();
+        const allErrors = await (db.query as any).errorFeedback.findMany();
 
         const matchingErrors = allErrors.filter((e: any) => {
           const normalized = normalizeErrorMessage(e.errorMessage);
@@ -300,7 +300,7 @@ export const errorCorrelationRouter = router({
         }
 
         // Query specified errors
-        const errors = await db.query.errorFeedback.findMany();
+        const errors = await (db.query as any).errorFeedback.findMany();
         const selectedErrors = errors.filter((e: any) => input.errorIds.includes(e.id));
 
         if (selectedErrors.length === 0) {

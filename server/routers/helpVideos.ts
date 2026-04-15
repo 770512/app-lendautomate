@@ -14,10 +14,10 @@ export const helpVideosRouter = router({
       const db = await requireDb();
       const where = input.route
         ? and(
-            eq(helpVideos.tenantId, ctx.user.tenantId),
+            eq(helpVideos.tenantId, ctx.user.tenantId!),
             eq(helpVideos.route, input.route)
           )
-        : eq(helpVideos.tenantId, ctx.user.tenantId);
+        : eq(helpVideos.tenantId, ctx.user.tenantId!);
 
       const videos = await db
         .select()
@@ -75,7 +75,7 @@ export const helpVideosRouter = router({
         .where(
           and(
             eq(helpVideos.id, id),
-            eq(helpVideos.tenantId, ctx.user.tenantId)
+            eq(helpVideos.tenantId, ctx.user.tenantId!)
           )
         );
       return { success: true };
@@ -91,7 +91,7 @@ export const helpVideosRouter = router({
         .where(
           and(
             eq(helpVideos.id, input.id),
-            eq(helpVideos.tenantId, ctx.user.tenantId)
+            eq(helpVideos.tenantId, ctx.user.tenantId!)
           )
         );
       return { success: true };
@@ -118,7 +118,7 @@ export const helpVideosRouter = router({
           .where(
             and(
               eq(helpVideos.id, id),
-              eq(helpVideos.tenantId, ctx.user.tenantId)
+              eq(helpVideos.tenantId, ctx.user.tenantId!)
             )
           );
       }

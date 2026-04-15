@@ -10,6 +10,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // ─── Shared mocks ─────────────────────────────────────────────────────────────
 vi.mock("../server/db", () => ({
   getDb: vi.fn(),
+  requireDb: vi.fn(),
+  db: {},
 }));
 vi.mock("../server/borrower.db", () => ({
   validateBorrowerToken: vi.fn(),
@@ -55,7 +57,7 @@ vi.mock("../server/storage", () => ({
   storageGet: vi.fn().mockResolvedValue({ url: "https://s3.example.com/file.pdf", key: "file.pdf" }),
 }));
 
-import { getDb } from "../server/db";
+import { getDb, requireDb } from "../server/db";
 import { validateBorrowerToken } from "../server/borrower.db";
 import { sendEmail } from "../server/_core/email";
 import { buildSupportReplyEmail } from "../server/_core/emailBorrower";
@@ -178,6 +180,7 @@ describe("Batch 20 — Reply Threading: Procedures", () => {
       set: vi.fn().mockReturnThis(),
     };
     (getDb as any).mockResolvedValue(mockDb);
+    (requireDb as any).mockResolvedValue(mockDb);
 
     const { borrowerRouter } = await import("../server/routers/borrower");
     const caller = (borrowerRouter as any).createCaller({

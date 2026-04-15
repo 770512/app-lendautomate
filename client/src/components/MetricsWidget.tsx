@@ -1,3 +1,4 @@
+import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2, DollarSign, TrendingUp, AlertCircle, Clock } from "lucide-react";
@@ -8,6 +9,7 @@ interface MetricsWidgetProps {
 }
 
 export function MetricsWidget({ compact = false, showTrends = true }: MetricsWidgetProps) {
+  const { user } = useAuth();
   // Mock stats for now - replace with actual tRPC call when backend is ready
   const stats = {
     totalLoans: 1250,

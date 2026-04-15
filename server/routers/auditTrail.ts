@@ -39,7 +39,7 @@ export const auditTrailRouter = router({
 
         // Verify deal exists and belongs to tenant
         const deal = await database.query.deals.findFirst({
-          where: and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId)),
+          where: and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId!)),
         });
 
         if (!deal) {
@@ -99,7 +99,7 @@ export const auditTrailRouter = router({
 
         // Verify deal belongs to tenant
         const deal = await database.query.deals.findFirst({
-          where: and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId)),
+          where: and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId!)),
         });
 
         if (!deal) {
@@ -112,7 +112,7 @@ export const auditTrailRouter = router({
         // Build query conditions
         const conditions = [
           eq(dealStructuringAuditTrail.dealId, input.dealId),
-          eq(dealStructuringAuditTrail.tenantId, ctx.user.tenantId),
+          eq(dealStructuringAuditTrail.tenantId, ctx.user.tenantId!),
         ];
 
         if (input.changeType) {
@@ -185,7 +185,7 @@ export const auditTrailRouter = router({
 
         // Verify deal belongs to tenant
         const deal = await database.query.deals.findFirst({
-          where: and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId)),
+          where: and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId!)),
         });
 
         if (!deal) {
@@ -202,7 +202,7 @@ export const auditTrailRouter = router({
           .where(
             and(
               eq(dealStructuringAuditTrail.dealId, input.dealId),
-              eq(dealStructuringAuditTrail.tenantId, ctx.user.tenantId)
+              eq(dealStructuringAuditTrail.tenantId, ctx.user.tenantId!)
             )
           )
           .orderBy(desc(dealStructuringAuditTrail.createdAt));
@@ -277,7 +277,7 @@ export const auditTrailRouter = router({
 
         // Verify deal belongs to tenant
         const deal = await database.query.deals.findFirst({
-          where: and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId)),
+          where: and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId!)),
         });
 
         if (!deal) {
@@ -294,7 +294,7 @@ export const auditTrailRouter = router({
           .where(
             and(
               eq(dealStructuringAuditTrail.dealId, input.dealId),
-              eq(dealStructuringAuditTrail.tenantId, ctx.user.tenantId)
+              eq(dealStructuringAuditTrail.tenantId, ctx.user.tenantId!)
             )
           )
           .orderBy(desc(dealStructuringAuditTrail.createdAt))

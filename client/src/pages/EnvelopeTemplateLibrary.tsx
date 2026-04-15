@@ -59,10 +59,34 @@ import { PageHelpButton } from "@/components/PageHelpButton";
 export default function EnvelopeTemplateLibrary() {
   const [, navigate] = useLocation();
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [bulkSendId, setBulkSendId] = useState<number | null>(null);
+  const [bulkSendName, setBulkSendName] = useState("");
+  const [csvData, setCsvData] = useState("");
+  const [bulkRoutingMode, setBulkRoutingMode] = useState<"all_at_once" | "sequential">("all_at_once");
 
   const { data: templates, isLoading, refetch } = trpc.nativeEsign.listTemplates.useQuery();
   const createFromTemplate = trpc.nativeEsign.createFromTemplate.useMutation();
   const deleteTemplate = trpc.nativeEsign.deleteTemplate.useMutation();
+  const bulkSendFromTemplate = trpc.nativeEsign.bulkSendFromTemplate.useMutation();
+
+  const handleBulkSend = async () => {
+    if (!bulkSendId || !csvData.trim()) return;
+    try {
+      const lines = csvData.trim().split("\n").filter(l => l.trim());
+      // Skip header if it looks like one
+      const startIdx = /^name/i.test(lines[0]) ? 1 : 0;
+      const recipients = lines.slice(startIdx).map(line => {
+        const [name, email, role] = line.split(",").map(s => s.trim());
+        return { name, email, role: role || "signer" };
+      });
+      await bulkSendFromTemplate.mutateAsync({ templateId: bulkSendId, recipients, routingMode: bulkRoutingMode });
+      toast.success(`${recipients.length} envelopes sent successfully.`);
+      setBulkSendId(null);
+      setCsvData("");
+    } catch (err: any) {
+      toast.error(err?.message ?? "Failed to send envelopes.");
+    }
+  };
 
   const handleUseTemplate = async (templateId: number, templateName: string) => {
     try {
@@ -173,7 +197,7 @@ export default function EnvelopeTemplateLibrary() {
                 <div className="flex items-center gap-4 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1">
                     <Users className="w-3.5 h-3.5" />
-                    {tpl.signerCount ?? 0} signer{(tpl.signerCount ?? 0) !== 1 ? "s" : ""}
+                    {(tpl as any).signerCount ?? 0} signer{((tpl as any).signerCount ?? 0) !== 1 ? "s" : ""}
                   </span>
                   <span className="flex items-center gap-1">
                     <PenLine className="w-3.5 h-3.5" />
@@ -182,9 +206,9 @@ export default function EnvelopeTemplateLibrary() {
                 </div>
 
                 {/* Signer role badges */}
-                {tpl.signerRoles && (tpl.signerRoles as string[]).length > 0 && (
+                {tpl.signerRoles && (tpl.signerRoles as unknown as string[]).length > 0 && (
                   <div className="flex flex-wrap gap-1">
-                    {(tpl.signerRoles as string[]).map((role, i) => (
+                    {(tpl.signerRoles as unknown as string[]).map((role, i) => (
                       <Badge key={i} variant="secondary" className="text-xs capitalize">
                         {role}
                       </Badge>

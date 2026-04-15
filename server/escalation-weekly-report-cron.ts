@@ -53,7 +53,7 @@ export function startEscalationWeeklyReportCron(): void {
 // ── Main runner ───────────────────────────────────────────────────────────────
 
 async function runEscalationWeeklyReport(): Promise<void> {
-  const db = await requireDb();
+  const db = await requireDb() as any;
   const reportDate = new Date();
 
   // 1. Load all active tenants

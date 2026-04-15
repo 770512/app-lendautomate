@@ -1000,7 +1000,7 @@ const tenantsRouter = router({
       })
       .from(tenantSubscriptions)
       .innerJoin(subscriptionPlans, eq(tenantSubscriptions.planId, subscriptionPlans.id))
-      .where(eq(tenantSubscriptions.tenantId, ctx.user.tenantId))
+      .where(eq(tenantSubscriptions.tenantId, ctx.user.tenantId!))
       .orderBy(desc(tenantSubscriptions.createdAt))
       .limit(1);
     return sub ?? null;
@@ -1742,22 +1742,22 @@ export const appRouter = router({
       const tenantNameSet = !!(tenant?.name && tenant.name !== "New Tenant" && !tenant.name.endsWith("'s Organization") && tenant.name.length > 2);
       // Check 2: At least one non-owner user invited
       const userRows = await db.select({ id: users.id })
-        .from(users).where(eq(users.tenantId, ctx.user.tenantId));
+        .from(users).where(eq(users.tenantId, ctx.user.tenantId!));
       const hasInvitedUser = userRows.length > 1;
       // Check 3: Modules configured (tenantProducts row exists)
       const [products] = await db.select({ id: tenantProducts.id })
-        .from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId)).limit(1);
+        .from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId!)).limit(1);
       const modulesConfigured = !!products;
       // Check 4: Email configured (platform has email provider set AND tenant has emailFromAddress)
       const emailRows = await db.select({ configValue: platformConfig.configValue })
         .from(platformConfig).where(eq(platformConfig.configKey, "email_provider")).limit(1);
       const platformEmailReady = emailRows.length > 0 && emailRows[0].configValue !== "none" && emailRows[0].configValue !== "";
       const [tenantSettingsRow] = await db.select({ emailFromAddress: tenantSettings.emailFromAddress })
-        .from(tenantSettings).where(eq(tenantSettings.tenantId, ctx.user.tenantId)).limit(1);
+        .from(tenantSettings).where(eq(tenantSettings.tenantId, ctx.user.tenantId!)).limit(1);
       const emailConfigured = platformEmailReady && !!(tenantSettingsRow?.emailFromAddress && tenantSettingsRow.emailFromAddress.includes("@"));
       // Check 5: Subscription plan assigned
       const [sub] = await db.select({ id: tenantSubscriptions.id })
-        .from(tenantSubscriptions).where(eq(tenantSubscriptions.tenantId, ctx.user.tenantId)).limit(1);
+        .from(tenantSubscriptions).where(eq(tenantSubscriptions.tenantId, ctx.user.tenantId!)).limit(1);
       const planAssigned = !!sub;
       const steps = [
         { id: "company", label: "Set company name", description: "Configure your company name to personalise the platform", done: tenantNameSet, href: "/tenants" },
@@ -1838,7 +1838,7 @@ export const appRouter = router({
         const existing = await db.select({ id: onboardingStats.id })
           .from(onboardingStats)
           .where(and(
-            ctx.user.tenantId ? eq(onboardingStats.tenantId, ctx.user.tenantId) : drizzleSql`1=1`,
+            ctx.user.tenantId ? eq(onboardingStats.tenantId, ctx.user.tenantId!) : drizzleSql`1=1`,
             eq(onboardingStats.userId, ctx.user.id),
             eq(onboardingStats.tourName, input.tourName),
           ))
@@ -1870,7 +1870,7 @@ export const appRouter = router({
       if (!db || !ctx.user.tenantId) return { rows: [] };
       const rows = await db.select()
         .from(onboardingStats)
-        .where(eq(onboardingStats.tenantId, ctx.user.tenantId))
+        .where(eq(onboardingStats.tenantId, ctx.user.tenantId!))
         .orderBy(desc(onboardingStats.createdAt))
         .limit(100);
       return { rows };
@@ -2081,7 +2081,7 @@ export const appRouter = router({
       };
       const db = await requireDb();
       if (!db || !ctx.user.tenantId) return FULL_ACCESS;
-      const rows = await db.select().from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId)).limit(1);
+      const rows = await db.select().from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId!)).limit(1);
       if (rows.length === 0) return FULL_ACCESS;
       return rows[0];
     }),
@@ -2103,11 +2103,11 @@ export const appRouter = router({
         const db = await requireDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const [existing] = await db.select({ id: tenantProducts.id })
-          .from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId)).limit(1);
+          .from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId!)).limit(1);
         if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Tenant products not configured." });
         await db.update(tenantProducts)
           .set({ [input.addon]: input.enabled })
-          .where(eq(tenantProducts.tenantId, ctx.user.tenantId));
+          .where(eq(tenantProducts.tenantId, ctx.user.tenantId!));
         // Send email notification
         const label = ADDON_LABELS[input.addon as AddonKey];
         const adminEmail = ctx.user.email ?? "";
@@ -2180,7 +2180,7 @@ export const appRouter = router({
         const [addonSub] = await db.select()
           .from(tenantAddonSubscriptions)
           .where(and(
-            eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId),
+            eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId!),
             eq(tenantAddonSubscriptions.addon, input.addon),
             eq(tenantAddonSubscriptions.status, "active"),
           )).limit(1);
@@ -2214,7 +2214,7 @@ export const appRouter = router({
       const db = await requireDb();
       if (!db) return [];
       return db.select().from(tenantAddonSubscriptions)
-        .where(eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId));
+        .where(eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId!));
     }),
     /**
      * Fetch the last 10 Stripe invoices for the current tenant's add-on subscriptions.
@@ -2231,7 +2231,7 @@ export const appRouter = router({
       if (!db) return [];
       const [addonSub] = await db.select({ stripeSubscriptionId: tenantAddonSubscriptions.stripeSubscriptionId })
         .from(tenantAddonSubscriptions)
-        .where(eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId))
+        .where(eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId!))
         .limit(1);
       if (!addonSub?.stripeSubscriptionId) return [];
       try {
@@ -2272,7 +2272,7 @@ export const appRouter = router({
         const [addonSub] = await db.select()
           .from(tenantAddonSubscriptions)
           .where(and(
-            eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId),
+            eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId!),
             eq(tenantAddonSubscriptions.addon, input.addon),
             eq(tenantAddonSubscriptions.cancelAtPeriodEnd, true),
           )).limit(1);
@@ -2334,12 +2334,12 @@ export const appRouter = router({
       };
       const db = await requireDb();
       if (!db || !ctx.user.tenantId) return FULL_ACCESS;
-      const rows = await db.select().from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId)).limit(1);
+      const rows = await db.select().from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId!)).limit(1);
       const subRows = await db
         .select({ planCode: subscriptionPlans.code })
         .from(tenantSubscriptions)
         .innerJoin(subscriptionPlans, eq(tenantSubscriptions.planId, subscriptionPlans.id))
-        .where(eq(tenantSubscriptions.tenantId, ctx.user.tenantId))
+        .where(eq(tenantSubscriptions.tenantId, ctx.user.tenantId!))
         .limit(1);
       const planCode = subRows[0]?.planCode ?? "originate";
       if (rows.length === 0) return { ...FULL_ACCESS, planCode };
@@ -2369,7 +2369,7 @@ export const appRouter = router({
           .select({ planCode: subscriptionPlans.code, planId: subscriptionPlans.id })
           .from(tenantSubscriptions)
           .innerJoin(subscriptionPlans, eq(tenantSubscriptions.planId, subscriptionPlans.id))
-          .where(and(eq(tenantSubscriptions.tenantId, ctx.user.tenantId), eq(tenantSubscriptions.status, "active")))
+          .where(and(eq(tenantSubscriptions.tenantId, ctx.user.tenantId!), eq(tenantSubscriptions.status, "active")))
           .limit(1);
         const currentCode = sub?.planCode ?? "originate";
         if (currentCode === newPlanCode) throw new TRPCError({ code: "BAD_REQUEST", message: "Already on this plan" });
@@ -2404,7 +2404,7 @@ export const appRouter = router({
             stripeCustomerId: tenantSubscriptions.stripeCustomerId,
           })
           .from(tenantSubscriptions)
-          .where(and(eq(tenantSubscriptions.tenantId, ctx.user.tenantId), eq(tenantSubscriptions.status, "active")))
+          .where(and(eq(tenantSubscriptions.tenantId, ctx.user.tenantId!), eq(tenantSubscriptions.status, "active")))
           .limit(1);
 
         // ── Stripe subscription update ────────────────────────────────────────
@@ -2454,10 +2454,10 @@ export const appRouter = router({
             } : {}),
             updatedAt: new Date(),
           })
-          .where(and(eq(tenantSubscriptions.tenantId, ctx.user.tenantId), eq(tenantSubscriptions.status, "active")));
+          .where(and(eq(tenantSubscriptions.tenantId, ctx.user.tenantId!), eq(tenantSubscriptions.status, "active")));
 
         // Re-provision tenantProducts
-        await db.update(tenantProducts).set(moduleUpdates).where(eq(tenantProducts.tenantId, ctx.user.tenantId));
+        await db.update(tenantProducts).set(moduleUpdates).where(eq(tenantProducts.tenantId, ctx.user.tenantId!));
 
         // Notify owner
         const lockedModules = Object.entries(moduleUpdates).filter(([, v]) => !v).map(([k]) => k);

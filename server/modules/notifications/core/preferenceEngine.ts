@@ -33,7 +33,7 @@ export async function getUserPreferences(
     const prefs = await db
       .select()
       .from(lenderNotificationDigestPrefs)
-      .where(eq(lenderNotificationDigestPrefs.userId, userId))
+      .where(eq(lenderNotificationDigestPrefs.userId, userId!))
       .limit(1);
 
     if (!prefs || prefs.length === 0) {

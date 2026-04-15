@@ -104,7 +104,7 @@ export const rateLimitingRouter = router({
 
       if (success) {
         // Notify owner
-        await ctx.notifyOwner({
+        await (ctx as any).notifyOwner({
           title: "Plan Upgraded",
           content: `Your plan has been upgraded to ${input.planType}`,
         });

@@ -110,7 +110,7 @@ export const mobileDocumentsRouter = {
           try {
             // Check for conflicts
             const existingDoc = doc.id
-              ? await db.query.documents.findFirst({
+              ? await (db.query as any).documents.findFirst({
                   where: (docs: any, { eq }) => eq(docs.id, parseInt(doc.id!)),
                 })
               : null;
@@ -222,7 +222,7 @@ export const mobileDocumentsRouter = {
           });
         }
 
-        const documents = await db.query.documents.findMany({
+        const documents = await (db.query as any).documents.findMany({
           where: (docs: any, { eq }) => eq(docs.dealId, input.dealId),
           limit: input.limit,
           orderBy: (docs: any, { desc }) => desc(docs.uploadedAt),
@@ -257,7 +257,7 @@ export const mobileDocumentsRouter = {
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       try {
-        const document = await db.query.documents.findFirst({
+        const document = await (db.query as any).documents.findFirst({
           where: (docs: any, { eq }) => eq(docs.id, input.documentId),
         });
 
@@ -307,7 +307,7 @@ export const mobileDocumentsRouter = {
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       try {
-        const document = await db.query.documents.findFirst({
+        const document = await (db.query as any).documents.findFirst({
           where: (docs: any, { eq }) => eq(docs.id, input.documentId),
         });
 

@@ -135,8 +135,8 @@ export async function getSnoozedNotifications(
       .from(lenderNotifications)
       .where(
         and(
-          eq(lenderNotifications.userId, userId),
-          eq(lenderNotifications.tenantId, tenantId),
+          eq(lenderNotifications.userId, userId!),
+          eq(lenderNotifications.tenantId, tenantId!),
           gt(lenderNotifications.snoozeUntil, now)
         )
       );
@@ -164,8 +164,8 @@ export async function getSnoozedCount(userId: string, tenantId: string): Promise
       .from(lenderNotifications)
       .where(
         and(
-          eq(lenderNotifications.userId, userId),
-          eq(lenderNotifications.tenantId, tenantId),
+          eq(lenderNotifications.userId, userId!),
+          eq(lenderNotifications.tenantId, tenantId!),
           gt(lenderNotifications.snoozeUntil, now)
         )
       );
@@ -230,8 +230,8 @@ export async function getActiveNotifications(
       .from(lenderNotifications)
       .where(
         and(
-          eq(lenderNotifications.userId, userId),
-          eq(lenderNotifications.tenantId, tenantId),
+          eq(lenderNotifications.userId, userId!),
+          eq(lenderNotifications.tenantId, tenantId!),
           // Either no snooze set or snooze has expired
           (sql`${lenderNotifications.snoozeUntil} IS NULL` ||
             lte(lenderNotifications.snoozeUntil, now))

@@ -66,7 +66,7 @@ export const mobileActivityRouter = {
         });
 
         // Get documents
-        const documents = await db.query.documents.findMany({
+        const documents = await (db.query as any).documents.findMany({
           where: (docs: any, { eq }) => eq(docs.dealId, input.dealId),
           orderBy: (docs: any, { desc }) => desc(docs.uploadedAt),
           limit: input.limit,
@@ -94,7 +94,7 @@ export const mobileActivityRouter = {
         });
 
         // Get status changes
-        const statusChanges = await db.query.dealStatusHistory.findMany({
+        const statusChanges = await (db.query as any).dealStatusHistory.findMany({
           where: (history: any, { eq }) => eq(history.dealId, input.dealId),
           orderBy: (history: any, { desc }) => desc(history.changedAt),
           limit: input.limit,
@@ -121,7 +121,7 @@ export const mobileActivityRouter = {
         });
 
         // Get condition updates
-        const conditionUpdates = await db.query.dealConditionHistory.findMany({
+        const conditionUpdates = await (db.query as any).dealConditionHistory.findMany({
           where: (history: any, { eq }) => eq(history.dealId, input.dealId),
           orderBy: (history: any, { desc }) => desc(history.updatedAt),
           limit: input.limit,
@@ -192,16 +192,16 @@ export const mobileActivityRouter = {
           where: (notes: any, { eq }) => eq(notes.dealId, input.dealId),
         });
 
-        const documentsCount = await db.query.documents.findMany({
+        const documentsCount = await (db.query as any).documents.findMany({
           where: (docs: any, { eq }) => eq(docs.dealId, input.dealId),
         });
 
-        const statusChangesCount = await db.query.dealStatusHistory.findMany({
+        const statusChangesCount = await (db.query as any).dealStatusHistory.findMany({
           where: (history: any, { eq }) => eq(history.dealId, input.dealId),
         });
 
         const conditionUpdatesCount =
-          await db.query.dealConditionHistory.findMany({
+          await (db.query as any).dealConditionHistory.findMany({
             where: (history: any, { eq }) => eq(history.dealId, input.dealId),
           });
 

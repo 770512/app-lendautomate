@@ -37,7 +37,7 @@ export const errorFeedbackRouter = {
         // Send notification to owner if error is blocking
         if (input.isBlocking) {
           try {
-            await ctx.notifyOwner({
+            await (ctx as any).notifyOwner({
               title: 'Blocking Error Reported',
               content: `User reported a blocking error: ${input.errorType} on ${input.affectedPage}. Feedback: ${input.feedback}`,
             });

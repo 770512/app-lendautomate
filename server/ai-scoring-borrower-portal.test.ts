@@ -124,9 +124,9 @@ describe("threshold alert email in generateScoresForDeal", () => {
     expect(aiRouter).toContain("alertThreshold !== null && scorePercent < alertThreshold");
   });
 
-  it("queries loan officer by deal.assignedTo", () => {
-    expect(aiRouter).toContain("deal.assignedTo");
-    expect(aiRouter).toContain("eq(users.id, deal.assignedTo)");
+  it("queries loan officer by deal.assignedLO", () => {
+    expect(aiRouter).toContain("deal.assignedLO");
+    expect(aiRouter).toContain("eq(users.id, deal.assignedLO)");
   });
 
   it("sends alert email to loan officer", () => {

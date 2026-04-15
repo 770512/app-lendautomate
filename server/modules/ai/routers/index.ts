@@ -29,7 +29,7 @@ export const aiRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       try {
-        const db = await getDb();
+        const db = await getDb() as any;
         if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
         // Get borrower data
@@ -146,7 +146,7 @@ export const aiRouter = router({
   getCreditScore: protectedProcedure
     .input(z.object({ borrowerId: z.string() }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await getDb() as any;
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const score = await db
@@ -175,7 +175,7 @@ export const aiRouter = router({
   getFullAssessment: protectedProcedure
     .input(z.object({ borrowerId: z.string() }))
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await getDb() as any;
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const score = await db
@@ -267,7 +267,7 @@ export const aiRouter = router({
       })
     )
     .query(async ({ input }) => {
-      const db = await getDb();
+      const db = await getDb() as any;
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const scores = await db
@@ -297,7 +297,7 @@ export const aiRouter = router({
       })
     )
     .query(async ({ input, ctx }) => {
-      const db = await getDb();
+      const db = await getDb() as any;
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       // Calculate date range

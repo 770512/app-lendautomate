@@ -88,8 +88,8 @@ describe("Syndication reminder cron HTML digest email", () => {
     expect(cronContent).toContain("users");
   });
 
-  it("uses ENV.OWNER_OPEN_ID (uppercase ENV)", () => {
-    expect(cronContent).toContain("ENV.OWNER_OPEN_ID");
+  it("uses ENV.ownerOpenId (camelCase property)", () => {
+    expect(cronContent).toContain("ENV.ownerOpenId");
   });
 
   it("marks critical rooms within 2 days", () => {

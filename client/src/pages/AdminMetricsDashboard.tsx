@@ -9,6 +9,7 @@ import { TopPresetsLeaderboard } from '@/components/TopPresetsLeaderboard';
 import { PageHelpButton } from "@/components/PageHelpButton";
 
 export function AdminMetricsDashboard() {
+  const [isLoading] = useState(false);
   const [refreshInterval, setRefreshInterval] = useState<5 | 30 | 60 | 300>(30); // seconds
   const [selectedTimeRange, setSelectedTimeRange] = useState<"1h" | "24h" | "7d">("24h");
 

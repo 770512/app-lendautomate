@@ -45,7 +45,7 @@ export async function checkTenantFeeCollectionRate(
   const settingsRows = await db
     .select({ settings: tenantSettings.settings })
     .from(tenantSettings)
-    .where(eq(tenantSettings.tenantId, tenantId))
+    .where(eq(tenantSettings.tenantId, Number(tenantId)))
     .limit(1);
 
   const settings = (settingsRows[0]?.settings ?? {}) as Record<string, unknown>;
@@ -62,7 +62,7 @@ export async function checkTenantFeeCollectionRate(
   const dealRows = await db
     .select({ otherFees: (deals as any).otherFees, dealFeeStatuses: (deals as any).dealFeeStatuses })
     .from(deals)
-    .where(eq(deals.tenantId, tenantId));
+    .where(eq(deals.tenantId, Number(tenantId)));
 
   let totalBilled = 0;
   let totalCollected = 0;
@@ -129,7 +129,7 @@ export async function checkTenantFeeCollectionRate(
     await db
       .update(tenantSettings)
       .set({ settings: updatedSettings })
-      .where(eq(tenantSettings.tenantId, tenantId));
+      .where(eq(tenantSettings.tenantId, Number(tenantId)));
   } else {
     await db.insert(tenantSettings).values({ tenantId, settings: updatedSettings } as any);
   }

@@ -40,9 +40,9 @@ export class AnalyticsService {
       .from(payments)
       .where(
         and(
-          eq(payments.tenantId, tenantId),
-          gte(payments.createdAt, startDate),
-          lte(payments.createdAt, endDate)
+          eq(payments.tenantId, tenantId!),
+          gte(payments.createdAt, new Date(startDate)),
+          lte(payments.createdAt, new Date(endDate))
         )
       )
       .groupBy(payments.status);
@@ -76,9 +76,9 @@ export class AnalyticsService {
       .from(payments)
       .where(
         and(
-          eq(payments.tenantId, tenantId),
-          gte(payments.createdAt, startDate),
-          lte(payments.createdAt, endDate)
+          eq(payments.tenantId, tenantId!),
+          gte(payments.createdAt, new Date(startDate)),
+          lte(payments.createdAt, new Date(endDate))
         )
       )
       .groupBy(payments.status);
@@ -128,9 +128,9 @@ export class AnalyticsService {
       .from(payments)
       .where(
         and(
-          eq(payments.tenantId, tenantId),
-          gte(payments.createdAt, startDate),
-          lte(payments.createdAt, endDate)
+          eq(payments.tenantId, tenantId!),
+          gte(payments.createdAt, new Date(startDate)),
+          lte(payments.createdAt, new Date(endDate))
         )
       )
       .groupBy(payments.status);
@@ -159,9 +159,9 @@ export class AnalyticsService {
       .from(payments)
       .where(
         and(
-          eq(payments.tenantId, tenantId),
-          gte(payments.createdAt, startDate),
-          lte(payments.createdAt, endDate)
+          eq(payments.tenantId, tenantId!),
+          gte(payments.createdAt, new Date(startDate)),
+          lte(payments.createdAt, new Date(endDate))
         )
       );
 
@@ -193,9 +193,9 @@ export class AnalyticsService {
       .from(deals)
       .where(
         and(
-          eq(deals.tenantId, tenantId),
-          gte(deals.createdAt, startDate),
-          lte(deals.createdAt, endDate)
+          eq(deals.tenantId, tenantId!),
+          gte(deals.createdAt, new Date(startDate)),
+          lte(deals.createdAt, new Date(endDate))
         )
       );
 
@@ -230,9 +230,9 @@ export class AnalyticsService {
       .from(deals)
       .where(
         and(
-          eq(deals.tenantId, tenantId),
-          gte(deals.createdAt, startDate),
-          lte(deals.createdAt, endDate)
+          eq(deals.tenantId, tenantId!),
+          gte(deals.createdAt, new Date(startDate)),
+          lte(deals.createdAt, new Date(endDate))
         )
       );
 
@@ -265,9 +265,9 @@ export class AnalyticsService {
       .from(deals)
       .where(
         and(
-          eq(deals.tenantId, tenantId),
-          gte(deals.createdAt, startDate),
-          lte(deals.createdAt, endDate)
+          eq(deals.tenantId, tenantId!),
+          gte(deals.createdAt, new Date(startDate)),
+          lte(deals.createdAt, new Date(endDate))
         )
       );
 
@@ -297,9 +297,9 @@ export class AnalyticsService {
       .from(deals)
       .where(
         and(
-          eq(deals.tenantId, tenantId),
-          gte(deals.createdAt, startDate),
-          lte(deals.createdAt, endDate)
+          eq(deals.tenantId, tenantId!),
+          gte(deals.createdAt, new Date(startDate)),
+          lte(deals.createdAt, new Date(endDate))
         )
       );
 

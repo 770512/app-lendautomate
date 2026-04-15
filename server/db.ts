@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
+import * as schema from "../drizzle/schema";
 import mysql from "mysql2/promise";
 import {
   InsertUser,
@@ -31,7 +32,8 @@ import {
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
-let _db: ReturnType<typeof drizzle> | null = null;
+type DbInstance = ReturnType<typeof drizzle<typeof schema>>;
+let _db: DbInstance | null = null;
 let _pool: mysql.Pool | null = null;
 
 /**
@@ -39,7 +41,7 @@ let _pool: mysql.Pool | null = null;
  * IMPORTANT: Only use after the database has been initialized via getDb()/requireDb().
  * This exists for backward compatibility with modules that import { db } from "./db".
  */
-export const db = new Proxy({} as NonNullable<ReturnType<typeof drizzle>>, {
+export const db = new Proxy({} as NonNullable<DbInstance>, {
   get(_target, prop, receiver) {
     if (!_db) {
       throw new Error("Database not initialized. Call getDb() or requireDb() first.");
@@ -78,7 +80,7 @@ export async function getDb() {
           _pool = null;
         }
       });
-      _db = drizzle(_pool);
+      _db = drizzle(_pool, { schema, mode: "default" });
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;

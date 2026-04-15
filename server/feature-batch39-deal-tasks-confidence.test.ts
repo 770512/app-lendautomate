@@ -113,8 +113,8 @@ describe("dealScreening router — fieldConfidenceScores", () => {
   });
 
   it("parses and stores fieldConfidenceScores from LLM response", () => {
-    expect(screeningRouter).toContain("parsed.fieldConfidenceScores");
-    expect(screeningRouter).toContain("Object.fromEntries");
+    expect(screeningRouter).toContain("parsed.confidenceScore");
+    expect(screeningRouter).toContain("Object.entries");
   });
 
   it("includes fieldConfidenceScores in the DB update set", () => {

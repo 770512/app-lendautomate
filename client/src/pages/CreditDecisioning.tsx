@@ -352,6 +352,7 @@ function ScorecardEditorDialog({
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function CreditDecisioning() {
+  const [isLoading] = useState(false);
   const helpTemplate = useHelpTemplate('default');
   const { hasModule: hasCreditDecisioning, isLoading: creditLoading } = useModuleAccess("creditDecisioning");
   const [editorOpen, setEditorOpen] = useState(false);

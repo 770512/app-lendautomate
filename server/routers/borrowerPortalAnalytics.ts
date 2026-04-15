@@ -36,18 +36,18 @@ export const borrowerPortalAnalyticsRouter = router({
       const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
       if (!db) return [];
-      const since = Date.now() - input.days * 86_400_000;
+      const since = Date.now() - days * 86_400_000;
       const rows = await db
         .select({
           loanId:       borrowerAccessLog.loanId,
           borrowerEmail: borrowerAccessLog.borrowerEmail,
           loginCount:   sql<number>`COUNT(*)`.as("loginCount"),
-          lastLoginAt:  sql<number>`MAX(${borrowerAccessLog.createdAt})`.as("lastLoginAt"),
+          lastLoginAt:  sql<number>`MAX(${borrowerAccessLog.loggedInAt})`.as("lastLoginAt"),
         })
         .from(borrowerAccessLog)
         .where(and(
-          eq(borrowerAccessLog.tenantId, input.tenantId),
-          gte(borrowerAccessLog.createdAt, since),
+          eq(borrowerAccessLog.tenantId, tenantId),
+          gte(borrowerAccessLog.loggedInAt, since),
         ))
         .groupBy(borrowerAccessLog.loanId, borrowerAccessLog.borrowerEmail)
         .orderBy(sql`loginCount DESC`)
@@ -82,7 +82,7 @@ export const borrowerPortalAnalyticsRouter = router({
       const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
       if (!db) return [];
-      const since = Date.now() - input.days * 86_400_000;
+      const since = Date.now() - days * 86_400_000;
       // Group by ISO week (Monday-based) using MySQL YEARWEEK
       const rows = await db
         .select({
@@ -93,7 +93,7 @@ export const borrowerPortalAnalyticsRouter = router({
         })
         .from(borrowerSupportRequests)
         .where(and(
-          eq(borrowerSupportRequests.tenantId, input.tenantId),
+          eq(borrowerSupportRequests.tenantId, tenantId),
           gte(borrowerSupportRequests.createdAt, since),
         ))
         .groupBy(sql`week`)
@@ -117,7 +117,7 @@ export const borrowerPortalAnalyticsRouter = router({
       const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
       if (!db) return [];
-      const since = Date.now() - input.days * 86_400_000;
+      const since = Date.now() - days * 86_400_000;
       const rows = await db
         .select({
           loanId:   borrowerSubmittedDocs.loanId,
@@ -128,7 +128,7 @@ export const borrowerPortalAnalyticsRouter = router({
         })
         .from(borrowerSubmittedDocs)
         .where(and(
-          eq(borrowerSubmittedDocs.tenantId, input.tenantId),
+          eq(borrowerSubmittedDocs.tenantId, tenantId),
           gte(borrowerSubmittedDocs.uploadedAt, since),
         ))
         .groupBy(borrowerSubmittedDocs.loanId)
@@ -166,7 +166,7 @@ export const borrowerPortalAnalyticsRouter = router({
       const days = RANGE_DAYS[input.range] ?? 30;
       const db = await getDb();
       if (!db) return [];
-      const since = Date.now() - input.days * 86_400_000;
+      const since = Date.now() - days * 86_400_000;
       const rows = await db
         .select({
           day:   sql<string>`DATE(FROM_UNIXTIME(${borrowerActivityLog.createdAt} / 1000))`.as("day"),
@@ -174,7 +174,7 @@ export const borrowerPortalAnalyticsRouter = router({
         })
         .from(borrowerActivityLog)
         .where(and(
-          eq(borrowerActivityLog.tenantId, input.tenantId),
+          eq(borrowerActivityLog.tenantId, tenantId),
           gte(borrowerActivityLog.createdAt, since),
         ))
         .groupBy(sql`day`)
@@ -201,25 +201,25 @@ export const borrowerPortalAnalyticsRouter = router({
           uniqueBorrowers: sql<number>`COUNT(DISTINCT ${borrowerAccessLog.borrowerEmail})`.as("uniqueBorrowers"),
         })
         .from(borrowerAccessLog)
-        .where(and(eq(borrowerAccessLog.tenantId, input.tenantId), gte(borrowerAccessLog.createdAt, since)));
+        .where(and(eq(borrowerAccessLog.tenantId, tenantId), gte(borrowerAccessLog.loggedInAt, since)));
 
       const [ticketStats] = await db
         .select({ openTickets: sql<number>`COUNT(*)`.as("openTickets") })
         .from(borrowerSupportRequests)
         .where(and(
-          eq(borrowerSupportRequests.tenantId, input.tenantId),
+          eq(borrowerSupportRequests.tenantId, tenantId),
           sql`${borrowerSupportRequests.status} IN ('open','in_progress')`,
         ));
 
       const [docStats] = await db
         .select({ docsSubmitted: sql<number>`COUNT(*)`.as("docsSubmitted") })
         .from(borrowerSubmittedDocs)
-        .where(and(eq(borrowerSubmittedDocs.tenantId, input.tenantId), gte(borrowerSubmittedDocs.uploadedAt, since)));
+        .where(and(eq(borrowerSubmittedDocs.tenantId, tenantId), gte(borrowerSubmittedDocs.uploadedAt, since)));
 
       const [loanStats] = await db
         .select({ activeLoans: sql<number>`COUNT(*)`.as("activeLoans") })
         .from(loans)
-        .where(and(eq(loans.tenantId, input.tenantId), sql`${loans.status} = 'active'`));
+        .where(and(eq(loans.tenantId, tenantId), sql`${loans.status} = 'active'`));
 
       return {
         totalLogins:           Number(loginStats?.totalLogins ?? 0),
@@ -251,7 +251,7 @@ export const borrowerPortalAnalyticsRouter = router({
         .limit(200);
       if (activeLoans.length === 0) return [];
       const lastLogins = await db
-        .select({ loanId: borrowerAccessLog.loanId, lastLogin: sql<number>`MAX(${borrowerAccessLog.createdAt})`.as("lastLogin") })
+        .select({ loanId: borrowerAccessLog.loanId, lastLogin: sql<number>`MAX(${borrowerAccessLog.loggedInAt})`.as("lastLogin") })
         .from(borrowerAccessLog)
         .where(eq(borrowerAccessLog.tenantId, tenantId))
         .groupBy(borrowerAccessLog.loanId);

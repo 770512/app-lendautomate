@@ -81,10 +81,10 @@ export async function searchNotifications(
 
     // Date range filter
     if (startDate) {
-      whereConditions.push(gte(lenderNotifications.createdAt, startDate));
+      whereConditions.push(gte(lenderNotifications.createdAt, new Date(startDate)));
     }
     if (endDate) {
-      whereConditions.push(lte(lenderNotifications.createdAt, endDate));
+      whereConditions.push(lte(lenderNotifications.createdAt, new Date(endDate)));
     }
 
     // Read status filter
@@ -160,10 +160,10 @@ export async function getSearchResultCount(
     }
 
     if (startDate) {
-      whereConditions.push(gte(lenderNotifications.createdAt, startDate));
+      whereConditions.push(gte(lenderNotifications.createdAt, new Date(startDate)));
     }
     if (endDate) {
-      whereConditions.push(lte(lenderNotifications.createdAt, endDate));
+      whereConditions.push(lte(lenderNotifications.createdAt, new Date(endDate)));
     }
 
     if (isRead !== undefined) {

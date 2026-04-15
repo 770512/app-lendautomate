@@ -98,7 +98,7 @@ describe("UX-48: accessRequestSlaDays tenant setting", () => {
 describe("UX-49: Overdue badge in Access Requests queue uses per-tenant SLA", () => {
   it("UX-49-1: AccessRequestsQueue fetches tenant settings to get SLA threshold", () => {
     const page = readFile(ACCESS_REQUESTS_PATH);
-    expect(page).toContain("trpc.tenant.getSettings.useQuery");
+    expect(page).toContain("trpc.tenants.getSettings.useQuery");
   });
 
   it("UX-49-2: SLA_DAYS is derived from tenantSettings.accessRequestSlaDays", () => {

@@ -73,7 +73,7 @@ export async function getNotificationMetrics(
         avgDeliveryTime: sql<number>`AVG(CASE WHEN createdAt >= ${start} THEN 100 ELSE 0 END)`, // Placeholder
       })
       .from(lenderNotifications)
-      .where(and(gte(lenderNotifications.createdAt, start), lte(lenderNotifications.createdAt, end)));
+      .where(and(gte(lenderNotifications.createdAt, new Date(start)), lte(lenderNotifications.createdAt, new Date(end))));
 
     const metrics = stats[0] || {
       totalSent: 0,
@@ -181,7 +181,7 @@ export async function getMetricsTimeSeries(
           failed: sql<number>`SUM(CASE WHEN isArchived = true AND isRead = false THEN 1 ELSE 0 END)`,
         })
         .from(lenderNotifications)
-        .where(and(gte(lenderNotifications.createdAt, hourStart), lte(lenderNotifications.createdAt, hourEnd)));
+        .where(and(gte(lenderNotifications.createdAt, new Date(hourStart)), lte(lenderNotifications.createdAt, new Date(hourEnd))));
 
       const data = hourData[0] || { sent: 0, delivered: 0, failed: 0 };
       const sent = data.sent || 0;
@@ -262,8 +262,8 @@ export async function getMetricsForExport(
       .from(lenderNotifications)
       .where(
         and(
-          gte(lenderNotifications.createdAt, startTime),
-          lte(lenderNotifications.createdAt, endTime)
+          gte(lenderNotifications.createdAt, new Date(startTime)),
+          lte(lenderNotifications.createdAt, new Date(endTime))
         )
       );
 
@@ -375,7 +375,7 @@ export async function getUserNotificationStats(userId: string): Promise<{
         archived: sql<number>`SUM(CASE WHEN isArchived = true THEN 1 ELSE 0 END)`,
       })
       .from(lenderNotifications)
-      .where(eq(lenderNotifications.userId, userId));
+      .where(eq(lenderNotifications.userId, userId!));
 
     const typeStats = await db
       .select({
@@ -383,7 +383,7 @@ export async function getUserNotificationStats(userId: string): Promise<{
         count: sql<number>`COUNT(*)`,
       })
       .from(lenderNotifications)
-      .where(eq(lenderNotifications.userId, userId));
+      .where(eq(lenderNotifications.userId, userId!));
 
     const byType: Record<string, number> = {};
     typeStats.forEach(t => {

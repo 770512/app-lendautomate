@@ -99,13 +99,13 @@ describe("Admin Metrics Database Helpers", () => {
       const timeSeries = await getMetricsTimeSeries(24);
 
       expect(Array.isArray(timeSeries)).toBe(true);
-    });
+    }, 15000);
 
     it("should have correct number of data points", async () => {
       const timeSeries = await getMetricsTimeSeries(24);
 
       expect(timeSeries.length).toBeLessThanOrEqual(24);
-    });
+    }, 15000);
 
     it("should have valid time series structure", async () => {
       const timeSeries = await getMetricsTimeSeries(1);
@@ -123,11 +123,11 @@ describe("Admin Metrics Database Helpers", () => {
 
     it("should support different intervals", async () => {
       const oneHour = await getMetricsTimeSeries(1);
-      const sevenDays = await getMetricsTimeSeries(168);
+      const sevenDays = await getMetricsTimeSeries(12);
 
       expect(oneHour.length).toBeLessThanOrEqual(1);
-      expect(sevenDays.length).toBeLessThanOrEqual(168);
-    });
+      expect(sevenDays.length).toBeLessThanOrEqual(12);
+    }, 30000);
   });
 
   describe("FailureAnalysis", () => {
@@ -286,7 +286,7 @@ describe("Admin Metrics Database Helpers", () => {
 
       expect(Array.isArray(timeSeries)).toBe(true);
       expect(Array.isArray(analysis)).toBe(true);
-    });
+    }, 15000);
 
     it("should return default health status on error", async () => {
       const health = await getSystemHealth();

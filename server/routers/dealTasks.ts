@@ -49,7 +49,7 @@ export const dealTasksRouter = router({
   // ── Dry-run escalation preview (Batch 43) ─────────────────────────────────
   previewEscalations: protectedProcedure
     .query(async ({ ctx }) => {
-      const db = await requireDb();
+      const db = await requireDb() as any;
       const tenantId = (ctx.user as any).tenantId;
       const now = new Date();
 
@@ -103,7 +103,7 @@ export const dealTasksRouter = router({
       status: z.enum(["pending", "in_progress", "completed", "cancelled", "all"]).default("all"),
     }).optional())
     .query(async ({ ctx, input }) => {
-      const db = await requireDb();
+      const db = await requireDb() as any;
       const userId = (ctx.user as any).id;
       const tenantId = (ctx.user as any).tenantId;
       const statusFilter = input?.status ?? "all";
@@ -144,7 +144,7 @@ export const dealTasksRouter = router({
   // ── Count open tasks assigned to the current user (Batch 41 sidebar badge) ───
   getMyOpenTaskCount: protectedProcedure
     .query(async ({ ctx }) => {
-      const db = await requireDb();
+      const db = await requireDb() as any;
       const userId = (ctx.user as any).id;
       const tenantId = (ctx.user as any).tenantId;
 
@@ -167,7 +167,7 @@ export const dealTasksRouter = router({
   getDealTasks: protectedProcedure
     .input(z.object({ dealId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const db = await requireDb();
+      const db = await requireDb() as any;
       const tenantId = (ctx.user as any).tenantId;
 
       // Verify deal belongs to tenant
@@ -222,7 +222,7 @@ export const dealTasksRouter = router({
       screeningId: z.number().int().positive().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await requireDb();
+      const db = await requireDb() as any;
       const tenantId = (ctx.user as any).tenantId;
       const userId = (ctx.user as any).id;
 
@@ -276,7 +276,7 @@ export const dealTasksRouter = router({
       dueDate: z.date().nullable().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await requireDb();
+      const db = await requireDb() as any;
       const tenantId = (ctx.user as any).tenantId;
       const userId = (ctx.user as any).id;
 
@@ -329,7 +329,7 @@ export const dealTasksRouter = router({
   deleteDealTask: protectedProcedure
     .input(z.object({ taskId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await requireDb();
+      const db = await requireDb() as any;
       const tenantId = (ctx.user as any).tenantId;
 
       const [task] = await db
@@ -360,7 +360,7 @@ export const dealTasksRouter = router({
       priority: z.enum(["low", "medium", "high", "critical"]).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await requireDb();
+      const db = await requireDb() as any;
       const tenantId = (ctx.user as any).tenantId;
       const userId = (ctx.user as any).id;
 
@@ -466,7 +466,7 @@ export const dealTasksRouter = router({
   // ── Batch 44: Send escalation dry-run preview to the current user's email ───
   sendEscalationPreviewEmail: protectedProcedure
     .mutation(async ({ ctx }) => {
-      const db = await requireDb();
+      const db = await requireDb() as any;
       const tenantId = (ctx.user as any).tenantId;
       const userEmail = (ctx.user as any).email;
       const userName = (ctx.user as any).name ?? userEmail;
@@ -568,7 +568,7 @@ export const dealTasksRouter = router({
       if (input.token !== expected) {
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid or expired unsubscribe token." });
       }
-      const db = await requireDb();
+      const db = await requireDb() as any;
       await db
         .update(tenantSettings)
         .set({ scheduleEscalationDigest: "off" })
@@ -631,7 +631,7 @@ export const dealTasksRouter = router({
       if (input.token !== expected) {
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid or expired re-subscribe token." });
       }
-      const db = await requireDb();
+      const db = await requireDb() as any;
       await db
         .update(tenantSettings)
         .set({ scheduleEscalationDigest: "daily" })

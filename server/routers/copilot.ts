@@ -73,7 +73,7 @@ export const copilotRouter = router({
           dealStatus: deal.status || 'active',
           creditScore: deal.creditScore,
           riskScore: deal.aiRiskScore,
-          underwritingNotes: deal.notes,
+          underwritingNotes: deal.uwNotes,
         };
 
         // Send message to copilot
@@ -316,7 +316,7 @@ Help draft professional borrower communications when requested.`;
         .where(
           and(
             eq(copilotConversations.userId, ctx.user.id),
-            eq(copilotConversations.tenantId, ctx.user.tenantId),
+            eq(copilotConversations.tenantId, ctx.user.tenantId!),
             eq(copilotConversations.contextType, 'loan'),
             eq(copilotConversations.contextId, input.loanId)
           )
@@ -359,7 +359,7 @@ Help draft professional borrower communications when requested.`;
         .where(
           and(
             eq(copilotConversations.userId, ctx.user.id),
-            eq(copilotConversations.tenantId, ctx.user.tenantId),
+            eq(copilotConversations.tenantId, ctx.user.tenantId!),
             eq(copilotConversations.contextType, 'loan'),
             eq(copilotConversations.contextId, input.loanId)
           )
@@ -417,7 +417,7 @@ Help draft professional borrower communications when requested.`;
           and(
             eq(copilotConversations.id, input.conversationId),
             eq(copilotConversations.userId, ctx.user.id),
-            eq(copilotConversations.tenantId, ctx.user.tenantId)
+            eq(copilotConversations.tenantId, ctx.user.tenantId!)
           )
         )
         .limit(1);
@@ -499,7 +499,7 @@ Help draft professional borrower communications when requested.`;
         .innerJoin(users, eq(copilotConversations.sharedByUserId, users.id))
         .where(
           and(
-            eq(copilotConversations.tenantId, ctx.user.tenantId),
+            eq(copilotConversations.tenantId, ctx.user.tenantId!),
             eq(copilotConversations.contextType, 'loan'),
             eq(copilotConversations.contextId, input.loanId),
             eq(copilotConversations.sharedWithTenant, true)
@@ -544,7 +544,7 @@ Help draft professional borrower communications when requested.`;
         .where(
           and(
             eq(copilotConversations.id, input.conversationId),
-            eq(copilotConversations.tenantId, ctx.user.tenantId)
+            eq(copilotConversations.tenantId, ctx.user.tenantId!)
           )
         )
         .limit(1);
@@ -649,7 +649,7 @@ Help draft professional borrower communications when requested.`;
       const offset = (input.page - 1) * input.limit;
 
       const conditions: any[] = [
-        eq(copilotExportLogs.tenantId, ctx.user.tenantId),
+        eq(copilotExportLogs.tenantId, ctx.user.tenantId!),
         ...(!isAdmin ? [eq(copilotExportLogs.userId, ctx.user.id)] : []),
         ...(input.userId ? [eq(copilotExportLogs.userId, input.userId)] : []),
         ...(input.startDate ? [gte(copilotExportLogs.exportedAt, new Date(input.startDate).getTime())] : []),
@@ -739,7 +739,7 @@ Help draft professional borrower communications when requested.`;
         .innerJoin(users, eq(copilotConversations.userId, users.id))
         .where(
           and(
-            eq(copilotConversations.tenantId, ctx.user.tenantId),
+            eq(copilotConversations.tenantId, ctx.user.tenantId!),
             eq(copilotConversations.contextType, input.contextType),
             // Only own conversations OR shared ones
             sql`(${copilotConversations.userId} = ${ctx.user.id} OR ${copilotConversations.sharedWithTenant} = TRUE)`,
@@ -827,7 +827,7 @@ Help draft professional borrower communications when requested.`;
       .from(copilotConversations)
       .where(
         and(
-          eq(copilotConversations.tenantId, ctx.user.tenantId),
+          eq(copilotConversations.tenantId, ctx.user.tenantId!),
           eq(copilotConversations.contextType, 'loan'),
           eq(copilotConversations.sharedWithTenant, true),
           // exclude own conversations — badge is for team-shared ones
@@ -1110,7 +1110,7 @@ Help draft professional borrower communications when requested.`;
         .from(copilotConversations)
         .where(
           and(
-            eq(copilotConversations.tenantId, ctx.user.tenantId),
+            eq(copilotConversations.tenantId, ctx.user.tenantId!),
             sql`JSON_SEARCH(${copilotConversations.tags}, 'one', ${input.sourceTag}) IS NOT NULL`
           )
         );
@@ -1192,7 +1192,7 @@ Help draft professional borrower communications when requested.`;
           .where(
             and(
               eq(copilotConversations.id, convId),
-              eq(copilotConversations.tenantId, ctx.user.tenantId)
+              eq(copilotConversations.tenantId, ctx.user.tenantId!)
             )
           )
           .limit(1);
@@ -1249,7 +1249,7 @@ Help draft professional borrower communications when requested.`;
           .from(copilotConversations)
           .where(
             and(
-              eq(copilotConversations.tenantId, ctx.user.tenantId),
+              eq(copilotConversations.tenantId, ctx.user.tenantId!),
               eq(copilotConversations.contextType, input.contextType),
               eq(copilotConversations.contextId, input.contextId)
             )
@@ -1361,7 +1361,7 @@ Help draft professional borrower communications when requested.`;
         .where(
           and(
             eq(copilotConversations.id, input.conversationId),
-            eq(copilotConversations.tenantId, ctx.user.tenantId),
+            eq(copilotConversations.tenantId, ctx.user.tenantId!),
           )
         )
         .limit(1);
@@ -1395,7 +1395,7 @@ Help draft professional borrower communications when requested.`;
         .where(
           and(
             eq(copilotConversations.id, input.conversationId),
-            eq(copilotConversations.tenantId, ctx.user.tenantId),
+            eq(copilotConversations.tenantId, ctx.user.tenantId!),
           )
         )
         .limit(1);
@@ -1431,7 +1431,7 @@ Help draft professional borrower communications when requested.`;
         .where(
           and(
             eq(loans.id, input.loanId),
-            eq(loans.tenantId, ctx.user.tenantId),
+            eq(loans.tenantId, ctx.user.tenantId!),
           )
         )
         .limit(1);
@@ -1513,7 +1513,7 @@ Help draft professional borrower communications when requested.`;
           and(
             inArray(copilotConversations.id, input.conversationIds),
             eq(copilotConversations.userId, ctx.user.id),
-            eq(copilotConversations.tenantId, ctx.user.tenantId)
+            eq(copilotConversations.tenantId, ctx.user.tenantId!)
           )
         );
       return { success: true, pinned: input.pin, count: input.conversationIds.length };
@@ -1535,7 +1535,7 @@ Help draft professional borrower communications when requested.`;
           and(
             eq(copilotConversations.id, input.conversationId),
             eq(copilotConversations.userId, ctx.user.id),
-            eq(copilotConversations.tenantId, ctx.user.tenantId)
+            eq(copilotConversations.tenantId, ctx.user.tenantId!)
           )
         )
         .limit(1);
@@ -1560,7 +1560,7 @@ Help draft professional borrower communications when requested.`;
         .where(
           and(
             eq(copilotConversations.userId, ctx.user.id),
-            eq(copilotConversations.tenantId, ctx.user.tenantId),
+            eq(copilotConversations.tenantId, ctx.user.tenantId!),
             eq(copilotConversations.isPinned, true)
           )
         );
@@ -1635,7 +1635,7 @@ Help draft professional borrower communications when requested.`;
         })
         .from(copilotClickEvent)
         .where(and(
-          eq(copilotClickEvent.tenantId, ctx.user.tenantId),
+          eq(copilotClickEvent.tenantId, ctx.user.tenantId!),
           gte(copilotClickEvent.clickedAt, since)
         ))
         .groupBy(
@@ -1651,7 +1651,7 @@ Help draft professional borrower communications when requested.`;
         .select({ totalClicks: count(copilotClickEvent.id) })
         .from(copilotClickEvent)
         .where(and(
-          eq(copilotClickEvent.tenantId, ctx.user.tenantId),
+          eq(copilotClickEvent.tenantId, ctx.user.tenantId!),
           gte(copilotClickEvent.clickedAt, since)
         ));
 
@@ -1677,7 +1677,7 @@ Help draft professional borrower communications when requested.`;
         })
         .from(copilotSearchQueryLog)
         .where(and(
-          eq(copilotSearchQueryLog.tenantId, ctx.user.tenantId),
+          eq(copilotSearchQueryLog.tenantId, ctx.user.tenantId!),
           gte(copilotSearchQueryLog.createdAt, since)
         ))
         .groupBy(copilotSearchQueryLog.query)
@@ -1688,7 +1688,7 @@ Help draft professional borrower communications when requested.`;
         .select({ totalSearches: count(copilotSearchQueryLog.id) })
         .from(copilotSearchQueryLog)
         .where(and(
-          eq(copilotSearchQueryLog.tenantId, ctx.user.tenantId),
+          eq(copilotSearchQueryLog.tenantId, ctx.user.tenantId!),
           gte(copilotSearchQueryLog.createdAt, since)
         ));
 
@@ -1709,7 +1709,7 @@ Help draft professional borrower communications when requested.`;
         const [tenantRow] = await db
           .select({ copilotZeroResultThreshold: tenantSettings.copilotZeroResultThreshold })
           .from(tenantSettings)
-          .where(eq(tenantSettings.tenantId, ctx.user.tenantId))
+          .where(eq(tenantSettings.tenantId, ctx.user.tenantId!))
           .limit(1);
         if (tenantRow?.copilotZeroResultThreshold != null) {
           minOccurrences = tenantRow.copilotZeroResultThreshold;
