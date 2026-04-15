@@ -3,7 +3,7 @@ import { runAllAlertChecks } from "../services/alertTriggers";
 import { runAllIntegrationAlertChecks } from "../services/integrationAlertTriggers";
 import { sendDailyAlertDigests, sendWeeklyAlertDigests } from "../services/alertDigestService";
 import { db } from "../db";
-import { tenants } from "@/drizzle/schema";
+import { tenants } from "../../drizzle/schema";
 
 /**
  * Initialize all alert-related cron jobs

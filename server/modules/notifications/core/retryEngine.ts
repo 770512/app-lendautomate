@@ -3,8 +3,8 @@
  * Handles exponential backoff retry logic for failed notifications
  */
 
-import { getDb } from "../../db";
-import { lenderNotifications, notificationDeliveryLog } from "../../../drizzle/schema";
+import { getDb } from "../../../db";
+import { lenderNotifications, notificationDeliveryLog } from "../../../../drizzle/schema";
 import { eq, and, lt, isNull } from "drizzle-orm";
 import { NOTIFICATION_CONFIG } from "../config";
 import type { DeliveryLog, NotificationStatus } from "../types";

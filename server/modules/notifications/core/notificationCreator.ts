@@ -3,8 +3,8 @@
  * Creates notifications with preference enforcement
  */
 
-import { getDb } from "../../db";
-import { lenderNotifications } from "../../../drizzle/schema";
+import { getDb } from "../../../db";
+import { lenderNotifications } from "../../../../drizzle/schema";
 import { preferenceEngine } from "./preferenceEngine";
 import { retryEngine } from "./retryEngine";
 import type { CreateNotificationInput, Notification } from "../types";

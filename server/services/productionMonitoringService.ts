@@ -1,5 +1,5 @@
 import { db } from "../db";
-import { apiUsageLogs } from "@/drizzle/schema";
+import { apiUsageLogs } from "../../drizzle/schema";
 import { gte, and, sql } from "drizzle-orm";
 import { createAlert } from "../alerts";
 import {

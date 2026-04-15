@@ -7,7 +7,7 @@ import {
   rateLimitEvents,
   pricingPlans,
   upgradeRecommendations,
-} from "@/drizzle/schema";
+} from "../drizzle/schema";
 import { eq, and, gte, lte, desc, sum, avg } from "drizzle-orm";
 import { createAlert } from "./alerts";
 

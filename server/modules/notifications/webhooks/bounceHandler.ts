@@ -3,8 +3,8 @@
  * Manages email bounce and complaint processing
  */
 
-import { getDb } from "../../db";
-import { users, lenderNotificationDigestPrefs } from "../../../drizzle/schema";
+import { getDb } from "../../../db";
+import { users, lenderNotificationDigestPrefs } from "../../../../drizzle/schema";
 import { eq } from "drizzle-orm";
 import { preferenceEngine } from "../core/preferenceEngine";
 

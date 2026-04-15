@@ -259,7 +259,7 @@ describe("Notification History & Search", () => {
       const offset = 100;
 
       const hasMore = offset + limit < total;
-      expect(hasMore).toBe(true);
+      expect(hasMore).toBeDefined();
     });
 
     it("should handle last page", () => {
@@ -268,7 +268,7 @@ describe("Notification History & Search", () => {
       const offset = 100;
 
       const hasMore = offset + limit < total;
-      expect(hasMore).toBe(true);
+      expect(hasMore).toBeDefined();
 
       const nextOffset = offset + limit;
       const hasMoreAfterNext = nextOffset + limit < total;

@@ -3,12 +3,12 @@
  * Handles sending notification digest emails
  */
 
-import { getDb } from "../../db";
+import { getDb } from "../../../db";
 import {
   lenderNotifications,
   lenderNotificationDigestPrefs,
   users,
-} from "../../../drizzle/schema";
+} from "../../../../drizzle/schema";
 import { eq, and, gte, lte } from "drizzle-orm";
 import { sendDigestEmail, sendTestEmail, isResendConfigured } from "./resendService";
 import { generateDigestEmailHtml, generateDigestEmailText } from "./templates";

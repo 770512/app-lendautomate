@@ -1,6 +1,6 @@
 import { Resend } from "resend";
 import { db } from "../db";
-import { alerts, alertPreferences, users } from "@/drizzle/schema";
+import { alerts, alertPreferences, users } from "../../drizzle/schema";
 import { eq, and, isNull, desc, limit } from "drizzle-orm";
 import crypto from "crypto";
 

@@ -13,7 +13,7 @@ import {
   generateUpgradeRecommendation,
 } from "../rateLimiting";
 import { db } from "../db";
-import { upgradeRecommendations } from "@/drizzle/schema";
+import { upgradeRecommendations } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
 
 export const rateLimitingRouter = router({

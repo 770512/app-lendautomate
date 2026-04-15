@@ -1,4 +1,4 @@
-import { db } from "../../_core/db";
+import { getDb } from "../../db";
 import { alertNotifications, alertLogs, alertThresholds } from "../../../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import { logger } from "../../_core/logger";

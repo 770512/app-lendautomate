@@ -3,7 +3,7 @@
  * Handles archiving and deletion of old audit logs
  */
 
-import { getDb } from "../../db";
+import { getDb } from "../../../db";
 
 /**
  * Audit log archive entry

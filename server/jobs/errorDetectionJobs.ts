@@ -7,7 +7,7 @@ import {
   runAllAnomalyDetections,
 } from "../services/errorPatternDetection";
 import { db } from "../db";
-import { tenants } from "@/drizzle/schema";
+import { tenants } from "../../drizzle/schema";
 import { notifyOwner } from "../_core/notification";
 
 /**

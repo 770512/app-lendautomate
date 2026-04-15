@@ -3,12 +3,12 @@
  * Ensures user notification preferences are respected
  */
 
-import { getDb } from "../../db";
+import { getDb } from "../../../db";
 import {
   lenderNotificationDigestPrefs,
   users,
   lenderNotifications,
-} from "../../../drizzle/schema";
+} from "../../../../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import type {
   NotificationPreferences,

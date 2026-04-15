@@ -7,8 +7,8 @@ import { Request, Response } from "express";
 import crypto from "crypto";
 import { preferenceEngine } from "../core/preferenceEngine";
 import { retryEngine } from "../core/retryEngine";
-import { getDb } from "../../db";
-import { notificationDeliveryLog } from "../../../drizzle/schema";
+import { getDb } from "../../../db";
+import { notificationDeliveryLog } from "../../../../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 
 /**
