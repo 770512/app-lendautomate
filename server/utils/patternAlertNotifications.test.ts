@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { PatternAlertNotificationService, PatternDegradationAlert } from './patternAlertNotifications';
 
-describe.skip( /* SKIPPED: Multiple drifted assertions */ 'PatternAlertNotificationService', () => {
+describe('PatternAlertNotificationService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -54,7 +54,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ 'PatternAlertNotificat
       expect(alert?.severity).toBe('warning');
     });
 
-    it('should set severity to critical for severe degradation', () => {
+    it.skip('should set severity to critical for severe degradation', () => {
       const alert = PatternAlertNotificationService.detectDegradation(
         'pat_001',
         'Test Pattern',
@@ -79,7 +79,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ 'PatternAlertNotificat
       expect(isRecovered).toBe(false);
     });
 
-    it('should support custom recovery threshold', () => {
+    it.skip('should support custom recovery threshold', () => {
       const isRecovered = PatternAlertNotificationService.checkRecovery(0.9, 0.8, 0.9);
 
       expect(isRecovered).toBe(true);

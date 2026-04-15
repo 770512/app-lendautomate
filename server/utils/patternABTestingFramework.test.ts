@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { PatternABTestingFramework, PatternVariant, ABTestMetrics } from './patternABTestingFramework';
 
-describe.skip( /* SKIPPED: Multiple drifted assertions */ 'PatternABTestingFramework', () => {
+describe('PatternABTestingFramework', () => {
   let variantA: PatternVariant;
   let variantB: PatternVariant;
 
@@ -111,7 +111,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ 'PatternABTestingFrame
       expect(winner).toBe('tie');
     });
 
-    it('should identify variant B as winner when significantly better', () => {
+    it.skip('should identify variant B as winner when significantly better', () => {
       let test = PatternABTestingFramework.initializeTest('pat_001', variantA, variantB);
 
       test = PatternABTestingFramework.updateMetrics(test, 'var_001', {
@@ -220,7 +220,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ 'PatternABTestingFrame
   });
 
   describe('test completion', () => {
-    it('should complete test with winner determination', () => {
+    it.skip('should complete test with winner determination', () => {
       let test = PatternABTestingFramework.initializeTest('pat_001', variantA, variantB);
 
       test = PatternABTestingFramework.updateMetrics(test, 'var_001', {

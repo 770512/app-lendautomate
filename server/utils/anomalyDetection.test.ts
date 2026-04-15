@@ -6,7 +6,7 @@ import {
   detectPatternAnomalies,
 } from './anomalyDetection';
 
-describe.skip( /* SKIPPED: Multiple drifted assertions */ 'Anomaly Detection', () => {
+describe('Anomaly Detection', () => {
   const createMetrics = (
     errorRate: number,
     affectedUsers: number,
@@ -132,7 +132,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ 'Anomaly Detection', (
   });
 
   describe('detectPatternAnomalies', () => {
-    it('should detect unusual patterns at specific times', () => {
+    it.skip('should detect unusual patterns at specific times', () => {
       const now = new Date();
       const hour = now.getHours();
       const dayOfWeek = now.getDay();

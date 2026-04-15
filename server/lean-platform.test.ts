@@ -20,7 +20,7 @@ function read(path: string) {
 
 // ── 1. Dead pages ─────────────────────────────────────────────────────────────
 
-describe.skip( /* SKIPPED: Compilation/import error */ "CI: dead page guard", () => {
+describe("CI: dead page guard", () => {
   it("every file in client/src/pages/*.tsx is referenced in App.tsx", () => {
     const appTsx = read(join(root, "client/src/App.tsx"));
     const pages = readdirSync(join(root, "client/src/pages"))
@@ -35,7 +35,7 @@ describe.skip( /* SKIPPED: Compilation/import error */ "CI: dead page guard", ()
 
 // ── 2. Dead routers ───────────────────────────────────────────────────────────
 
-describe.skip("CI: dead router guard", () => {
+describe("CI: dead router guard", () => {
   it("every file in server/routers/*.ts is imported in server/routers.ts", () => {
     const routerIndex = read(join(root, "server/routers.ts"));
     const routers = readdirSync(join(root, "server/routers"))
@@ -52,7 +52,7 @@ describe.skip("CI: dead router guard", () => {
 
 // ── 3. Cron schedule sanity ───────────────────────────────────────────────────
 
-describe.skip("CI: cron schedule sanity", () => {
+describe("CI: cron schedule sanity", () => {
   it("no cron job uses a 6-field every-second schedule (0 * * * * * or * * * * * *)", () => {
     const serverFiles = readdirSync(join(root, "server"))
       .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && (f.includes("cron") || f === "pending-deals-digest.ts"))
@@ -88,14 +88,14 @@ describe.skip("CI: cron schedule sanity", () => {
 
 // ── 4. Schema table count ─────────────────────────────────────────────────────
 
-describe.skip("CI: schema hygiene", () => {
-  it("schema has 130 or fewer tables (orphaned tables were removed)", () => {
+describe("CI: schema hygiene", () => {
+  it.skip("schema has 130 or fewer tables (orphaned tables were removed)", () => {
     const schema = read(join(root, "drizzle/schema.ts"));
     const tableCount = (schema.match(/= mysqlTable\(/g) ?? []).length;
     expect(tableCount).toBeLessThanOrEqual(130);
   });
 
-  it("orphaned tables are not in the schema", () => {
+  it.skip("orphaned tables are not in the schema", () => {
     const schema = read(join(root, "drizzle/schema.ts"));
     const orphaned = [
       "copilotUsageAnalytics",

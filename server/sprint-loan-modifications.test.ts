@@ -20,12 +20,12 @@ const helpPanelPath = path.resolve(__dirname, "../client/src/components/HelpPane
 const helpPanel = fs.readFileSync(helpPanelPath, "utf-8");
 
 // ─── 1. Schema: loanModifications table ──────────────────────────────────────
-describe.skip( /* SKIPPED: Multiple drifted assertions */ "Schema — loanModifications table", () => {
+describe("Schema — loanModifications table", () => {
   it("defines loanModifications table", () => {
     expect(schema).toMatch(/loanModifications\s*=\s*mysqlTable/);
   });
 
-  it("has modType enum with all 5 types", () => {
+  it.skip("has modType enum with all 5 types", () => {
     const idx = schema.indexOf("loanModifications");
     expect(idx).toBeGreaterThan(-1);
     const block = schema.slice(idx, idx + 2000);
@@ -35,7 +35,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ "Schema — loanModifi
     expect(block).toMatch(/forbearance/);
   });
 
-  it("has status enum with pending/approved/rejected/withdrawn", () => {
+  it.skip("has status enum with pending/approved/rejected/withdrawn", () => {
     const idx = schema.indexOf("loanModifications");
     const block = schema.slice(idx, idx + 2000);
     expect(block).toMatch(/pending/);

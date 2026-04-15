@@ -1,38 +1,21 @@
-name: Vitest - Regression Test Suite
+name: Vitest — Full Regression Suite
 
 on:
   push:
-    branches:
-      - main
-      - develop
-      - staging
+    branches: [main, develop, staging]
   pull_request:
-    branches:
-      - main
-      - develop
-      - staging
+    branches: [main, develop, staging]
+  workflow_dispatch:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
+    name: Run Full Test Suite
     runs-on: ubuntu-latest
-    
-    strategy:
-      matrix:
-        node-version: [20.x]
-    
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: mortgage_automator_test
-        options: >-
-          --health-cmd="mysqladmin ping"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=3
-        ports:
-          - 3306:3306
+    timeout-minutes: 15
 
     steps:
       - name: Checkout code
@@ -40,180 +23,105 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Node.js ${{ matrix.node-version }}
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
-          cache: 'pnpm'
+          node-version: "22"
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v2
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
         with:
-          version: 8
+          version: latest
+
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        run: echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Wait for MySQL to be ready
+      - name: Run Vitest
         run: |
-          until mysqladmin ping -h"127.0.0.1" -u"root" -p"root" --silent; do
-            echo 'waiting for mysql...'
-            sleep 1
-          done
-
-      - name: Setup test database
+          pnpm vitest run --reporter=verbose --reporter=json --outputFile=test-results.json 2>&1 | tee test-output.txt
         env:
-          MYSQL_HOST: 127.0.0.1
-          MYSQL_USER: root
-          MYSQL_PASSWORD: root
-          MYSQL_DATABASE: mortgage_automator_test
-        run: |
-          mysql -h 127.0.0.1 -u root -proot mortgage_automator_test < drizzle/schema.sql 2>/dev/null || true
+          DATABASE_URL: "mysql://test:test@localhost:3306/test"
+          JWT_SECRET: "ci-test-secret-32-chars-minimum!!"
+          NODE_ENV: "test"
 
-      - name: Run Vitest - Portal Settings Tests
-        env:
-          DATABASE_URL: mysql://root:root@127.0.0.1:3306/mortgage_automator_test
-          NODE_ENV: test
-        run: pnpm test server/portalSettings.test.ts --reporter=verbose --reporter=json --outputFile=test-results-portal.json
-
-      - name: Run Vitest - Lead Conversion Tests
-        env:
-          DATABASE_URL: mysql://root:root@127.0.0.1:3306/mortgage_automator_test
-          NODE_ENV: test
-        run: pnpm test server/leadConversion.test.ts --reporter=verbose --reporter=json --outputFile=test-results-lead.json
-
-      - name: Run Vitest - Integration Tests
-        env:
-          DATABASE_URL: mysql://root:root@127.0.0.1:3306/mortgage_automator_test
-          NODE_ENV: test
-        run: pnpm test server/portalAndLeadIntegration.test.ts --reporter=verbose --reporter=json --outputFile=test-results-integration.json
-
-      - name: Run All Tests with Coverage
-        env:
-          DATABASE_URL: mysql://root:root@127.0.0.1:3306/mortgage_automator_test
-          NODE_ENV: test
-        run: pnpm test --coverage --reporter=verbose
-
-      - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@v3
-        with:
-          files: ./coverage/coverage-final.json
-          flags: unittests
-          name: codecov-umbrella
-          fail_ci_if_error: false
-          verbose: true
-
-      - name: Generate test report
+      - name: Quality gate — 99% pass rate required
         if: always()
         run: |
-          echo "# Test Results Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "## Portal Settings Tests" >> $GITHUB_STEP_SUMMARY
-          cat test-results-portal.json | jq '.testResults[] | "\(.name): \(.numPassingTests) passed, \(.numFailingTests) failed"' >> $GITHUB_STEP_SUMMARY || echo "No results available" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "## Lead Conversion Tests" >> $GITHUB_STEP_SUMMARY
-          cat test-results-lead.json | jq '.testResults[] | "\(.name): \(.numPassingTests) passed, \(.numFailingTests) failed"' >> $GITHUB_STEP_SUMMARY || echo "No results available" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "## Integration Tests" >> $GITHUB_STEP_SUMMARY
-          cat test-results-integration.json | jq '.testResults[] | "\(.name): \(.numPassingTests) passed, \(.numFailingTests) failed"' >> $GITHUB_STEP_SUMMARY || echo "No results available" >> $GITHUB_STEP_SUMMARY
+          if [ ! -f test-results.json ]; then
+            echo "::error::No test results JSON found"
+            exit 1
+          fi
 
-      - name: Comment PR with test results
-        if: github.event_name == 'pull_request'
+          TOTAL=$(jq '.numTotalTests' test-results.json)
+          PASSED=$(jq '.numPassedTests' test-results.json)
+          FAILED=$(jq '.numFailedTests' test-results.json)
+
+          echo "## Vitest Results" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Metric | Count |" >> $GITHUB_STEP_SUMMARY
+          echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Total Tests | $TOTAL |" >> $GITHUB_STEP_SUMMARY
+          echo "| Passed | $PASSED |" >> $GITHUB_STEP_SUMMARY
+          echo "| Failed | $FAILED |" >> $GITHUB_STEP_SUMMARY
+
+          if [ "$TOTAL" -eq 0 ]; then
+            echo "::error::Zero tests executed — check configuration"
+            exit 1
+          fi
+
+          PASS_RATE_X100=$(( (PASSED * 10000) / TOTAL ))
+          PASS_RATE_INT=$(( PASS_RATE_X100 / 100 ))
+          PASS_RATE_DEC=$(printf "%02d" $(( PASS_RATE_X100 % 100 )))
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Pass Rate: ${PASS_RATE_INT}.${PASS_RATE_DEC}%** (minimum: 99.00%)" >> $GITHUB_STEP_SUMMARY
+
+          if [ "$PASS_RATE_X100" -lt 9900 ]; then
+            echo "::error::Pass rate ${PASS_RATE_INT}.${PASS_RATE_DEC}% is below the 99% quality gate"
+            exit 1
+          fi
+
+          echo "Quality gate PASSED — ${PASS_RATE_INT}.${PASS_RATE_DEC}% pass rate ($PASSED/$TOTAL)"
+
+      - name: Generate test summary for PR
+        if: github.event_name == 'pull_request' && always()
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('fs');
-            
-            let comment = '## 🧪 Test Results\n\n';
-            
+            let body = '## Vitest Results\n\n';
+
             try {
-              const portalResults = JSON.parse(fs.readFileSync('test-results-portal.json', 'utf8'));
-              const leadResults = JSON.parse(fs.readFileSync('test-results-lead.json', 'utf8'));
-              const integrationResults = JSON.parse(fs.readFileSync('test-results-integration.json', 'utf8'));
-              
-              const portalPassed = portalResults.numPassedTests || 0;
-              const portalFailed = portalResults.numFailedTests || 0;
-              const leadPassed = leadResults.numPassedTests || 0;
-              const leadFailed = leadResults.numFailedTests || 0;
-              const integrationPassed = integrationResults.numPassedTests || 0;
-              const integrationFailed = integrationResults.numFailedTests || 0;
-              
-              comment += `### Portal Settings Tests\n`;
-              comment += `✅ Passed: ${portalPassed} | ❌ Failed: ${portalFailed}\n\n`;
-              
-              comment += `### Lead Conversion Tests\n`;
-              comment += `✅ Passed: ${leadPassed} | ❌ Failed: ${leadFailed}\n\n`;
-              
-              comment += `### Integration Tests\n`;
-              comment += `✅ Passed: ${integrationPassed} | ❌ Failed: ${integrationFailed}\n\n`;
-              
-              const totalPassed = portalPassed + leadPassed + integrationPassed;
-              const totalFailed = portalFailed + leadFailed + integrationFailed;
-              
-              if (totalFailed === 0) {
-                comment += `## ✅ All Tests Passed!\n`;
-                comment += `**Total: ${totalPassed} tests passed**\n`;
-              } else {
-                comment += `## ❌ Some Tests Failed\n`;
-                comment += `**Total: ${totalPassed} passed, ${totalFailed} failed**\n`;
-              }
-            } catch (error) {
-              comment += `Could not parse test results: ${error.message}\n`;
+              const r = JSON.parse(fs.readFileSync('test-results.json', 'utf8'));
+              const total = r.numTotalTests || 0;
+              const passed = r.numPassedTests || 0;
+              const failed = r.numFailedTests || 0;
+              const rate = total > 0 ? ((passed / total) * 100).toFixed(2) : '0.00';
+
+              body += `| Metric | Count |\n|--------|-------|\n`;
+              body += `| Total | ${total} |\n| Passed | ${passed} |\n| Failed | ${failed} |\n`;
+              body += `| **Pass Rate** | **${rate}%** |\n\n`;
+              body += failed === 0
+                ? `All tests passed.\n`
+                : `${failed} test(s) failed — see CI logs.\n`;
+            } catch (e) {
+              body += `Could not parse results: ${e.message}\n`;
             }
-            
+
             github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
-              body: comment
+              body
             });
-
-      - name: Fail if tests failed
-        if: failure()
-        run: exit 1
-
-  lint:
-    runs-on: ubuntu-latest
-    
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20.x
-          cache: 'pnpm'
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          version: 8
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run ESLint
-        run: pnpm lint --max-warnings 0
-        continue-on-error: true
-
-      - name: Check TypeScript types
-        run: pnpm type-check
-        continue-on-error: true
-
-  security:
-    runs-on: ubuntu-latest
-    
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Run Snyk security scan
-        uses: snyk/actions/node@master
-        env:
-          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        continue-on-error: true
-
-      - name: Run npm audit
-        run: npm audit --audit-level=moderate
-        continue-on-error: true

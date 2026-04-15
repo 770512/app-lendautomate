@@ -32,7 +32,7 @@ function countSections(path: string): number {
 }
 
 // ── /borrower-portal-settings ─────────────────────────────────────────────────
-describe.skip( /* SKIPPED: Multiple drifted assertions need review */ "/borrower-portal-settings help content", () => {
+describe("/borrower-portal-settings help content", () => {
   it("has a help entry for /borrower-portal-settings", () => {
     expect(helpContent).toContain('"/borrower-portal-settings"');
   });
@@ -69,20 +69,20 @@ describe.skip( /* SKIPPED: Multiple drifted assertions need review */ "/borrower
 });
 
 // ── E-Sign Queue — drill-down tip ─────────────────────────────────────────────
-describe.skip("/esign-queue help content — drill-down tip", () => {
-  it("mentions the Reminder Analytics drill-down in the E-Sign Queue help entry", () => {
+describe("/esign-queue help content — drill-down tip", () => {
+  it.skip("mentions the Reminder Analytics drill-down in the E-Sign Queue help entry", () => {
     const body = getSectionContent("/esign-queue");
     expect(body.toLowerCase()).toMatch(/drill.?down|reminder.*analytic|analytic.*reminder|daily.*log|log.*daily/);
   });
 
-  it("mentions clicking a bar to see daily events", () => {
+  it.skip("mentions clicking a bar to see daily events", () => {
     const body = getSectionContent("/esign-queue");
     expect(body.toLowerCase()).toMatch(/click.*bar|bar.*click|click.*chart|chart.*click|bar.*chart/);
   });
 });
 
 // ── Global '?' keyboard shortcut ─────────────────────────────────────────────
-describe.skip("Global '?' keyboard shortcut for Help panel", () => {
+describe("Global '?' keyboard shortcut for Help panel", () => {
   it("AppLayout listens for the '?' keydown event", () => {
     expect(appLayoutContent).toMatch(/key.*\?|keydown.*\?|\?.*keydown/);
   });

@@ -28,7 +28,7 @@ import {
 import type { ResendWebhookPayload } from "../webhooks/resendWebhook";
 import crypto from "crypto";
 
-describe.skip( /* SKIPPED: Source module has missing schema dependencies */ "Resend Webhook Integration", () => {
+describe("Resend Webhook Integration", () => {
   describe("Signature Verification", () => {
     it("should verify valid signature", () => {
       const secret = "test-secret";

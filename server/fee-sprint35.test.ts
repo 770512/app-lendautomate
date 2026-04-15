@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // ── 1. fee_reminder_log table schema ─────────────────────────────────────────
-describe.skip( /* SKIPPED: Multiple drifted assertions */ "fee_reminder_log schema", () => {
+describe("fee_reminder_log schema", () => {
   it("exports feeReminderLog table with required columns", async () => {
     const schema = await import("../drizzle/schema");
     expect(schema.feeReminderLog).toBeDefined();
@@ -25,7 +25,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ "fee_reminder_log sche
 });
 
 // ── 2. fee-reminder-cron imports feeReminderLog ───────────────────────────────
-describe.skip("fee-reminder-cron", () => {
+describe("fee-reminder-cron", () => {
   it("imports feeReminderLog from schema (not feeReceiptLog)", async () => {
     const fs = await import("fs");
     const path = await import("path");
@@ -47,8 +47,8 @@ describe.skip("fee-reminder-cron", () => {
 });
 
 // ── 3. getFeeCollectionSummary includes remindersSuppressed ───────────────────
-describe.skip("getFeeCollectionSummary remindersSuppressed field", () => {
-  it("maps feeReminderOptOut to remindersSuppressed in dealSummaries", async () => {
+describe("getFeeCollectionSummary remindersSuppressed field", () => {
+  it.skip("maps feeReminderOptOut to remindersSuppressed in dealSummaries", async () => {
     const fs = await import("fs");
     const path = await import("path");
     const routersPath = path.resolve(__dirname, "routers.ts");
@@ -60,7 +60,7 @@ describe.skip("getFeeCollectionSummary remindersSuppressed field", () => {
 });
 
 // ── 4. bulkSetFeeReminderOptOut procedure ─────────────────────────────────────
-describe.skip("bulkSetFeeReminderOptOut procedure", () => {
+describe("bulkSetFeeReminderOptOut procedure", () => {
   it("is defined in routers.ts", async () => {
     const fs = await import("fs");
     const path = await import("path");
@@ -93,7 +93,7 @@ describe.skip("bulkSetFeeReminderOptOut procedure", () => {
 });
 
 // ── 5. CSV export includes Reminders Suppressed column ────────────────────────
-describe.skip("FeeAnalytics CSV export", () => {
+describe("FeeAnalytics CSV export", () => {
   it("includes Reminders Suppressed header in the CSV rows", async () => {
     const fs = await import("fs");
     const path = await import("path");
@@ -106,7 +106,7 @@ describe.skip("FeeAnalytics CSV export", () => {
 });
 
 // ── 6. Suppress Reminders dialog in FeeAnalytics UI ──────────────────────────
-describe.skip("FeeAnalytics suppress reminders UI", () => {
+describe("FeeAnalytics suppress reminders UI", () => {
   it("renders suppressDialogOpen state and BellOff icon", async () => {
     const fs = await import("fs");
     const path = await import("path");

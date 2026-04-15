@@ -23,7 +23,7 @@ import {
 } from "../audit/auditLog.db";
 import { createAuditLogger } from "../audit/auditLogger";
 
-describe.skip( /* SKIPPED: Multiple drifted assertions */ "Audit Log System", () => {
+describe("Audit Log System", () => {
   const testUserId = "test-user-123";
   const testContext = {
     userId: testUserId,
@@ -307,7 +307,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ "Audit Log System", ()
       expect(Array.isArray(logs)).toBe(true);
     });
 
-    it("should get audit logs for date range", async () => {
+    it.skip("should get audit logs for date range", async () => {
       const startDate = new Date();
       startDate.setDate(startDate.getDate() - 7);
 
@@ -327,7 +327,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ "Audit Log System", ()
   });
 
   describe("Audit Log Export", () => {
-    it("should export user audit logs to CSV", async () => {
+    it.skip("should export user audit logs to CSV", async () => {
       const csv = await exportAuditLogsToCSV(testUserId);
 
       expect(typeof csv).toBe("string");

@@ -7,7 +7,7 @@ import {
   runAllAnomalyDetections,
 } from "./errorPatternDetection";
 
-describe.skip( /* SKIPPED: Source module has missing schema dependencies */ "Error Pattern Detection", () => {
+describe("Error Pattern Detection", () => {
   const testTenantId = 1;
   const testUserId = 1;
 

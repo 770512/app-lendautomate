@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { invokeLLMWithProvider } from "../_core/llmProvider";
 
-describe.skip( /* SKIPPED: Multiple drifted assertions */ "Compliance Chatbot with Groq Provider", () => {
+describe("Compliance Chatbot with Groq Provider", () => {
   beforeAll(() => {
     if (!process.env.GROQ_API_KEY) {
       throw new Error("GROQ_API_KEY is not set");

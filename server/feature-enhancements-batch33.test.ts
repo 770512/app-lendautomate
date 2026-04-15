@@ -22,7 +22,7 @@ const schedCronTs = readFile("server/scheduled-reengagement-cron.ts");
 const schemaTs    = readFile("drizzle/schema.ts");
 
 // ─── F1: Payment request email preview ──────────────────────────────────────
-describe.skip( /* SKIPPED: Multiple drifted assertions */ "F1: previewPaymentRequestEmail procedure", () => {
+describe("F1: previewPaymentRequestEmail procedure", () => {
   it("F1-1: procedure exists in borrower.ts", () => {
     expect(borrowerTs).toContain("previewPaymentRequestEmail:");
   });
@@ -39,7 +39,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ "F1: previewPaymentReq
     expect(block).toContain("borrowerPaymentRequests");
   });
 
-  it("F1-4: fetches branding for company name and logo", () => {
+  it.skip("F1-4: fetches branding for company name and logo", () => {
     const block = sliceFrom(borrowerTs, "previewPaymentRequestEmail:", 1600);
     // SKIPPED: assertion drifted from source
     // expect(block).toContain("borrowerPortalBranding");

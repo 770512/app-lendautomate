@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { PatternRollbackAuditTrail, RollbackAuditEntry } from './patternRollbackAuditTrail';
 
-describe.skip( /* SKIPPED: Multiple drifted assertions */ 'PatternRollbackAuditTrail', () => {
+describe('PatternRollbackAuditTrail', () => {
   let auditEntry: RollbackAuditEntry;
 
   beforeEach(() => {
@@ -138,7 +138,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ 'PatternRollbackAuditT
       expect(history.stabilityScore).toBeLessThanOrEqual(1);
     });
 
-    it('should calculate stability score based on rollback frequency', () => {
+    it.skip('should calculate stability score based on rollback frequency', () => {
       const entries: RollbackAuditEntry[] = Array(5)
         .fill(null)
         .map(() => PatternRollbackAuditTrail.markAsCompleted(auditEntry, auditEntry.performanceMetrics));

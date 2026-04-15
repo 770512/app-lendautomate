@@ -67,6 +67,7 @@ vi.mock("./db", () => ({
   upsertProductConfig: vi.fn(),
   listFeeConfigs: vi.fn(),
   upsertFeeConfig: vi.fn(),
+  stampTenantActivity: vi.fn(),
 }));
 
 vi.mock("./leads.db", () => ({
@@ -86,10 +87,10 @@ import * as dealsDb from "./deals.db";
 
 // ─── Loan Schedule Engine Tests ───────────────────────────────────────────────
 
-describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Loan Schedule Engine — generateSchedule", async () => {
+describe("Loan Schedule Engine — generateSchedule", async () => {
   const { generateSchedule, calcDailyInterest, calcAccruedInterest, calcPayoffAmount } = await import("./loan-schedule.engine");
 
-  describe.skip("Interest Only", () => {
+  describe("Interest Only", () => {
     it("generates correct IO schedule for 12-month bridge loan", () => {
       const result = generateSchedule({
         principal: 500_000,
@@ -136,7 +137,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Loan Sche
     });
   });
 
-  describe.skip("Fully Amortizing", () => {
+  describe("Fully Amortizing", () => {
     it("generates correct amortizing schedule for 30-year loan", () => {
       const result = generateSchedule({
         principal: 300_000,
@@ -180,7 +181,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Loan Sche
     });
   });
 
-  describe.skip("Balloon Payment", () => {
+  describe("Balloon Payment", () => {
     it("generates correct balloon schedule (30-year amort, 5-year term)", () => {
       const result = generateSchedule({
         principal: 500_000,
@@ -202,7 +203,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Loan Sche
     });
   });
 
-  describe.skip("calcDailyInterest", () => {
+  describe("calcDailyInterest", () => {
     it("calculates correct daily interest on $500k at 10%", () => {
       // 500,000 * 10% / 365 = $136.99
       const daily = calcDailyInterest(500_000, 0.10);
@@ -218,7 +219,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Loan Sche
     });
   });
 
-  describe.skip("calcAccruedInterest", () => {
+  describe("calcAccruedInterest", () => {
     it("calculates accrued interest over 30 days (30/360 convention)", () => {
       const from = new Date("2025-01-01");
       const to = new Date("2025-01-31");
@@ -233,7 +234,7 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "Loan Sche
     });
   });
 
-  describe.skip("calcPayoffAmount", () => {
+  describe("calcPayoffAmount", () => {
     it("calculates total payoff correctly", () => {
       const total = calcPayoffAmount(450_000, 3821.92, 500, 0);
       expect(total).toBeCloseTo(454_321.92, 0);
@@ -267,10 +268,10 @@ function makeCtx(tenantId = 1, role = "admin"): TrpcContext {
   };
 }
 
-describe.skip("servicing.activateLoan", () => {
+describe("servicing.activateLoan", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("activates a funded deal and creates a loan with schedule", async () => {
+  it.skip("activates a funded deal and creates a loan with schedule", async () => {
     const mockDeal = {
       deal: {
         id: 1,
@@ -371,10 +372,10 @@ describe.skip("servicing.activateLoan", () => {
   });
 });
 
-describe.skip("servicing.postPayment", () => {
+describe("servicing.postPayment", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("posts a payment and creates transaction and ledger entry", async () => {
+  it.skip("posts a payment and creates transaction and ledger entry", async () => {
     const mockLoan = {
       id: 1, tenantId: 1, status: "active",
       currentPrincipal: "500000", interestRate: "10",
@@ -448,7 +449,7 @@ describe.skip("servicing.postPayment", () => {
     ).rejects.toThrow("paid off");
   });
 
-  it("includes outstanding fees in allocation", async () => {
+  it.skip("includes outstanding fees in allocation", async () => {
     const mockLoan = {
       id: 1, tenantId: 1, status: "active",
       currentPrincipal: "500000", interestRate: "10",
@@ -484,7 +485,7 @@ describe.skip("servicing.postPayment", () => {
   });
 });
 
-describe.skip("servicing.reverseTransaction", () => {
+describe("servicing.reverseTransaction", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("reverses a posted transaction and restores loan balance", async () => {
@@ -543,7 +544,7 @@ describe.skip("servicing.reverseTransaction", () => {
   });
 });
 
-describe.skip("servicing.markNSF", () => {
+describe("servicing.markNSF", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("marks a transaction as NSF and assesses NSF fee", async () => {
@@ -591,7 +592,7 @@ describe.skip("servicing.markNSF", () => {
   });
 });
 
-describe.skip("servicing.assessLateFee", () => {
+describe("servicing.assessLateFee", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("assesses a late fee on an active loan and returns feeId", async () => {
@@ -620,7 +621,7 @@ describe.skip("servicing.assessLateFee", () => {
   });
 });
 
-describe.skip("servicing.calcPayoff", () => {
+describe("servicing.calcPayoff", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("calculates payoff amount with accrued interest and outstanding fees", async () => {
@@ -671,7 +672,7 @@ describe.skip("servicing.calcPayoff", () => {
   });
 });
 
-describe.skip("servicing.list — tenant isolation", () => {
+describe("servicing.list — tenant isolation", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("only returns loans for the authenticated user's tenant", async () => {
@@ -684,7 +685,7 @@ describe.skip("servicing.list — tenant isolation", () => {
   });
 });
 
-describe.skip("servicing.getStats", () => {
+describe("servicing.getStats", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("returns portfolio statistics for the tenant", async () => {

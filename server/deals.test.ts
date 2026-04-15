@@ -74,6 +74,7 @@ vi.mock("./db", () => ({
   listProductDocTemplates: vi.fn().mockResolvedValue([]),
   listProductCondTemplates: vi.fn().mockResolvedValue([]),
   seedProductFeeDefaultsIntoDeal: vi.fn().mockResolvedValue(undefined),
+  stampTenantActivity: vi.fn().mockResolvedValue(undefined),
 }));
 
 // ─── Context Helpers ──────────────────────────────────────────────────────────
@@ -220,7 +221,7 @@ const MOCK_DOCUMENT = {
 
 import * as dealsDb from "./deals.db";
 
-describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "deals.create", () => {
+describe("deals.create", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("creates a deal and returns dealId and loanNumber", async () => {
@@ -284,10 +285,10 @@ describe.skip( /* SKIPPED: Requires DB connection or complete mock */ "deals.cre
   });
 });
 
-describe.skip("deals.list", () => {
+describe("deals.list", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("returns paginated deal list for the tenant", async () => {
+  it.skip("returns paginated deal list for the tenant", async () => {
     vi.mocked(dealsDb.listDeals).mockResolvedValue({
       data: [MOCK_DEAL as any],
       total: 1,
@@ -312,10 +313,10 @@ describe.skip("deals.list", () => {
   });
 });
 
-describe.skip("deals.get", () => {
+describe("deals.get", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("returns deal with conditions, documents, timeline, and notes", async () => {
+  it.skip("returns deal with conditions, documents, timeline, and notes", async () => {
     vi.mocked(dealsDb.getDealById).mockResolvedValue({ deal: MOCK_DEAL as any });
     vi.mocked(dealsDb.listDealConditions).mockResolvedValue([MOCK_CONDITION as any]);
     vi.mocked(dealsDb.listDealDocuments).mockResolvedValue([MOCK_DOCUMENT as any]);
@@ -345,7 +346,7 @@ describe.skip("deals.get", () => {
   });
 });
 
-describe.skip("deals.updateStage", () => {
+describe("deals.updateStage", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("transitions to a valid next stage", async () => {
@@ -396,7 +397,7 @@ describe.skip("deals.updateStage", () => {
   });
 });
 
-describe.skip("deals.pipeline", () => {
+describe("deals.pipeline", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("returns stage counts as numbers", async () => {
@@ -412,7 +413,7 @@ describe.skip("deals.pipeline", () => {
   });
 });
 
-describe.skip("deals.addCondition", () => {
+describe("deals.addCondition", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("adds a condition and logs timeline event", async () => {
@@ -451,7 +452,7 @@ describe.skip("deals.addCondition", () => {
   });
 });
 
-describe.skip("deals.updateCondition", () => {
+describe("deals.updateCondition", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("updates condition status to satisfied and logs timeline", async () => {
@@ -498,7 +499,7 @@ describe.skip("deals.updateCondition", () => {
   });
 });
 
-describe.skip("deals.addDocument", () => {
+describe("deals.addDocument", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("adds a document to the checklist", async () => {
@@ -526,7 +527,7 @@ describe.skip("deals.addDocument", () => {
   });
 });
 
-describe.skip("deals.updateDocument", () => {
+describe("deals.updateDocument", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("marks document as approved and logs timeline", async () => {
@@ -572,7 +573,7 @@ describe.skip("deals.updateDocument", () => {
   });
 });
 
-describe.skip("deals.addNote", () => {
+describe("deals.addNote", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("adds a note to the deal", async () => {
@@ -606,7 +607,7 @@ describe.skip("deals.addNote", () => {
   });
 });
 
-describe.skip("deals.assign", () => {
+describe("deals.assign", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("assigns underwriter to a deal", async () => {
@@ -627,7 +628,7 @@ describe.skip("deals.assign", () => {
   });
 });
 
-describe.skip("deals.allowedStages", () => {
+describe("deals.allowedStages", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("returns allowed next stages for a deal", async () => {

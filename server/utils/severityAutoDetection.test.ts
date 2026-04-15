@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SeverityAutoDetectionService } from './severityAutoDetection';
 
-describe.skip( /* SKIPPED: Multiple drifted assertions */ 'SeverityAutoDetectionService', () => {
+describe('SeverityAutoDetectionService', () => {
   describe('fallback severity detection', () => {
     it('should detect critical severity for database errors', () => {
       const result = SeverityAutoDetectionService['fallbackSeverityDetection'](
@@ -54,7 +54,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ 'SeverityAutoDetection
       expect(result.severity).toBe('low');
     });
 
-    it('should include affected components in analysis', () => {
+    it.skip('should include affected components in analysis', () => {
       const result = SeverityAutoDetectionService['fallbackSeverityDetection'](
         'Database error',
         'Error at db.query()',

@@ -6848,3 +6848,234 @@ export const alertTemplates = mysqlTable("alert_templates", {
 ]);
 export type AlertTemplate = typeof alertTemplates.$inferSelect;
 export type InsertAlertTemplate = typeof alertTemplates.$inferInsert;
+
+
+// ─── API Rate Limiting & Usage Tables ─────────────────────────────────────────
+
+export const apiUsageLogs = mysqlTable("api_usage_logs", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  userId: int("userId").references(() => users.id, { onDelete: "set null" }),
+  endpoint: varchar("endpoint", { length: 500 }).notNull(),
+  method: varchar("method", { length: 10 }).notNull(),
+  statusCode: int("statusCode"),
+  responseTime: int("responseTime"),
+  requestSize: int("requestSize"),
+  responseSize: int("responseSize"),
+  ipAddress: varchar("ipAddress", { length: 45 }),
+  userAgent: varchar("userAgent", { length: 500 }),
+  timestamp: timestamp("timestamp").defaultNow().notNull(),
+}, (t) => [
+  index("idx_apiUsageLogs_tenantId_timestamp").on(t.tenantId, t.timestamp),
+  index("idx_apiUsageLogs_tenantId_statusCode").on(t.tenantId, t.statusCode),
+]);
+export type ApiUsageLog = typeof apiUsageLogs.$inferSelect;
+export type InsertApiUsageLog = typeof apiUsageLogs.$inferInsert;
+
+export const apiQuotas = mysqlTable("api_quotas", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  planType: varchar("planType", { length: 50 }).notNull().default("free"),
+  requestsPerDay: int("requestsPerDay").notNull().default(1000),
+  requestsPerMonth: int("requestsPerMonth").notNull().default(30000),
+  concurrentRequests: int("concurrentRequests").notNull().default(10),
+  storageGBPerMonth: int("storageGBPerMonth").notNull().default(5),
+  customIntegrationsAllowed: int("customIntegrationsAllowed").notNull().default(0),
+  advancedReportingEnabled: boolean("advancedReportingEnabled").notNull().default(false),
+  prioritySupportEnabled: boolean("prioritySupportEnabled").notNull().default(false),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  uniqueIndex("idx_apiQuotas_tenantId").on(t.tenantId),
+]);
+export type ApiQuota = typeof apiQuotas.$inferSelect;
+export type InsertApiQuota = typeof apiQuotas.$inferInsert;
+
+export const apiQuotaUsage = mysqlTable("api_quota_usage", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  date: varchar("date", { length: 10 }).notNull(),
+  requestsUsed: int("requestsUsed").notNull().default(0),
+  errorCount: int("errorCount").notNull().default(0),
+  averageResponseTime: int("averageResponseTime").default(0),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  uniqueIndex("idx_apiQuotaUsage_tenantId_date").on(t.tenantId, t.date),
+]);
+export type ApiQuotaUsage = typeof apiQuotaUsage.$inferSelect;
+export type InsertApiQuotaUsage = typeof apiQuotaUsage.$inferInsert;
+
+export const apiQuotaUsageMonthly = mysqlTable("api_quota_usage_monthly", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  year: int("year").notNull(),
+  month: int("month").notNull(),
+  totalRequests: int("totalRequests").notNull().default(0),
+  totalErrors: int("totalErrors").notNull().default(0),
+  averageResponseTime: int("averageResponseTime").default(0),
+  peakConcurrency: int("peakConcurrency").default(0),
+  storageUsedGB: decimal("storageUsedGB", { precision: 10, scale: 2 }).default("0"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  uniqueIndex("idx_apiQuotaUsageMonthly_tenantId_year_month").on(t.tenantId, t.year, t.month),
+]);
+export type ApiQuotaUsageMonthly = typeof apiQuotaUsageMonthly.$inferSelect;
+export type InsertApiQuotaUsageMonthly = typeof apiQuotaUsageMonthly.$inferInsert;
+
+export const rateLimitEvents = mysqlTable("rate_limit_events", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  userId: int("userId").references(() => users.id, { onDelete: "set null" }),
+  eventType: varchar("eventType", { length: 50 }).notNull(),
+  quotaType: varchar("quotaType", { length: 50 }).notNull(),
+  currentUsage: int("currentUsage").notNull().default(0),
+  quotaLimit: int("quotaLimit").notNull().default(0),
+  percentageUsed: decimal("percentageUsed", { precision: 5, scale: 2 }).default("0"),
+  timestamp: timestamp("timestamp").defaultNow().notNull(),
+}, (t) => [
+  index("idx_rateLimitEvents_tenantId_timestamp").on(t.tenantId, t.timestamp),
+  index("idx_rateLimitEvents_eventType").on(t.eventType),
+]);
+export type RateLimitEvent = typeof rateLimitEvents.$inferSelect;
+export type InsertRateLimitEvent = typeof rateLimitEvents.$inferInsert;
+
+export const pricingPlans = mysqlTable("pricing_plans", {
+  id: int("id").autoincrement().primaryKey(),
+  planType: varchar("planType", { length: 50 }).notNull(),
+  name: varchar("name", { length: 100 }).notNull(),
+  description: text("description"),
+  monthlyPrice: decimal("monthlyPrice", { precision: 10, scale: 2 }).notNull().default("0"),
+  annualPrice: decimal("annualPrice", { precision: 10, scale: 2 }).notNull().default("0"),
+  requestsPerDay: int("requestsPerDay").notNull().default(1000),
+  requestsPerMonth: int("requestsPerMonth").notNull().default(30000),
+  concurrentRequests: int("concurrentRequests").notNull().default(10),
+  storageGBPerMonth: int("storageGBPerMonth").notNull().default(5),
+  customIntegrationsAllowed: int("customIntegrationsAllowed").notNull().default(0),
+  advancedReportingEnabled: boolean("advancedReportingEnabled").notNull().default(false),
+  prioritySupportEnabled: boolean("prioritySupportEnabled").notNull().default(false),
+  isActive: boolean("isActive").notNull().default(true),
+  displayOrder: int("displayOrder").notNull().default(0),
+  features: longtext("features"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_pricingPlans_isActive").on(t.isActive),
+  uniqueIndex("idx_pricingPlans_planType").on(t.planType),
+]);
+export type PricingPlan = typeof pricingPlans.$inferSelect;
+export type InsertPricingPlan = typeof pricingPlans.$inferInsert;
+
+export const upgradeRecommendations = mysqlTable("upgrade_recommendations", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  currentPlan: varchar("currentPlan", { length: 50 }).notNull(),
+  recommendedPlan: varchar("recommendedPlan", { length: 50 }).notNull(),
+  reason: text("reason"),
+  triggerMetric: varchar("triggerMetric", { length: 100 }),
+  triggerValue: decimal("triggerValue", { precision: 10, scale: 2 }),
+  triggerThreshold: decimal("triggerThreshold", { precision: 10, scale: 2 }),
+  status: mysqlEnum("status", ["pending", "viewed", "accepted", "dismissed"]).notNull().default("pending"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_upgradeRecommendations_tenantId").on(t.tenantId),
+]);
+export type UpgradeRecommendation = typeof upgradeRecommendations.$inferSelect;
+export type InsertUpgradeRecommendation = typeof upgradeRecommendations.$inferInsert;
+
+// ─── Alert Module Tables ──────────────────────────────────────────────────────
+
+export const alertLogs = mysqlTable("alert_logs", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  alertType: varchar("alertType", { length: 100 }).notNull(),
+  severity: mysqlEnum("severity", ["low", "medium", "high", "critical"]).notNull().default("medium"),
+  metricName: varchar("metricName", { length: 100 }),
+  currentValue: decimal("currentValue", { precision: 15, scale: 4 }),
+  thresholdValue: decimal("thresholdValue", { precision: 15, scale: 4 }),
+  message: text("message"),
+  emailSent: boolean("emailSent").notNull().default(false),
+  acknowledged: boolean("acknowledged").notNull().default(false),
+  acknowledgedBy: int("acknowledgedBy").references(() => users.id, { onDelete: "set null" }),
+  acknowledgedAt: timestamp("acknowledgedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_alertLogs_tenantId_alertType").on(t.tenantId, t.alertType),
+  index("idx_alertLogs_tenantId_createdAt").on(t.tenantId, t.createdAt),
+]);
+export type AlertLog = typeof alertLogs.$inferSelect;
+export type InsertAlertLog = typeof alertLogs.$inferInsert;
+
+export const alertSuppressions = mysqlTable("alert_suppressions", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  alertType: varchar("alertType", { length: 100 }).notNull(),
+  startTime: timestamp("startTime").notNull(),
+  endTime: timestamp("endTime").notNull(),
+  reason: text("reason"),
+  createdBy: int("createdBy").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_alertSuppressions_tenantId_alertType").on(t.tenantId, t.alertType),
+  index("idx_alertSuppressions_timeRange").on(t.startTime, t.endTime),
+]);
+export type AlertSuppression = typeof alertSuppressions.$inferSelect;
+export type InsertAlertSuppression = typeof alertSuppressions.$inferInsert;
+
+export const alertNotifications = mysqlTable("alert_notifications", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  alertLogId: int("alertLogId").references(() => alertLogs.id, { onDelete: "cascade" }),
+  recipientEmail: varchar("recipientEmail", { length: 255 }).notNull(),
+  status: mysqlEnum("status", ["pending", "sent", "failed", "bounced"]).notNull().default("pending"),
+  attemptCount: int("attemptCount").notNull().default(0),
+  lastError: text("lastError"),
+  sentAt: timestamp("sentAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_alertNotifications_tenantId_status").on(t.tenantId, t.status),
+  index("idx_alertNotifications_alertLogId").on(t.alertLogId),
+]);
+export type AlertNotification = typeof alertNotifications.$inferSelect;
+export type InsertAlertNotification = typeof alertNotifications.$inferInsert;
+
+// ─── Notification Module Tables ───────────────────────────────────────────────
+
+export const notificationDeliveryLog = mysqlTable("notification_delivery_log", {
+  id: int("id").autoincrement().primaryKey(),
+  notificationId: int("notificationId").notNull().references(() => lenderNotifications.id, { onDelete: "cascade" }),
+  channel: varchar("channel", { length: 50 }).notNull(),
+  status: mysqlEnum("status", ["pending", "sent", "failed", "delivered", "bounced"]).notNull().default("pending"),
+  attemptCount: int("attemptCount").notNull().default(0),
+  lastError: text("lastError"),
+  nextRetryAt: timestamp("nextRetryAt"),
+  sentAt: timestamp("sentAt"),
+  deliveredAt: timestamp("deliveredAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_notificationDeliveryLog_notificationId").on(t.notificationId),
+  index("idx_notificationDeliveryLog_status_nextRetry").on(t.status, t.nextRetryAt),
+]);
+export type NotificationDeliveryLogEntry = typeof notificationDeliveryLog.$inferSelect;
+export type InsertNotificationDeliveryLogEntry = typeof notificationDeliveryLog.$inferInsert;
+
+export const notificationAuditLog = mysqlTable("notification_audit_log", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  notificationId: int("notificationId").references(() => lenderNotifications.id, { onDelete: "set null" }),
+  action: varchar("action", { length: 100 }).notNull(),
+  channel: varchar("channel", { length: 50 }),
+  status: varchar("status", { length: 50 }),
+  metadata: longtext("metadata"),
+  performedBy: int("performedBy").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_notificationAuditLog_tenantId_createdAt").on(t.tenantId, t.createdAt),
+  index("idx_notificationAuditLog_notificationId").on(t.notificationId),
+]);
+export type NotificationAuditLogEntry = typeof notificationAuditLog.$inferSelect;
+export type InsertNotificationAuditLogEntry = typeof notificationAuditLog.$inferInsert;

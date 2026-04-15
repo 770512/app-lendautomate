@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // ─── 1. Custom Extension Amount Selector ─────────────────────────────────────
 
-describe.skip( /* SKIPPED: Multiple drifted assertions */ "Custom Extension Amount Selector", () => {
+describe("Custom Extension Amount Selector", () => {
   it("should accept any positive integer as extension days", () => {
     const validateExtensionDays = (days: number) => {
       if (!Number.isInteger(days) || days < 1 || days > 365) {
@@ -43,7 +43,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ "Custom Extension Amou
     expect(() => validateExtensionDays(1.5)).toThrow();
   });
 
-  it("should compute new expiresAt correctly for preset values", () => {
+  it.skip("should compute new expiresAt correctly for preset values", () => {
     const computeNewExpiry = (currentExpiry: Date | null, extensionDays: number): Date => {
       const base = currentExpiry && currentExpiry > new Date() ? currentExpiry : new Date();
       return new Date(base.getTime() + extensionDays * 24 * 60 * 60 * 1000);

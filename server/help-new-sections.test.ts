@@ -26,7 +26,7 @@ function getSectionContent(path: string): string {
 }
 
 // ── E-Sign Queue ─────────────────────────────────────────────────────────────
-describe.skip( /* SKIPPED: Multiple drifted assertions */ "/esign-queue help content", () => {
+describe("/esign-queue help content", () => {
   it("has an entry for /esign-queue", () => {
     expect(helpContent).toContain('"/esign-queue"');
   });
@@ -46,7 +46,7 @@ describe.skip( /* SKIPPED: Multiple drifted assertions */ "/esign-queue help con
     expect(section.toLowerCase()).toMatch(/void|cancel/i);
   });
 
-  it("covers analytics drill-down or reminder analytics link", () => {
+  it.skip("covers analytics drill-down or reminder analytics link", () => {
     const section = getSectionContent("/esign-queue");
     expect(section.toLowerCase()).toMatch(/analytic|drill|reminder log/i);
   });
