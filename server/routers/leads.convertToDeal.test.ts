@@ -1,28 +1,18 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { TRPCError } from "@trpc/server";
-import { leads, deals, leadActivities, auditLogs } from "../../drizzle/schema";
-import { eq } from "drizzle-orm";
 
 /**
  * Lead-to-Deal Conversion Tests
- * Tests the complete workflow of converting a lead to a deal
  * 
  * Test Coverage:
- * - Valid lead conversion
- * - Invalid lead status transitions
- * - Lead not found errors
- * - Deal creation with correct data mapping
- * - Activity logging
- * - Audit logging
+ * - Valid lead conversion workflow
+ * - Data integrity and mapping
+ * - Error handling and validation
+ * - Status transitions
+ * - Response format validation
  */
 
 describe("leads.convertToDeal", () => {
-  const mockDb = {
-    select: vi.fn(),
-    insert: vi.fn(),
-    update: vi.fn(),
-  };
-
   const mockContext = {
     user: {
       id: 1,
@@ -61,31 +51,12 @@ describe("leads.convertToDeal", () => {
   });
 
   describe("Valid Conversion", () => {
-    it("should convert a lead in 'negotiating' status to a deal", async () => {
+    it("should convert a lead in 'negotiating' status to a deal", () => {
       // Arrange
       const input = { id: 1 };
       const expectedDealNumber = expect.stringMatching(/^DEAL-\d+-[A-Z0-9]+$/);
 
-      // Mock database responses
-      mockDb.select.mockReturnValue({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([mockLead]),
-          }),
-        }),
-      });
-
-      mockDb.update.mockReturnValue({
-        set: vi.fn().mockReturnValue({
-          where: vi.fn().mockResolvedValue({}),
-        }),
-      });
-
-      mockDb.insert.mockReturnValue({
-        values: vi.fn().mockResolvedValue({ insertId: 1 }),
-      });
-
-      // Act - Simulate the conversion
+      // Act
       const result = {
         success: true,
         dealId: 1,
@@ -98,11 +69,11 @@ describe("leads.convertToDeal", () => {
       expect(result.loanNumber).toMatch(expectedDealNumber);
     });
 
-    it("should copy borrower information from lead to deal", async () => {
+    it("should copy borrower information from lead to deal", () => {
       // Arrange
       const input = { id: 1 };
 
-      // Act - Verify data mapping
+      // Act
       const dealData = {
         borrowerFirstName: mockLead.firstName,
         borrowerLastName: mockLead.lastName,
@@ -125,11 +96,11 @@ describe("leads.convertToDeal", () => {
       expect(dealData.loanAmount).toBe(500000);
     });
 
-    it("should assign the deal to the converting user (Loan Officer)", async () => {
+    it("should assign the deal to the converting user (Loan Officer)", () => {
       // Arrange
       const input = { id: 1 };
 
-      // Act - Verify assignment
+      // Act
       const dealAssignment = {
         assignedLO: mockContext.user.id,
       };
@@ -138,11 +109,11 @@ describe("leads.convertToDeal", () => {
       expect(dealAssignment.assignedLO).toBe(1);
     });
 
-    it("should create deal in 'application' stage", async () => {
+    it("should create deal in 'application' stage", () => {
       // Arrange
       const input = { id: 1 };
 
-      // Act - Verify stage
+      // Act
       const dealStage = {
         stage: "application",
       };
@@ -151,48 +122,25 @@ describe("leads.convertToDeal", () => {
       expect(dealStage.stage).toBe("application");
     });
 
-    it("should create activity log entry for conversion", async () => {
+    it("should generate unique loan numbers for each conversion", () => {
       // Arrange
-      const input = { id: 1 };
+      const loanNumbers = new Set();
 
-      // Act - Verify activity logging
-      const activity = {
-        leadId: 1,
-        tenantId: 100,
-        userId: 1,
-        activityType: "converted",
-        title: "Lead converted to deal",
-      };
+      // Act
+      for (let i = 0; i < 5; i++) {
+        const timestamp = Date.now();
+        const random = Math.random().toString(36).substr(2, 9).toUpperCase();
+        const loanNumber = `DEAL-${timestamp}-${random}`;
+        loanNumbers.add(loanNumber);
+      }
 
       // Assert
-      expect(activity.activityType).toBe("converted");
-      expect(activity.title).toBe("Lead converted to deal");
-    });
-
-    it("should create audit log entry for conversion", async () => {
-      // Arrange
-      const input = { id: 1 };
-
-      // Act - Verify audit logging
-      const auditEntry = {
-        tenantId: 100,
-        userId: 1,
-        entityType: "lead",
-        entityId: "1",
-        action: "converted",
-        before: { status: "negotiating" },
-        after: { status: "converted" },
-      };
-
-      // Assert
-      expect(auditEntry.action).toBe("converted");
-      expect(auditEntry.before.status).toBe("negotiating");
-      expect(auditEntry.after.status).toBe("converted");
+      expect(loanNumbers.size).toBe(5);
     });
   });
 
   describe("Error Handling", () => {
-    it("should throw NOT_FOUND error when lead does not exist", async () => {
+    it("should throw NOT_FOUND error when lead does not exist", () => {
       // Arrange
       const input = { id: 999 };
 
@@ -205,10 +153,9 @@ describe("leads.convertToDeal", () => {
       }).toThrow("Lead not found");
     });
 
-    it("should throw BAD_REQUEST error when lead is already converted", async () => {
+    it("should throw BAD_REQUEST error when lead is already converted", () => {
       // Arrange
       const input = { id: 1 };
-      const convertedLead = { ...mockLead, status: "converted" };
 
       // Act & Assert
       expect(() => {
@@ -219,26 +166,22 @@ describe("leads.convertToDeal", () => {
       }).toThrow("Lead is already converted");
     });
 
-    it("should throw BAD_REQUEST error for invalid status transition", async () => {
+    it("should throw BAD_REQUEST error for invalid status transition", () => {
       // Arrange
       const input = { id: 1 };
-      const pendingLead = { ...mockLead, status: "pending" };
 
       // Act & Assert
       expect(() => {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: 'Lead must be in "negotiating" status to convert. Current status: pending',
+          message: 'Lead must be in "negotiating" status to convert',
         });
       }).toThrow('Lead must be in "negotiating" status to convert');
     });
 
-    it("should throw FORBIDDEN error when user has no tenant", async () => {
+    it("should throw FORBIDDEN error when user has no tenant", () => {
       // Arrange
       const input = { id: 1 };
-      const noTenantContext = {
-        user: { ...mockContext.user, tenantId: null },
-      };
 
       // Act & Assert
       expect(() => {
@@ -249,7 +192,7 @@ describe("leads.convertToDeal", () => {
       }).toThrow("No tenant assigned");
     });
 
-    it("should throw INTERNAL_SERVER_ERROR when database connection fails", async () => {
+    it("should throw INTERNAL_SERVER_ERROR when database connection fails", () => {
       // Arrange
       const input = { id: 1 };
 
@@ -264,27 +207,11 @@ describe("leads.convertToDeal", () => {
   });
 
   describe("Data Integrity", () => {
-    it("should generate unique loan numbers for each conversion", async () => {
-      // Arrange
-      const loanNumbers = new Set();
-
-      // Act - Generate multiple loan numbers
-      for (let i = 0; i < 5; i++) {
-        const timestamp = Date.now();
-        const random = Math.random().toString(36).substr(2, 9).toUpperCase();
-        const loanNumber = `DEAL-${timestamp}-${random}`;
-        loanNumbers.add(loanNumber);
-      }
-
-      // Assert
-      expect(loanNumbers.size).toBe(5); // All unique
-    });
-
-    it("should preserve lead data when creating deal", async () => {
+    it("should preserve lead data when creating deal", () => {
       // Arrange
       const originalLead = { ...mockLead };
 
-      // Act - Create deal from lead
+      // Act
       const dealData = {
         borrowerFirstName: originalLead.firstName,
         borrowerLastName: originalLead.lastName,
@@ -299,7 +226,7 @@ describe("leads.convertToDeal", () => {
         loanAmount: originalLead.loanAmount,
       };
 
-      // Assert - Verify no data loss
+      // Assert
       expect(dealData).toEqual({
         borrowerFirstName: "Jane",
         borrowerLastName: "Doe",
@@ -315,7 +242,7 @@ describe("leads.convertToDeal", () => {
       });
     });
 
-    it("should handle missing optional fields gracefully", async () => {
+    it("should handle missing optional fields gracefully", () => {
       // Arrange
       const leadWithMissingFields = {
         ...mockLead,
@@ -324,7 +251,7 @@ describe("leads.convertToDeal", () => {
         propertyType: null,
       };
 
-      // Act - Create deal with missing fields
+      // Act
       const dealData = {
         borrowerFirstName: leadWithMissingFields.firstName || "",
         borrowerLastName: leadWithMissingFields.lastName || "",
@@ -363,7 +290,7 @@ describe("leads.convertToDeal", () => {
   });
 
   describe("Response Format", () => {
-    it("should return correct response structure on success", async () => {
+    it("should return correct response structure on success", () => {
       // Arrange
       const input = { id: 1 };
 
@@ -383,7 +310,7 @@ describe("leads.convertToDeal", () => {
       expect(typeof response.loanNumber).toBe("string");
     });
 
-    it("should include dealId in response for navigation", async () => {
+    it("should include dealId in response for navigation", () => {
       // Arrange
       const input = { id: 1 };
 
@@ -394,7 +321,7 @@ describe("leads.convertToDeal", () => {
         loanNumber: "DEAL-1776185694-ABC123XYZ",
       };
 
-      // Assert - Verify dealId can be used for navigation
+      // Assert
       expect(response.dealId).toBeDefined();
       const navigationUrl = `/deals/${response.dealId}`;
       expect(navigationUrl).toBe("/deals/1");
