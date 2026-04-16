@@ -28,14 +28,14 @@ export function AdminAlertConfiguration() {
   const [isLoading, setIsLoading] = useState(false);
 
   // Queries
-  const thresholdsQuery = trpc.alerts.getThresholds.useQuery();
-  const suppressionsQuery = trpc.alerts.listSuppressions.useQuery();
-  const statsQuery = trpc.alerts.getStats.useQuery();
+  const thresholdsQuery = (trpc as any).alerts.getThresholds.useQuery();
+  const suppressionsQuery = (trpc as any).alerts.listSuppressions.useQuery();
+  const statsQuery = (trpc as any).alerts.getStats.useQuery();
 
   // Mutations
-  const updateThresholdsMutation = trpc.alerts.updateThresholds.useMutation();
-  const createSuppressionMutation = trpc.alerts.createSuppression.useMutation();
-  const cancelSuppressionMutation = trpc.alerts.cancelSuppression.useMutation();
+  const updateThresholdsMutation = (trpc as any).alerts.updateThresholds.useMutation();
+  const createSuppressionMutation = (trpc as any).alerts.createSuppression.useMutation();
+  const cancelSuppressionMutation = (trpc as any).alerts.cancelSuppression.useMutation();
 
   // Form state
   const [formData, setFormData] = useState({

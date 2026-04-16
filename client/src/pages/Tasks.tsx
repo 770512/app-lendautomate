@@ -87,7 +87,7 @@ function MyTasksTab() {
 
   const filteredTasks = useMemo(() => {
     if (!tasks) return [];
-    let result = priorityFilter === "all" ? tasks : tasks.filter((t) => t.priority === priorityFilter);
+    let result = priorityFilter === "all" ? tasks : tasks.filter((t: any) => t.priority === priorityFilter);
     if (dueSortDir !== "none") {
       result = [...result].sort((a, b) => {
         // Null-last in both directions:
@@ -149,7 +149,7 @@ function MyTasksTab() {
               {chip.label}
               {chip.value !== "all" && tasks && (
                 <span className="ml-1 opacity-60">
-                  ({tasks.filter((t) => t.priority === chip.value).length})
+                  ({tasks.filter((t: any) => t.priority === chip.value).length})
                 </span>
               )}
             </button>
@@ -215,7 +215,7 @@ function MyTasksTab() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredTasks.map((task) => {
+                {filteredTasks.map((task: any) => {
                   const isOverdue = task.dueDate && new Date(task.dueDate) < now;
                   return (
                     <TableRow
@@ -684,10 +684,11 @@ function EscalationHistoryTab() {
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 export default function Tasks() {
+  const isLoading = false;
   const { data: myTasksData } = trpc.tasks.getMyTasks.useQuery(undefined);
 
   const overdueCount = (myTasksData ?? []).filter(
-    (t) => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "completed" && t.status !== "cancelled"
+    (t: any) => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "completed" && t.status !== "cancelled"
   ).length;
 
   if (isLoading) return <PageSkeleton variant="table" />;

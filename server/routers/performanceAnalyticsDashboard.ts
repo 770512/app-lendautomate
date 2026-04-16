@@ -75,10 +75,10 @@ export const performanceAnalyticsDashboardRouter = router({
         .map(a => ({
           metricType: a.metricType,
           currentValue: parseFloat(a.current.toString()),
-          trend: parseFloat(a.trend.toString()),
+          trend: parseFloat((a.trend ?? 0).toString()),
           recommendedIntervention: a.interventionType,
           expectedImprovement: a.predictedImprovement ? parseFloat(a.predictedImprovement.toString()) : 0,
-          urgency: parseFloat(a.trend.toString()) < -10 ? 'high' : 'medium',
+          urgency: parseFloat((a.trend ?? 0).toString()) < -10 ? 'high' : 'medium',
           suggestedActions: getSuggestedActions(a.metricType),
         }));
 

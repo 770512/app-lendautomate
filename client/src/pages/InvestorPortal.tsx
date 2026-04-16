@@ -40,7 +40,7 @@ export default function InvestorPortal() {
   };
   
   // Use investor-specific endpoints
-  const { data: investorList, isLoading: loadingList, error: listError } = trpc.investorPortal.listMyInvestments.useQuery(
+  const { data: investorList, isLoading: loadingList, error: listError } = (trpc as any).investorPortal.listMyInvestments.useQuery(
     {},
     {
       onError: (error: any) => {
@@ -52,7 +52,7 @@ export default function InvestorPortal() {
     }
   );
 
-  const { data: portal, isLoading: loadingPortal, error: portalError } = trpc.investorPortal.getPortalData.useQuery(
+  const { data: portal, isLoading: loadingPortal, error: portalError } = (trpc as any).investorPortal.getPortalData.useQuery(
     { investorId: selectedId! },
     { 
       enabled: !!selectedId,

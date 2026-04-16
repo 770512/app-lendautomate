@@ -363,7 +363,7 @@ Timestamp: ${new Date().toISOString()}
           severity: alertLog.severity as any,
           metricName: alertLog.metricName,
           metricValue: parseFloat(alertLog.metricValue.toString()),
-          thresholdValue: parseFloat(alertLog.thresholdValue.toString()),
+          thresholdValue: parseFloat((alertLog.thresholdValue ?? 0).toString()),
           message: alertLog.message,
         };
 

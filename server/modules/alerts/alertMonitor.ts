@@ -48,7 +48,7 @@ export class AlertMonitor {
       const cacheAnalytics = analyticsCollector.getCacheAnalytics(60); // Last 60 minutes
 
       const hitRate = cacheAnalytics.hitRate;
-      const threshold = parseFloat(config.cacheHitRateMin.toString());
+      const threshold = parseFloat((config.cacheHitRateMin ?? 0).toString());
 
       if (hitRate < threshold) {
         const severity = hitRate < threshold * 0.8 ? "critical" : "warning";
@@ -102,8 +102,8 @@ export class AlertMonitor {
       const p95 = responseTimeAnalytics.p95ResponseTime;
       const threshold = config.responseTimeP95Max;
 
-      if (p95 > threshold) {
-        const severity = p95 > threshold * 1.5 ? "critical" : "warning";
+      if (p95 > threshold!) {
+        const severity = p95 > threshold! * 1.5 ? "critical" : "warning";
 
         return {
           triggered: true,
@@ -154,8 +154,8 @@ export class AlertMonitor {
       const slowRequests = responseTimeAnalytics.slowRequests;
       const threshold = config.slowRequestsMax;
 
-      if (slowRequests > threshold) {
-        const severity = slowRequests > threshold * 2 ? "critical" : "warning";
+      if (slowRequests > threshold!) {
+        const severity = slowRequests > threshold! * 2 ? "critical" : "warning";
 
         return {
           triggered: true,
@@ -195,7 +195,7 @@ export class AlertMonitor {
       }
 
       const cooldownMinutes = config.alertCooldownMinutes;
-      const cooldownTime = new Date(Date.now() - cooldownMinutes * 60 * 1000);
+      const cooldownTime = new Date(Date.now() - (cooldownMinutes ?? 0) * 60 * 1000);
 
       // Check if recent alert of same type exists
       const recentAlert = await db.query.alertLogs.findFirst({

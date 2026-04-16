@@ -22,7 +22,7 @@ export interface HelpAnalyticsEvent {
 }
 
 export function useHelpAnalytics(pageId: string, pageName: string, templateType: string) {
-  const { mutate: trackEvent } = trpc.system.trackHelpAnalytics.useMutation();
+  const { mutate: trackEvent } = (trpc as any).system.trackHelpAnalytics.useMutation();
 
   // Track when help section is viewed
   const trackHelpView = useCallback(() => {
@@ -112,7 +112,7 @@ export function useHelpAnalytics(pageId: string, pageName: string, templateType:
  * Hook to fetch help analytics for a specific page
  */
 export function useHelpAnalyticsData(pageId?: string) {
-  const { data: analytics, isLoading } = trpc.system.getHelpAnalytics.useQuery(
+  const { data: analytics, isLoading } = (trpc as any).system.getHelpAnalytics.useQuery(
     { pageId },
     { enabled: !!pageId }
   );
@@ -124,7 +124,7 @@ export function useHelpAnalyticsData(pageId?: string) {
  * Hook to fetch aggregate help analytics across all pages
  */
 export function useAggregateHelpAnalytics() {
-  const { data: analytics, isLoading } = trpc.system.getAggregateHelpAnalytics.useQuery();
+  const { data: analytics, isLoading } = (trpc as any).system.getAggregateHelpAnalytics.useQuery();
 
   return { analytics, isLoading };
 }
@@ -133,7 +133,7 @@ export function useAggregateHelpAnalytics() {
  * Hook to fetch help analytics trends over time
  */
 export function useHelpAnalyticsTrends(days: number = 30) {
-  const { data: trends, isLoading } = trpc.system.getHelpAnalyticsTrends.useQuery({ days });
+  const { data: trends, isLoading } = (trpc as any).system.getHelpAnalyticsTrends.useQuery({ days });
 
   return { trends, isLoading };
 }

@@ -1016,7 +1016,7 @@ export default function Collections() {
     },
     onError: (e) => toast.error(`Rebalance suggestion failed: ${e.message}`),
   });
-  const applyRebalanceMutation = trpc.collections.bulkReassign.applyRebalanceWithLog.useMutation({
+  const applyRebalanceMutation = (trpc as any).collections.bulkReassign.applyRebalanceWithLog.useMutation({
     onSuccess: (data: any) => {
       toast.success(`${data.moved ?? 0} case(s) reassigned to ${data.newAssigneeName}`);
       setShowRebalanceDialog(false);
@@ -2162,7 +2162,7 @@ function CollectionsWorkQueue() {
 
 function RebalanceHistoryPanel() {
   const [expanded, setExpanded] = useState(false);
-  const { data: logs = [], isLoading } = trpc.collections.bulkReassign.listRebalanceLog.useQuery(
+  const { data: logs = [], isLoading } = (trpc as any).collections.bulkReassign.listRebalanceLog.useQuery(
     undefined,
     { enabled: expanded }
   );

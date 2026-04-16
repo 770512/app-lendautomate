@@ -53,18 +53,18 @@ export default function PowerOfSalePage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [stageFilter, setStageFilter] = useState<string>("all");
 
-  const { data: summary } = trpc.pos.summary.useQuery();
+  const { data: summary } = (trpc as any).pos.summary.useQuery();
   const [showSlaPreview, setShowSlaPreview] = useState(false);
   const [showSlaConfig, setShowSlaConfig] = useState(false);
   const [slaConfigDraft, setSlaConfigDraft] = useState<Record<string, number>>({});
-  const { data: slaConfigData, refetch: refetchSlaConfig } = trpc.pos.getSlaConfig.useQuery();
-  const updateSlaConfigMut = trpc.pos.updateSlaConfig.useMutation({
+  const { data: slaConfigData, refetch: refetchSlaConfig } = (trpc as any).pos.getSlaConfig.useQuery();
+  const updateSlaConfigMut = (trpc as any).pos.updateSlaConfig.useMutation({
     onSuccess: () => { toast.success("SLA thresholds saved"); void refetchSlaConfig(); },
-    onError: (e) => toast.error(e.message),
+    onError: (e: any) => toast.error(e.message),
   });
   useEffect(() => { if (slaConfigData) setSlaConfigDraft(slaConfigData); }, [slaConfigData]);
   // Feature AV: Escalation config
-  const { data: escalationConfig, refetch: refetchEscalation } = trpc.pos.getEscalationConfig.useQuery();
+  const { data: escalationConfig, refetch: refetchEscalation } = (trpc as any).pos.getEscalationConfig.useQuery();
   const [escalationDraft, setEscalationDraft] = useState({ branchManagerEmail: "", escalationMultiplier: 2.0, enabled: true });
   useEffect(() => {
     if (escalationConfig) {
@@ -75,36 +75,36 @@ export default function PowerOfSalePage() {
       });
     }
   }, [escalationConfig]);
-  const upsertEscalationMut = trpc.pos.upsertEscalationConfig.useMutation({
+  const upsertEscalationMut = (trpc as any).pos.upsertEscalationConfig.useMutation({
     onSuccess: () => { toast.success("Escalation config saved"); void refetchEscalation(); },
-    onError: (e) => toast.error(e.message),
+    onError: (e: any) => toast.error(e.message),
   });
-  const { data: slaPreview, isFetching: slaFetching, refetch: refetchSla } = trpc.pos.slaPreviewOverdue.useQuery(
+  const { data: slaPreview, isFetching: slaFetching, refetch: refetchSla } = (trpc as any).pos.slaPreviewOverdue.useQuery(
     undefined,
     { enabled: showSlaPreview }
   );
-  const { data: cases = [], isLoading, refetch } = trpc.pos.list.useQuery({
+  const { data: cases = [], isLoading, refetch } = (trpc as any).pos.list.useQuery({
     stage: stageFilter !== "all" ? (stageFilter as never) : undefined,
   });
-  const { data: heatmapData } = trpc.pos.stageDurationHeatmap.useQuery();
+  const { data: heatmapData } = (trpc as any).pos.stageDurationHeatmap.useQuery();
 
   // Feature AM: Bulk Close
   const [selectedCaseIds, setSelectedCaseIds] = useState<Set<number>>(new Set());
   const [showBulkCloseDialog, setShowBulkCloseDialog] = useState(false);
   const [bulkCloseOutcome, setBulkCloseOutcome] = useState<"sold" | "redeemed" | "dismissed">("sold");
-  const bulkCloseMut = trpc.pos.bulkClose.useMutation({
-    onSuccess: (res) => {
+  const bulkCloseMut = (trpc as any).pos.bulkClose.useMutation({
+    onSuccess: (res: any) => {
       toast.success(res.message);
       setSelectedCaseIds(new Set());
       setShowBulkCloseDialog(false);
       void refetch();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e: any) => toast.error(e.message),
   });
   // Feature AU: Bulk Stage Advance
   const [showBulkAdvanceDialog, setShowBulkAdvanceDialog] = useState(false);
   const [bulkAdvanceStage, setBulkAdvanceStage] = useState<string>("demand_letter");
-  const bulkAdvanceMut = trpc.pos.bulkStageAdvance.useMutation({
+  const bulkAdvanceMut = (trpc as any).pos.bulkStageAdvance.useMutation({
     onSuccess: (res: any) => {
       toast.success(res.message ?? `${res.advanced?.length ?? 0} case(s) advanced`);
       setSelectedCaseIds(new Set());
@@ -117,8 +117,8 @@ export default function PowerOfSalePage() {
   // Feature AS: Bulk Reassign
   const [showBulkReassignDialog, setShowBulkReassignDialog] = useState(false);
   const [bulkReassignUserId, setBulkReassignUserId] = useState("");
-  const { data: teamMembers = [] } = trpc.pos.listTeamMembers.useQuery();
-  const bulkReassignMut = trpc.pos.bulkReassign.useMutation({
+  const { data: teamMembers = [] } = (trpc as any).pos.listTeamMembers.useQuery();
+  const bulkReassignMut = (trpc as any).pos.bulkReassign.useMutation({
     onSuccess: (res: any) => {
       toast.success(res.message);
       setSelectedCaseIds(new Set());
@@ -139,7 +139,7 @@ export default function PowerOfSalePage() {
   };
   const toggleAllCases = () => {
     if (selectedCaseIds.size === cases.length) setSelectedCaseIds(new Set());
-    else setSelectedCaseIds(new Set(cases.map(c => c.id)));
+    else setSelectedCaseIds(new Set(cases.map((c: any) => c.id)));
   };
 
   return (
@@ -404,7 +404,7 @@ export default function PowerOfSalePage() {
       </div>
 
       {/* Stage Duration Heatmap */}
-      {heatmapData && heatmapData.rows.some(r => r.caseCount > 0) && (
+      {heatmapData && heatmapData.rows.some((r: any) => r.caseCount > 0) && (
         <div className="border rounded-lg overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 bg-purple-50 border-b">
             <div className="flex items-center gap-2">
@@ -432,7 +432,7 @@ export default function PowerOfSalePage() {
                 </tr>
               </thead>
               <tbody>
-                {heatmapData.rows.map(row => {
+                {heatmapData.rows.map((row: any) => {
                   const heatColors = ["", "bg-green-50 text-green-700", "bg-amber-50 text-amber-700", "bg-red-50 text-red-700"];
                   const heatLabels = ["", "Low", "Medium", "High"];
                   const isBottleneck = row.stage === heatmapData.bottleneck;
@@ -508,7 +508,7 @@ export default function PowerOfSalePage() {
           className="ml-auto flex items-center gap-1.5"
           onClick={() => {
             const stageParam = stageFilter !== "all" ? stageFilter : undefined;
-            trpc.pos.exportCasesCsv.query({ stageFilter: stageParam }).then(({ csv, filename }) => {
+            (trpc as any).pos.exportCasesCsv.query({ stageFilter: stageParam }).then(({ csv, filename }) => {
               const blob = new Blob([csv], { type: "text/csv" });
               const url = URL.createObjectURL(blob);
               const a = document.createElement("a");
@@ -561,7 +561,7 @@ export default function PowerOfSalePage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {cases.map(c => (
+              {cases.map((c: any) => (
                 <TableRow
                   key={c.id}
                   className="cursor-pointer hover:bg-muted/50"
@@ -759,7 +759,7 @@ function CreateCaseDialog({ onClose, onSuccess }: { onClose: () => void; onSucce
     notes: "",
   });
 
-  const jurisdictionQuery = trpc.pos.getJurisdictionDefaults.useQuery(
+  const jurisdictionQuery = (trpc as any).pos.getJurisdictionDefaults.useQuery(
     { jurisdiction: form.jurisdiction, province: form.province || undefined },
     { enabled: true }
   );
@@ -767,9 +767,9 @@ function CreateCaseDialog({ onClose, onSuccess }: { onClose: () => void; onSucce
   // Auto-fill defaults when jurisdiction changes
   const defaults = jurisdictionQuery.data;
 
-  const create = trpc.pos.create.useMutation({
+  const create = (trpc as any).pos.create.useMutation({
     onSuccess: () => { toast.success("POS/Foreclosure case opened"); onSuccess(); },
-    onError: (e) => toast.error(e.message),
+    onError: (e: any) => toast.error(e.message),
   });
 
   const handleSubmit = () => {
@@ -947,38 +947,38 @@ function CaseDetailDialog({
   onClose: () => void;
   onUpdate: () => void;
 }) {
-  const { data, isLoading, refetch } = trpc.pos.get.useQuery({ id });
+  const { data, isLoading, refetch } = (trpc as any).pos.get.useQuery({ id });
   const [showAdvance, setShowAdvance] = useState(false);
   const [showMilestone, setShowMilestone] = useState(false);
   const [noteText, setNoteText] = useState("");
   const [officerNoteText, setOfficerNoteText] = useState("");
-  const { data: auditLog, refetch: refetchAudit } = trpc.pos.listAuditLog.useQuery({ caseId: id });
-  const { data: officerNotes, refetch: refetchOfficerNotes } = trpc.pos.listNotes.useQuery({ caseId: id });
-  const { data: slaStatus } = trpc.pos.getSlaStatus.useQuery({ caseId: id });
-  const { data: teamMembers } = trpc.pos.listTeamMembers.useQuery();
+  const { data: auditLog, refetch: refetchAudit } = (trpc as any).pos.listAuditLog.useQuery({ caseId: id });
+  const { data: officerNotes, refetch: refetchOfficerNotes } = (trpc as any).pos.listNotes.useQuery({ caseId: id });
+  const { data: slaStatus } = (trpc as any).pos.getSlaStatus.useQuery({ caseId: id });
+  const { data: teamMembers } = (trpc as any).pos.listTeamMembers.useQuery();
   const [selectedAssignee, setSelectedAssignee] = useState("");
-  const addOfficerNote = trpc.pos.addNote.useMutation({
+  const addOfficerNote = (trpc as any).pos.addNote.useMutation({
     onSuccess: () => { setOfficerNoteText(""); refetchOfficerNotes(); toast.success("Note saved"); },
-    onError: (e) => toast.error(e.message),
+    onError: (e: any) => toast.error(e.message),
   });
-  const deleteOfficerNote = trpc.pos.deleteNote.useMutation({
+  const deleteOfficerNote = (trpc as any).pos.deleteNote.useMutation({
     onSuccess: () => { refetchOfficerNotes(); toast.success("Note deleted"); },
-    onError: (e) => toast.error(e.message),
+    onError: (e: any) => toast.error(e.message),
   });
-  const addNote = trpc.pos.addAuditNote.useMutation({
+  const addNote = (trpc as any).pos.addAuditNote.useMutation({
     onSuccess: () => { setNoteText(""); refetchAudit(); toast.success("Note added"); },
-    onError: (e) => toast.error(e.message),
+    onError: (e: any) => toast.error(e.message),
   });
-  const regenerate = trpc.pos.regenerateDocument.useMutation({
+  const regenerate = (trpc as any).pos.regenerateDocument.useMutation({
     onSuccess: () => { toast.success("Document regenerated"); refetch(); },
-    onError: (e) => toast.error(e.message),
+    onError: (e: any) => toast.error(e.message),
   });
-  const assignCase = trpc.pos.assignCase.useMutation({
-    onSuccess: (res) => {
+  const assignCase = (trpc as any).pos.assignCase.useMutation({
+    onSuccess: (res: any) => {
       toast.success(res.isReassignment ? "Case reassigned" : "Case assigned");
       refetch(); refetchAudit(); onUpdate();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e: any) => toast.error(e.message),
   });
 
   if (isLoading || !data) return null;
@@ -1088,7 +1088,7 @@ function CaseDetailDialog({
                     <SelectValue placeholder="Unassigned" />
                   </SelectTrigger>
                   <SelectContent>
-                    {(teamMembers ?? []).map((m) => (
+                    {(teamMembers ?? []).map((m: any) => (
                       <SelectItem key={m.id} value={String(m.id)}>
                         {m.name ?? m.email}
                       </SelectItem>
@@ -1135,7 +1135,7 @@ function CaseDetailDialog({
             </div>
             {data.documents && data.documents.length > 0 ? (
               <div className="space-y-1.5">
-                {data.documents.map(doc => (
+                {data.documents.map((doc: any) => (
                   <div key={doc.id} className="flex items-center justify-between p-2 bg-muted/30 rounded-lg">
                     <div className="flex items-center gap-2 min-w-0">
                       <FileText className="w-4 h-4 text-blue-500 shrink-0" />
@@ -1170,7 +1170,7 @@ function CaseDetailDialog({
                 size="sm" variant="outline"
                 className="gap-1 text-xs h-7"
                 onClick={() => {
-                  trpc.pos.exportAuditCsv.query({ caseId: id }).then(({ csv, filename }) => {
+                  (trpc as any).pos.exportAuditCsv.query({ caseId: id }).then(({ csv, filename }) => {
                     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement("a");
@@ -1207,7 +1207,7 @@ function CaseDetailDialog({
               <div className="relative">
                 <div className="absolute left-3.5 top-0 bottom-0 w-px bg-border" />
                 <div className="space-y-3">
-                  {auditLog.map((entry, idx) => {
+                  {auditLog.map((entry: any, idx: any) => {
                     const actionColors: Record<string, string> = {
                       case_created: "bg-green-100 text-green-700",
                       stage_advance: "bg-blue-100 text-blue-700",
@@ -1290,7 +1290,7 @@ function CaseDetailDialog({
             </div>
             {officerNotes && officerNotes.length > 0 ? (
               <div className="space-y-2">
-                {officerNotes.map(note => (
+                {officerNotes.map((note: any) => (
                   <div key={note.id} className="bg-amber-50 border border-amber-100 rounded-lg p-3">
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-sm text-foreground/90 flex-1">{note.content}</p>
@@ -1327,7 +1327,7 @@ function CaseDetailDialog({
             </div>
             {data.milestones && data.milestones.length > 0 ? (
               <div className="space-y-2">
-                {data.milestones.map(m => (
+                {data.milestones.map((m: any) => (
                   <div key={m.id} className="flex items-start gap-3 p-2 bg-muted/30 rounded-lg">
                     <CheckCircle2 className="w-4 h-4 text-green-600 mt-0.5 shrink-0" />
                     <div>
@@ -1399,9 +1399,9 @@ function AdvanceStageDialog({
   const [legalCosts, setLegalCosts] = useState("");
   const [notes, setNotes] = useState("");
 
-  const advance = trpc.pos.advanceStage.useMutation({
+  const advance = (trpc as any).pos.advanceStage.useMutation({
     onSuccess: () => { toast.success("Stage advanced"); onSuccess(); },
-    onError: (e) => toast.error(e.message),
+    onError: (e: any) => toast.error(e.message),
   });
 
   return (
@@ -1483,9 +1483,9 @@ function AddMilestoneDialog({
   const [completedDate, setCompletedDate] = useState(new Date().toISOString().split("T")[0]);
   const [notes, setNotes] = useState("");
 
-  const add = trpc.pos.addMilestone.useMutation({
+  const add = (trpc as any).pos.addMilestone.useMutation({
     onSuccess: () => { toast.success("Milestone added"); onSuccess(); },
-    onError: (e) => toast.error(e.message),
+    onError: (e: any) => toast.error(e.message),
   });
 
   return (

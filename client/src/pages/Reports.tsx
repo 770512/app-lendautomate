@@ -774,16 +774,16 @@ export default function Reports() {
   const priorLabel   = selectedPreset !== null ? "Prior"   : `${manualPriorFrom} → ${manualPriorTo}`;
 
   // Queries
-  const portfolioQ   = trpc.reports.loanPortfolio.useQuery({ fromDate, toDate });
-  const fundsQ       = trpc.reports.fundPerformance.useQuery();
-  const funnelQ      = trpc.reports.pipelineFunnel.useQuery({ fromDate, toDate });
-  const kpisQ        = trpc.reports.portfolioKpis.useQuery();
-  const trendQ       = trpc.reports.originationTrend.useQuery();
-  const conversionQ  = trpc.reports.conversionRates.useQuery({ fromDate, toDate });
-  const geoQ         = trpc.reports.geographyBreakdown.useQuery();
-  const productMixQ  = trpc.reports.productMixTrend.useQuery();
-  const compareQ     = trpc.reports.periodComparison.useQuery(compDates, { enabled: compareEnabled });
-  const loPerformanceQ = trpc.reports.loanOfficerPerformance.useQuery({
+  const portfolioQ   = (trpc as any).reports.loanPortfolio.useQuery({ fromDate, toDate });
+  const fundsQ       = (trpc as any).reports.fundPerformance.useQuery();
+  const funnelQ      = (trpc as any).reports.pipelineFunnel.useQuery({ fromDate, toDate });
+  const kpisQ        = (trpc as any).reports.portfolioKpis.useQuery();
+  const trendQ       = (trpc as any).reports.originationTrend.useQuery();
+  const conversionQ  = (trpc as any).reports.conversionRates.useQuery({ fromDate, toDate });
+  const geoQ         = (trpc as any).reports.geographyBreakdown.useQuery();
+  const productMixQ  = (trpc as any).reports.productMixTrend.useQuery();
+  const compareQ     = (trpc as any).reports.periodComparison.useQuery(compDates, { enabled: compareEnabled });
+  const loPerformanceQ = (trpc as any).reports.loanOfficerPerformance.useQuery({
     currentFrom: compDates.currentFrom,
     currentTo:   compDates.currentTo,
     priorFrom:   compareEnabled ? compDates.priorFrom : undefined,
@@ -853,7 +853,7 @@ export default function Reports() {
   const deliveryHealthQ = trpc.scheduledReports.getDeliveryHealth.useQuery();
   const deliveryHealth = deliveryHealthQ.data;
 
-  const totalFundNAV = useMemo(() => (fundsQ.data ?? []).reduce((s, f) => s + f.totalNav, 0), [fundsQ.data]);
+  const totalFundNAV = useMemo(() => (fundsQ.data ?? []).reduce((s: any, f: any) => s + f.totalNav, 0), [fundsQ.data]);
   const kpis = kpisQ.data;
   const loading = kpisQ.isLoading;
 
@@ -1233,7 +1233,7 @@ export default function Reports() {
                       <Pie data={portfolioQ.data?.statusBreakdown ?? []} dataKey="totalPrincipal" nameKey="status"
                         cx="50%" cy="50%" outerRadius={80} innerRadius={40}
                         label={({ status, percent }) => `${status} ${(percent * 100).toFixed(0)}%`}>
-                        {(portfolioQ.data?.statusBreakdown ?? []).map((_, i) => (
+                        {(portfolioQ.data?.statusBreakdown ?? []).map((_: any, i: any) => (
                           <Cell key={i} fill={COLORS[i % COLORS.length]} />
                         ))}
                       </Pie>
@@ -1254,7 +1254,7 @@ export default function Reports() {
                     { bucket: "61-90", label: "61–90 Days", color: "bg-red-500/10 border-red-500/30 text-red-600" },
                     { bucket: "90+", label: "90+ Days", color: "bg-rose-900/10 border-rose-900/30 text-rose-700" },
                   ].map(b => {
-                    const row = (portfolioQ.data?.delinquencyBuckets ?? []).find(r => r.bucket === b.bucket);
+                    const row = (portfolioQ.data?.delinquencyBuckets ?? []).find((r: any) => r.bucket === b.bucket);
                     return (
                       <div key={b.bucket} className={`rounded-lg border p-3 ${b.color}`}>
                         <p className="text-xs font-medium">{b.label}</p>
@@ -1275,7 +1275,7 @@ export default function Reports() {
                     <BarChart
                       data={(funnelQ.data?.funnel ?? [])
                         .filter(r => !["withdrawn", "declined"].includes(r.stage))
-                        .map(r => ({ ...r, stage: STAGE_LABELS[r.stage] ?? r.stage }))}
+                        .map((r: any) => ({ ...r, stage: STAGE_LABELS[r.stage] ?? r.stage }))}
                       margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                       <XAxis dataKey="stage" tick={{ fontSize: 9 }} />
@@ -1284,7 +1284,7 @@ export default function Reports() {
                       <Bar dataKey="totalAmount" radius={[4, 4, 0, 0]} name="Value">
                         {(funnelQ.data?.funnel ?? [])
                           .filter(r => !["withdrawn", "declined"].includes(r.stage))
-                          .map((r, i) => <Cell key={i} fill={STAGE_COLORS[r.stage] ?? COLORS[i % COLORS.length]} />)}
+                          .map((r: any, i: any) => <Cell key={i} fill={STAGE_COLORS[r.stage] ?? COLORS[i % COLORS.length]} />)}
                       </Bar>
                     </BarChart>
                   </ResponsiveContainer>
@@ -1316,7 +1316,7 @@ export default function Reports() {
                       <Pie data={portfolioQ.data?.statusBreakdown ?? []} dataKey="totalPrincipal" nameKey="status"
                         cx="50%" cy="50%" outerRadius={80}
                         label={({ status, percent }) => `${status} ${(percent * 100).toFixed(0)}%`}>
-                        {(portfolioQ.data?.statusBreakdown ?? []).map((_, i) => (
+                        {(portfolioQ.data?.statusBreakdown ?? []).map((_: any, i: any) => (
                           <Cell key={i} fill={COLORS[i % COLORS.length]} />
                         ))}
                       </Pie>
@@ -1399,7 +1399,7 @@ export default function Reports() {
                       { bucket: "61-90", label: "61–90 Days", color: "bg-red-500/10 border-red-500/30 text-red-600" },
                       { bucket: "90+", label: "90+ Days", color: "bg-rose-900/10 border-rose-900/30 text-rose-700" },
                     ].map(b => {
-                      const row = (portfolioQ.data?.delinquencyBuckets ?? []).find(r => r.bucket === b.bucket);
+                      const row = (portfolioQ.data?.delinquencyBuckets ?? []).find((r: any) => r.bucket === b.bucket);
                       return (
                         <div key={b.bucket} className={`rounded-lg border p-4 ${b.color}`}>
                           <p className="text-xs font-medium">{b.label}</p>
@@ -1510,7 +1510,7 @@ export default function Reports() {
                 <CardContent>
                   <ResponsiveContainer width="100%" height={260}>
                     <BarChart
-                      data={(funnelQ.data?.funnel ?? []).map(r => ({ ...r, stage: STAGE_LABELS[r.stage] ?? r.stage }))}
+                      data={(funnelQ.data?.funnel ?? []).map((r: any) => ({ ...r, stage: STAGE_LABELS[r.stage] ?? r.stage }))}
                       margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                       <XAxis dataKey="stage" tick={{ fontSize: 10 }} />
@@ -1533,7 +1533,7 @@ export default function Reports() {
                       <Pie data={funnelQ.data?.productDist ?? []} dataKey="totalAmount" nameKey="productType"
                         cx="50%" cy="50%" outerRadius={80}
                         label={({ productType, percent }) => `${productType} ${(percent * 100).toFixed(0)}%`}>
-                        {(funnelQ.data?.productDist ?? []).map((_, i) => (
+                        {(funnelQ.data?.productDist ?? []).map((_: any, i: any) => (
                           <Cell key={i} fill={COLORS[i % COLORS.length]} />
                         ))}
                       </Pie>
@@ -1586,7 +1586,7 @@ export default function Reports() {
                         </tr>
                       </thead>
                       <tbody>
-                        {(conversionQ.data ?? []).map(r => (
+                        {(conversionQ.data ?? []).map((r: any) => (
                           <tr key={r.stage} className="border-b last:border-0 hover:bg-muted/30">
                             <td className="py-2 pr-4">
                               <div className="flex items-center gap-2">
@@ -1640,7 +1640,7 @@ export default function Reports() {
                         <YAxis type="category" dataKey="state" tick={{ fontSize: 11 }} width={30} />
                         <Tooltip formatter={(v: number) => fmt(v)} />
                         <Bar dataKey="totalAmount" fill="#6366f1" radius={[0, 4, 4, 0]} name="Volume">
-                          {(geoQ.data ?? []).slice(0, 10).map((_, i) => (
+                          {(geoQ.data ?? []).slice(0, 10).map((_: any, i: any) => (
                             <Cell key={i} fill={COLORS[i % COLORS.length]} />
                           ))}
                         </Bar>
@@ -1687,7 +1687,7 @@ export default function Reports() {
                 </CardTitle>
                 <Button variant="ghost" size="sm" className="h-7 text-xs gap-1"
                   onClick={() => {
-                    const rows = (loPerformanceQ.data?.current ?? []).map(r => ({
+                    const rows = (loPerformanceQ.data?.current ?? []).map((r: any) => ({
                       name: r.userName, email: r.userEmail,
                       totalDeals: r.totalDeals, fundedDeals: r.fundedDeals,
                       conversionRate: r.conversionRate.toFixed(1) + "%",
@@ -1728,8 +1728,8 @@ export default function Reports() {
                           </tr>
                         </thead>
                         <tbody>
-                          {(loPerformanceQ.data?.current ?? []).map((r, idx) => {
-                            const priorRow = loPerformanceQ.data?.prior?.find(p => p.userId === r.userId);
+                          {(loPerformanceQ.data?.current ?? []).map((r: any, idx: any) => {
+                            const priorRow = loPerformanceQ.data?.prior?.find((p: any) => p.userId === r.userId);
                             const rank = idx + 1;
                             const rankIcon = rank === 1 ? <Trophy className="w-3.5 h-3.5 text-amber-500" /> :
                                             rank === 2 ? <Medal className="w-3.5 h-3.5 text-slate-400" /> :
@@ -1889,7 +1889,7 @@ export default function Reports() {
                         </tr>
                       </thead>
                       <tbody>
-                        {(fundsQ.data ?? []).map(f => (
+                        {(fundsQ.data ?? []).map((f: any) => (
                           <tr key={f.id} className="border-b last:border-0 hover:bg-muted/30">
                             <td className="py-2 pr-4 font-medium">{f.name}</td>
                             <td className="py-2 pr-4">

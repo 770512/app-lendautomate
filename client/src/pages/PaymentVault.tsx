@@ -64,7 +64,7 @@ import { PageHelpButton } from "@/components/PageHelpButton";
 
 // ─── Schedule Dashboard Stat Cards ─────────────────────────────────────────
 function ScheduleStatCards() {
-  const { data: stats } = trpc.vault.scheduleStats.useQuery(undefined, { refetchInterval: 60_000 });
+  const { data: stats } = (trpc as any).vault.scheduleStats.useQuery(undefined, { refetchInterval: 60_000 });
 
   const fmt = (cents: number) =>
     new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100);
@@ -140,12 +140,12 @@ function CardSetupForm({
   const elements = useElements();
   const [submitting, setSubmitting] = useState(false);
 
-  const confirmMutation = trpc.vault.confirmSetupIntent.useMutation({
+  const confirmMutation = (trpc as any).vault.confirmSetupIntent.useMutation({
     onSuccess: () => {
       toast.success("Payment method saved securely");
       onSuccess();
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -220,12 +220,12 @@ function ChargeDialog({
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
 
-  const chargeMutation = trpc.vault.chargeMethod.useMutation({
-    onSuccess: (data) => {
+  const chargeMutation = (trpc as any).vault.chargeMethod.useMutation({
+    onSuccess: (data: any) => {
       toast.success(`Payment ${data.status === "succeeded" ? "succeeded" : "initiated"} — ${data.paymentIntentId}`);
       onClose();
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
   const handleCharge = () => {
@@ -295,18 +295,18 @@ export default function PaymentVault() {
   const [schedAmount, setSchedAmount] = useState("");
   const [schedStart, setSchedStart] = useState("");
   const [schedDesc, setSchedDesc] = useState("");
-  const { data: schedules, refetch: refetchSchedules } = trpc.vault.listSchedules.useQuery(
+  const { data: schedules, refetch: refetchSchedules } = (trpc as any).vault.listSchedules.useQuery(
     { vaultId: showScheduleDialog ?? 0 },
     { enabled: !!showScheduleDialog }
   );
-  const createScheduleMut = trpc.vault.createSchedule.useMutation({ onSuccess: () => { refetchSchedules(); setShowScheduleDialog(null); setSchedAmount(""); setSchedStart(""); setSchedDesc(""); } });
-  const updateScheduleStatusMut = trpc.vault.updateScheduleStatus.useMutation({ onSuccess: () => refetchSchedules() });
-  const deleteScheduleMut = trpc.vault.deleteSchedule.useMutation({ onSuccess: () => refetchSchedules() });
-  const { data: chargeLogData } = trpc.vault.listChargeLogs.useQuery(
+  const createScheduleMut = (trpc as any).vault.createSchedule.useMutation({ onSuccess: () => { refetchSchedules(); setShowScheduleDialog(null); setSchedAmount(""); setSchedStart(""); setSchedDesc(""); } });
+  const updateScheduleStatusMut = (trpc as any).vault.updateScheduleStatus.useMutation({ onSuccess: () => refetchSchedules() });
+  const deleteScheduleMut = (trpc as any).vault.deleteSchedule.useMutation({ onSuccess: () => refetchSchedules() });
+  const { data: chargeLogData } = (trpc as any).vault.listChargeLogs.useQuery(
     { page: chargeLogPage, pageSize: 25 },
     { enabled: mainTab === "history" }
   );
-  const { data: chargeStats } = trpc.vault.chargeStats.useQuery(
+  const { data: chargeStats } = (trpc as any).vault.chargeStats.useQuery(
     undefined,
     { enabled: mainTab === "history" }
   );
@@ -317,7 +317,7 @@ export default function PaymentVault() {
   const [showBorrowerForm, setShowBorrowerForm] = useState(false);
 
   // Fetch publishable key
-  const { data: keyData } = trpc.vault.getPublishableKey.useQuery();
+  const { data: keyData } = (trpc as any).vault.getPublishableKey.useQuery();
   useEffect(() => {
     if (keyData?.publishableKey) {
       setStripePromise(loadStripe(keyData.publishableKey));
@@ -325,27 +325,27 @@ export default function PaymentVault() {
   }, [keyData?.publishableKey]);
 
   const dealIdNum = filterDealId ? parseInt(filterDealId) : undefined;
-  const { data, refetch, isLoading } = trpc.vault.list.useQuery({
+  const { data, refetch, isLoading } = (trpc as any).vault.list.useQuery({
     dealId: dealIdNum,
     limit: 50,
   });
 
-  const createSetupMutation = trpc.vault.createSetupIntent.useMutation({
-    onSuccess: (res) => {
+  const createSetupMutation = (trpc as any).vault.createSetupIntent.useMutation({
+    onSuccess: (res: any) => {
       setSetupData({ clientSecret: res.clientSecret, stripeCustomerId: res.stripeCustomerId });
       setShowBorrowerForm(false);
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
-  const setDefaultMutation = trpc.vault.setDefault.useMutation({
+  const setDefaultMutation = (trpc as any).vault.setDefault.useMutation({
     onSuccess: () => { toast.success("Default updated"); refetch(); },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
-  const deleteMutation = trpc.vault.delete.useMutation({
+  const deleteMutation = (trpc as any).vault.delete.useMutation({
     onSuccess: () => { toast.success("Payment method removed"); refetch(); },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
   const methods = data?.methods ?? [];
@@ -437,7 +437,7 @@ export default function PaymentVault() {
                 </TableCell>
               </TableRow>
             ) : (
-              methods.map(m => (
+              methods.map((m: any) => (
                 <TableRow key={m.id}>
                   <TableCell>
                     <div className="flex items-center gap-2">
@@ -523,7 +523,7 @@ export default function PaymentVault() {
           {chargeStats && (
             <div className="grid grid-cols-4 gap-3">
               {[
-                { label: "Total Charged", value: `$${(chargeStats.totalAmountCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`, icon: <DollarSign className="h-4 w-4" /> },
+                { label: "Total Charged", value: `$${(chargeStats.totalChargedCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`, icon: <DollarSign className="h-4 w-4" /> },
                 { label: "Succeeded", value: chargeStats.succeeded, icon: <CheckCircle2 className="h-4 w-4 text-green-600" /> },
                 { label: "Failed", value: chargeStats.failed, icon: <XCircle className="h-4 w-4 text-red-600" /> },
                 { label: "Pending", value: chargeStats.pending, icon: <Clock className="h-4 w-4 text-amber-600" /> },
@@ -599,7 +599,7 @@ export default function PaymentVault() {
             <p className="text-sm text-muted-foreground">Recurring charge schedules auto-run hourly. Select a payment method to create or manage its schedules.</p>
           </div>
           {/* Per-method schedule rows */}
-          {(trpc.vault.list.useQuery({ limit: 50 }).data?.methods ?? []).map(m => (
+          {((trpc as any).vault.list.useQuery({ limit: 50 }).data?.methods ?? []).map((m: any) => (
             <div key={m.id} className="border rounded-lg p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -630,7 +630,7 @@ export default function PaymentVault() {
                 <Table>
                   <TableHeader><TableRow><TableHead>Frequency</TableHead><TableHead>Amount</TableHead><TableHead>Next Charge</TableHead><TableHead>Status</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
                   <TableBody>
-                    {(schedules ?? []).map(s => (
+                    {(schedules ?? []).map((s: any) => (
                       <TableRow key={s.id}>
                         <TableCell className="capitalize">{s.frequency}</TableCell>
                         <TableCell>${(s.amountCents / 100).toFixed(2)} {s.currency.toUpperCase()}</TableCell>

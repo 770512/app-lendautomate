@@ -7,12 +7,13 @@ interface LeadCopilotProps {
 }
 
 export function LeadCopilot({ leadId }: LeadCopilotProps) {
-  const { data: lead, isLoading: leadLoading } = trpc.leads.get.useQuery({ id: leadId });
+  const { data: leadData, isLoading: leadLoading } = trpc.leads.get.useQuery({ id: leadId });
+  const lead = leadData as any;
   const { data: libraryPrompts } = trpc.promptLibrary.list.useQuery(
     { contextType: "lead", limit: 2 },
     { enabled: !!leadId }
   );
-  const chatMutation = trpc.copilot.chat.useMutation();
+  const chatMutation = (trpc as any).copilot.chat.useMutation();
 
   const [messages, setMessages] = useState<Message[]>([]);
 

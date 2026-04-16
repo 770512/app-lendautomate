@@ -7,12 +7,13 @@ interface FundCopilotProps {
 }
 
 export function FundCopilot({ fundId }: FundCopilotProps) {
-  const { data: fund, isLoading: fundLoading } = trpc.funds.getFund.useQuery({ id: fundId });
+  const { data: fundData, isLoading: fundLoading } = trpc.funds.getFund.useQuery({ id: fundId });
+  const fund = fundData as any;
   const { data: libraryPrompts } = trpc.promptLibrary.list.useQuery(
     { contextType: "fund", limit: 2 },
     { enabled: !!fundId }
   );
-  const chatMutation = trpc.copilot.chat.useMutation();
+  const chatMutation = (trpc as any).copilot.chat.useMutation();
 
   const [messages, setMessages] = useState<Message[]>([]);
 

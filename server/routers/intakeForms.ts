@@ -31,7 +31,7 @@ export const intakeFormsRouter = router({
   listForms: protectedProcedure.query(async ({ ctx }) => {
     const tenantId = ctx.user.tenantId!;
     if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-    return (await getDb())
+    return (await getDb())!
       .select()
       .from(leadIntakeForms)
       .where(eq(leadIntakeForms.tenantId, tenantId))
@@ -52,7 +52,7 @@ export const intakeFormsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const [result] = await (await getDb()).insert(leadIntakeForms).values({
+      const [result] = await (await getDb())!.insert(leadIntakeForms).values({
         tenantId,
         title: input.title,
         slug: input.slug,
@@ -63,7 +63,7 @@ export const intakeFormsRouter = router({
         isPublished: false,
       });
       const id = (result as any).insertId as number;
-      const [form] = await (await getDb())
+      const [form] = await (await getDb())!
         .select()
         .from(leadIntakeForms)
         .where(eq(leadIntakeForms.id, id));
@@ -76,7 +76,7 @@ export const intakeFormsRouter = router({
     .query(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const [form] = await (await getDb())
+      const [form] = await (await getDb())!
         .select()
         .from(leadIntakeForms)
         .where(
@@ -86,7 +86,7 @@ export const intakeFormsRouter = router({
           )
         );
       if (!form) throw new TRPCError({ code: "NOT_FOUND" });
-      const fields = await (await getDb())
+      const fields = await (await getDb())!
         .select()
         .from(leadIntakeFormFields)
         .where(eq(leadIntakeFormFields.formId, input.formId))
@@ -113,7 +113,7 @@ export const intakeFormsRouter = router({
       const { formId, ...data } = input;
       // Sprint 103: slug uniqueness check — reject duplicate slug (excluding current form)
       if (data.slug) {
-        const [dup] = await (await getDb())
+        const [dup] = await (await getDb())!
           .select({ id: leadIntakeForms.id })
           .from(leadIntakeForms)
           .where(and(
@@ -123,7 +123,7 @@ export const intakeFormsRouter = router({
           ));
         if (dup) throw new TRPCError({ code: "CONFLICT", message: `The slug "${data.slug}" is already in use. Please choose a unique slug.` });
       }
-      await (await getDb())
+      await (await getDb())!
         .update(leadIntakeForms)
         .set(data)
         .where(
@@ -132,7 +132,7 @@ export const intakeFormsRouter = router({
             eq(leadIntakeForms.tenantId, tenantId)
           )
         );
-      const [form] = await (await getDb())
+      const [form] = await (await getDb())!
         .select()
         .from(leadIntakeForms)
         .where(eq(leadIntakeForms.id, formId));
@@ -145,7 +145,7 @@ export const intakeFormsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      await (await getDb())
+      await (await getDb())!
         .delete(leadIntakeForms)
         .where(
           and(
@@ -174,7 +174,7 @@ export const intakeFormsRouter = router({
       const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       // Verify form belongs to tenant
-      const [form] = await (await getDb())
+      const [form] = await (await getDb())!
         .select({ id: leadIntakeForms.id })
         .from(leadIntakeForms)
         .where(
@@ -184,7 +184,7 @@ export const intakeFormsRouter = router({
           )
         );
       if (!form) throw new TRPCError({ code: "NOT_FOUND" });
-      const [result] = await (await getDb()).insert(leadIntakeFormFields).values({
+      const [result] = await (await getDb())!.insert(leadIntakeFormFields).values({
         formId: input.formId,
         fieldType: input.fieldType,
         label: input.label,
@@ -195,7 +195,7 @@ export const intakeFormsRouter = router({
         sortOrder: input.sortOrder,
       });
       const id = (result as any).insertId as number;
-      const [field] = await (await getDb())
+      const [field] = await (await getDb())!
         .select()
         .from(leadIntakeFormFields)
         .where(eq(leadIntakeFormFields.id, id));
@@ -219,11 +219,11 @@ export const intakeFormsRouter = router({
       const { fieldId, options, ...rest } = input;
       const data: Record<string, unknown> = { ...rest };
       if (options !== undefined) data.options = JSON.stringify(options);
-      await (await getDb())
+      await (await getDb())!
         .update(leadIntakeFormFields)
         .set(data)
         .where(eq(leadIntakeFormFields.id, fieldId));
-      const [field] = await (await getDb())
+      const [field] = await (await getDb())!
         .select()
         .from(leadIntakeFormFields)
         .where(eq(leadIntakeFormFields.id, fieldId));
@@ -234,7 +234,7 @@ export const intakeFormsRouter = router({
   removeField: protectedProcedure
     .input(z.object({ fieldId: z.number() }))
     .mutation(async ({ ctx, input }) => {
-      await (await getDb())
+      await (await getDb())!
         .delete(leadIntakeFormFields)
         .where(eq(leadIntakeFormFields.id, input.fieldId));
       return { success: true };
@@ -270,7 +270,7 @@ export const intakeFormsRouter = router({
       const tenantId = ctx.user.tenantId!;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       // Verify form belongs to tenant
-      const [form] = await (await getDb())
+      const [form] = await (await getDb())!
         .select()
         .from(leadIntakeForms)
         .where(
@@ -283,7 +283,7 @@ export const intakeFormsRouter = router({
       // Generate a UUID token using crypto.randomUUID
       const token = randomUUID().replace(/-/g, "");
       // Update leadIntakeForms with the new publicToken
-      await (await getDb())
+      await (await getDb())!
         .update(leadIntakeForms)
         .set({ publicToken: token })
         .where(eq(leadIntakeForms.id, input.formId));

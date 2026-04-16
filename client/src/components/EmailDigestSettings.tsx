@@ -26,12 +26,12 @@ export function EmailDigestSettings() {
   const [showPreview, setShowPreview] = useState(false);
 
   // Fetch preferences
-  const { data: prefs, isLoading: prefsLoading } = trpc.emailDigest.getPreferences.useQuery();
-  const { data: frequencyOptions } = trpc.emailDigest.getFrequencyOptions.useQuery();
-  const { data: timeOptions } = trpc.emailDigest.getTimeOptions.useQuery();
+  const { data: prefs, isLoading: prefsLoading } = (trpc as any).emailDigest.getPreferences.useQuery();
+  const { data: frequencyOptions } = (trpc as any).emailDigest.getFrequencyOptions.useQuery();
+  const { data: timeOptions } = (trpc as any).emailDigest.getTimeOptions.useQuery();
 
   // Mutations
-  const updatePrefsMutation = trpc.emailDigest.updatePreferences.useMutation({
+  const updatePrefsMutation = (trpc as any).emailDigest.updatePreferences.useMutation({
     onSuccess: () => {
       toast.success("Digest preferences updated");
     },
@@ -40,11 +40,11 @@ export function EmailDigestSettings() {
     },
   });
 
-  const sendTestMutation = trpc.emailDigest.sendTestDigest.useMutation({
+  const sendTestMutation = (trpc as any).emailDigest.sendTestDigest.useMutation({
     onSuccess: () => {
       toast.success("Test digest sent to your email");
     },
-    onError: (error) => {
+    onError: (error: any) => {
       toast.error(error.message || "Failed to send test digest");
     },
   });

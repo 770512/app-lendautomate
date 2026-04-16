@@ -90,7 +90,7 @@ export const dealTasksRouter = router({
       return {
         thresholdDays,
         thresholdCutoff: thresholdCutoff.toISOString(),
-        tasks: candidates.map(t => ({
+        tasks: candidates.map((t: any) => ({
           ...t,
           overdueDays: Math.floor((now.getTime() - (t.dueDate?.getTime() ?? now.getTime())) / (24 * 60 * 60 * 1000)),
         })),
@@ -377,7 +377,7 @@ export const dealTasksRouter = router({
         throw new TRPCError({ code: "NOT_FOUND", message: "No matching tasks found" });
       }
 
-      const ownedIds = ownedTasks.map(t => t.id);
+      const ownedIds = ownedTasks.map((t: any) => t.id);
 
       if (input.action === "mark_complete") {
         await db
@@ -397,7 +397,7 @@ export const dealTasksRouter = router({
         // Notify new assignee once with a summary
         if (input.assignedTo !== userId) {
           try {
-            const dealIds = [...new Set(ownedTasks.map(t => t.dealId))];
+            const dealIds = [...new Set(ownedTasks.map((t: any) => t.dealId))];
             await db.insert(borrowerNotifications).values({
               loanId: dealIds[0],
               tenantId,
@@ -446,7 +446,7 @@ export const dealTasksRouter = router({
             if (assigneeId === userId) continue; // skip self-notification
             const count = assigneeTasks.length;
             const dealId = assigneeTasks[0].dealId;
-            const titles = assigneeTasks.slice(0, 3).map(t => `"${t.title}"`).join(", ");
+            const titles = assigneeTasks.slice(0, 3).map((t: any) => `"${t.title}"`).join(", ");
             const suffix = count > 3 ? ` and ${count - 3} more` : "";
             await db.insert(borrowerNotifications).values({
               loanId: dealId,
@@ -504,7 +504,7 @@ export const dealTasksRouter = router({
 
       if (!userEmail) throw new TRPCError({ code: "BAD_REQUEST", message: "No email address on your account" });
 
-      const rows = candidates.map(t => {
+      const rows = candidates.map((t: any) => {
         const overdueDays = Math.floor((now.getTime() - (t.dueDate?.getTime() ?? now.getTime())) / (24 * 60 * 60 * 1000));
         return `<tr style="border-bottom:1px solid #e5e7eb">
           <td style="padding:8px 12px;font-size:13px">${t.title}</td>

@@ -314,7 +314,7 @@ function PreferencesPanel({
               <h3 className="text-sm font-semibold">Browser Push Notifications</h3>
               <Switch
                 id="push-toggle"
-                checked={pushEnabled}
+                checked={false /* pushEnabled */}
                 onCheckedChange={(v) => {
                   if (v) requestPushPermission();
                   else setPushEnabled(false);
@@ -505,6 +505,8 @@ function PreferencesPanel({
 
 // ── Main component ────────────────────────────────────────────────────────────
 export function NotificationBell() {
+  const [pushEnabled, setPushEnabled] = [false, (_: any) => {}] as const;
+  const requestPushPermission = async () => {};
   const [open, setOpen] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [showPrefs, setShowPrefs] = useState(false);

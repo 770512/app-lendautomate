@@ -49,7 +49,7 @@ jobs:
         run: pnpm lint:dead-code
         continue-on-error: false
         env:
-          TS_ERROR_BUDGET: 900
+          TS_ERROR_BUDGET: 850
 
       - name: Run Vitest (unit tests)
         id: vitest
@@ -203,8 +203,8 @@ jobs:
           fi
 
           # Error budget: fail if errors increase beyond baseline
-          # Current baseline after cleanup: 1050 errors
-          BASELINE=1050
+          # Current baseline after cleanup: 850 errors (down from 1288)
+          BASELINE=850
           if [ "$ERROR_COUNT" -gt "$BASELINE" ]; then
             echo "" >> $GITHUB_STEP_SUMMARY
             echo "::error::TypeScript errors ($ERROR_COUNT) exceed baseline ($BASELINE). Fix new type errors before merging."
@@ -221,12 +221,12 @@ jobs:
         with:
           script: |
             const errorCount = '${{ steps.tsc.outputs.error_count }}';
-            const baseline = 1050;
+            const baseline = 850;
             const status = parseInt(errorCount) > baseline ? 'OVER BUDGET' : 'Within budget';
             const emoji = parseInt(errorCount) > baseline ? '\u274C' : '\u2705';
 
             const comment = `## TypeScript Type Check\n\n` +
-              `${emoji} **${errorCount} errors** (baseline: ${baseline})\n\n` +
+              `${emoji} **${errorCount} errors** (baseline: 850)\n\n` +
               `Status: **${status}**\n\n` +
               `> Run \`npx tsc --noEmit\` locally to see full error list.\n` +
               `> Reduce errors below baseline to ratchet down the budget.`;

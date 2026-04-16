@@ -140,8 +140,8 @@ export function DealTasksTab({ dealId }: DealTasksTabProps) {
   };
 
   const toggleSelectAll = () => {
-    const activePendingIds = pendingTasks.map((t) => t.id);
-    if (activePendingIds.every((id) => selectedIds.has(id))) {
+    const activePendingIds = pendingTasks.map((t: any) => t.id);
+    if (activePendingIds.every((id: any) => selectedIds.has(id))) {
       setSelectedIds(new Set());
     } else {
       setSelectedIds(new Set(activePendingIds));
@@ -149,16 +149,16 @@ export function DealTasksTab({ dealId }: DealTasksTabProps) {
   };
 
   const pendingTasks = useMemo(
-    () => tasks.filter((t) => t.status === "pending" || t.status === "in_progress"),
+    () => tasks.filter((t: any) => t.status === "pending" || t.status === "in_progress"),
     [tasks]
   );
   const doneTasks = useMemo(
-    () => tasks.filter((t) => t.status === "completed" || t.status === "cancelled"),
+    () => tasks.filter((t: any) => t.status === "completed" || t.status === "cancelled"),
     [tasks]
   );
 
   const allActiveSelected =
-    pendingTasks.length > 0 && pendingTasks.every((t) => selectedIds.has(t.id));
+    pendingTasks.length > 0 && pendingTasks.every((t: any) => selectedIds.has(t.id));
   const someSelected = selectedIds.size > 0;
 
   const executeBulkAction = () => {
@@ -290,7 +290,7 @@ export function DealTasksTab({ dealId }: DealTasksTabProps) {
         <div>
           <h3 className="text-base font-semibold">Deal Tasks</h3>
           <p className="text-xs text-muted-foreground">
-            {pendingTasks.length} active · {doneTasks.filter((t) => t.status === "completed").length} completed
+            {pendingTasks.length} active · {doneTasks.filter((t: any) => t.status === "completed").length} completed
           </p>
         </div>
         <Button size="sm" onClick={() => setShowCreate(true)}>

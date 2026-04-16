@@ -53,26 +53,26 @@ export default function BorrowerPortalAnalytics() {
   const { user } = useAuth();
 
   const { data: summary, isLoading: summaryLoading, refetch: refetchSummary } =
-    trpc.borrowerPortalAnalytics.getSummary.useQuery({ range });
+    (trpc as any).borrowerPortalAnalytics.getSummary.useQuery({ range });
 
   const { data: loginTrend = [], isLoading: loginLoading } =
-    trpc.borrowerPortalAnalytics.getLoginTrend.useQuery({ range });
+    (trpc as any).borrowerPortalAnalytics.getLoginTrend.useQuery({ range });
 
   const { data: ticketTrend = [], isLoading: ticketLoading } =
-    trpc.borrowerPortalAnalytics.getTicketTrend.useQuery({ range });
+    (trpc as any).borrowerPortalAnalytics.getTicketTrend.useQuery({ range });
 
   const { data: docSubmissionRate = [], isLoading: docLoading } =
-    trpc.borrowerPortalAnalytics.getDocSubmissionRate.useQuery({ range });
+    (trpc as any).borrowerPortalAnalytics.getDocSubmissionRate.useQuery({ range });
 
   const { data: activityHeatmap = [], isLoading: heatmapLoading } =
-    trpc.borrowerPortalAnalytics.getActivityHeatmap.useQuery({ range });
+    (trpc as any).borrowerPortalAnalytics.getActivityHeatmap.useQuery({ range });
 
   const { data: darkBorrowers = [], isLoading: darkLoading } =
-    trpc.borrowerPortalAnalytics.getDarkBorrowers.useQuery({ range });
+    (trpc as any).borrowerPortalAnalytics.getDarkBorrowers.useQuery({ range });
 
   const isLoading = summaryLoading || loginLoading || ticketLoading || docLoading || heatmapLoading || darkLoading;
   const { data: reEngData, isLoading: reEngLoading } =
-    trpc.borrowerPortalAnalytics.getReEngagementHistory.useQuery({ range });
+    (trpc as any).borrowerPortalAnalytics.getReEngagementHistory.useQuery({ range });
   const reEngagementHistory = reEngData?.rows ?? [];
   const conversionRate7d = reEngData?.conversionRate7d ?? 0;
   const converted7d = reEngData?.converted7d ?? 0;

@@ -19,7 +19,7 @@ import {
 } from "../investorPortal.db";
 import { getInvestorPortalData, listInvestors } from "../funds.db";
 import { getDb, requireDb } from "../db";
-import { tenants, tenantSettings, investorSessions, investorDocuments, investorNotifications, taxForms, fundLoans, investorSubscriptions, investors, capitalCalls, capitalCallResponses, loans, distributions, distributionAllocations, investorPasskeys, investorWebAuthnChallenges } from "../../drizzle/schema";
+import { tenants, tenantSettings, investorSessions, investorDocuments, investorNotifications, taxForms, fundLoans, investorSubscriptions, investors, capitalCalls, capitalCallResponses, loans, distributions, distributionAllocations, investorPasskeys, investorWebAuthnChallenges , users } from "../../drizzle/schema";
 import { eq, and, desc, inArray, isNull, SQL, gte, lte } from "drizzle-orm";
 import { sendEmail } from "../_core/email";
 import { notifyOwner } from "../_core/notification";

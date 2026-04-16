@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
-} from "@/components/ui/dialog";
+DialogDescription } from "@/components/ui/dialog";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -21,7 +21,7 @@ import {
   Plus, Send, Trash2, Download, Upload, UserPlus, RefreshCw,
   DollarSign, Calendar, Percent, Building2, CheckCircle2, Clock,
   XCircle, FileDown, TrendingUp, AlertTriangle, Mail,
-} from "lucide-react";
+ExternalLink, } from "lucide-react";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

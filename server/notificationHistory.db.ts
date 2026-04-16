@@ -1,6 +1,6 @@
 import { getDb } from "./db";
 import { lenderNotifications } from "../drizzle/schema";
-import { eq, and, gte, lte, like, desc, sql } from "drizzle-orm";
+import { eq, and, gte, lte, like, desc, sql , isNotNull } from "drizzle-orm";
 
 export interface NotificationSearchParams {
   userId: string;

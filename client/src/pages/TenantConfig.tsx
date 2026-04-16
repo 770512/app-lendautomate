@@ -3145,7 +3145,7 @@ export default function TenantConfig() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-amber-100 dark:divide-amber-900">
-                            {escalationPreview.tasks.map((t) => (
+                            {escalationPreview.tasks.map((t: any) => (
                               <tr key={t.id} className="hover:bg-amber-50 dark:hover:bg-amber-950/30">
                                 <td className="px-3 py-2 font-medium text-foreground max-w-[200px] truncate">{t.title}</td>
                                 <td className="px-3 py-2 capitalize text-muted-foreground">{t.status.replace(/_/g, " ")}</td>

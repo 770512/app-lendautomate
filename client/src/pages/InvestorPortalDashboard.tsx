@@ -236,31 +236,35 @@ export default function InvestorPortalDashboard() {
     onSuccess: () => { toast.success("Document uploaded successfully"); refetchDocs(); },
     onError: (e) => toast.error(e.message),
   });
-  const { data: tranchePositions, isLoading: trancheLoading } = trpc.investorPortal.getMyTranchePositions.useQuery(
+  const { data: tranchePositionsRaw, isLoading: trancheLoading } = (trpc as any).investorPortal.getMyTranchePositions.useQuery(
     { investorId: me?.id ?? 0 },
     { enabled: !!token && !!me?.id && activeTab === "tranches" }
   );
-  const { data: trancheNotifPrefs, refetch: refetchTranchePrefs } = trpc.investorPortal.getNotificationPrefs.useQuery(
+  const tranchePositions = tranchePositionsRaw as any;
+  const { data: trancheNotifPrefsRaw, refetch: refetchTranchePrefs } = trpc.investorPortal.getNotificationPrefs.useQuery(
     { investorId: me?.id ?? 0 },
     { enabled: !!token && !!me?.id && activeTab === "tranches" }
   );
+  const trancheNotifPrefs = trancheNotifPrefsRaw as any;
   const updateTrancheNotifPrefsMutation = trpc.investorPortal.updateNotificationPrefs.useMutation({
     onSuccess: () => { toast.success("Notification preferences saved"); refetchTranchePrefs(); },
     onError: (e: any) => toast.error(e.message),
   });
 
-  const { data: notifPrefs, refetch: refetchPrefs } = trpc.investorPortal.getNotificationPrefs.useQuery(
+  const { data: notifPrefsRaw, refetch: refetchPrefs } = trpc.investorPortal.getNotificationPrefs.useQuery(
     { token: token ?? "" },
     { enabled: !!token && activeTab === "prefs" }
   );
+  const notifPrefs = notifPrefsRaw as any;
   const updatePrefsMutation = trpc.investorPortal.updateNotificationPrefs.useMutation({
     onSuccess: () => { toast.success("Preferences saved"); refetchPrefs(); },
     onError: (e) => toast.error(e.message),
   });
-  const { data: pushPrefs, refetch: refetchPushPrefs } = trpc.investorPortal.getPushPreferences.useQuery(
+  const { data: pushPrefsRaw, refetch: refetchPushPrefs } = trpc.investorPortal.getPushPreferences.useQuery(
     { token: token ?? "" },
     { enabled: !!token && activeTab === "prefs" }
   );
+  const pushPrefs = pushPrefsRaw as any;
   const { data: fundNotifPrefsData, refetch: refetchFundPrefs } = trpc.investorPortal.getFundNotificationPrefs.useQuery(
     { token: token ?? "" },
     { enabled: !!token && activeTab === "prefs" }

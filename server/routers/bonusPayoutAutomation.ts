@@ -199,9 +199,9 @@ export const bonusPayoutAutomationRouter = router({
           officerId: item.officerId,
           officerName: officerMap.get(item.officerId)?.name || `Officer ${item.officerId}`,
           bonusAmount: parseFloat(item.bonusAmount.toString()),
-          federalTax: parseFloat(item.federalTaxWithholding.toString()),
-          stateTax: parseFloat(item.stateTaxWithholding.toString()),
-          ficaTax: parseFloat(item.ficaWithholding.toString()),
+          federalTax: parseFloat((item.federalTaxWithholding ?? 0).toString()),
+          stateTax: parseFloat((item.stateTaxWithholding ?? 0).toString()),
+          ficaTax: parseFloat((item.ficaWithholding ?? 0).toString()),
           totalTax: parseFloat(item.totalTaxWithholding.toString()),
           netAmount: parseFloat(item.netAmount.toString()),
           paymentMethod: item.paymentMethod,
@@ -423,9 +423,9 @@ export const bonusPayoutAutomationRouter = router({
             };
           }
           acc[item.officerId].grossBonus += parseFloat(item.bonusAmount.toString());
-          acc[item.officerId].federalTax += parseFloat(item.federalTaxWithholding.toString());
-          acc[item.officerId].ficaTax += parseFloat(item.ficaWithholding.toString());
-          acc[item.officerId].stateTax += parseFloat(item.stateTaxWithholding.toString());
+          acc[item.officerId].federalTax += parseFloat((item.federalTaxWithholding ?? 0).toString());
+          acc[item.officerId].ficaTax += parseFloat((item.ficaWithholding ?? 0).toString());
+          acc[item.officerId].stateTax += parseFloat((item.stateTaxWithholding ?? 0).toString());
           return acc;
         }, {});
 

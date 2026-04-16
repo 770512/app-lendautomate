@@ -45,16 +45,16 @@ import { toast } from "sonner";
 // ─── Priority 2: Deal-Level AI Score Panel ─────────────────────────────────
 function DealAIScorePanel({ dealId }: { dealId: number }) {
   const utils = trpc.useUtils();
-  const { data: logEntries, isLoading: logLoading } = trpc.deals.getAiDecisionLog.useQuery(
+  const { data: logEntries, isLoading: logLoading } = (trpc as any).deals.getAiDecisionLog.useQuery(
     { dealId },
     { enabled: dealId > 0 }
   );
-  const scoreMutation = trpc.deals.scoreDeal.useMutation({
+  const scoreMutation = (trpc as any).deals.scoreDeal.useMutation({
     onSuccess: () => {
       toast.success("AI risk score updated");
       utils.deals.getAiDecisionLog.invalidate({ dealId });
     },
-    onError: (err) => toast.error(`Scoring failed: ${err.message}`),
+    onError: (err: any) => toast.error(`Scoring failed: ${err.message}`),
   });
   const latest = logEntries?.[0];
   const ratingColor = (r?: string | null) => {

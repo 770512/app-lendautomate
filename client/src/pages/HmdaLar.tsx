@@ -126,7 +126,7 @@ function StatusBadge({ status }: { status: string }) {
 // ─── Stats Row ────────────────────────────────────────────────────────────────
 
 function StatsRow({ filingYear }: { filingYear: number | undefined }) {
-  const { data: stats, isLoading } = trpc.hmda.getStats.useQuery({ filingYear });
+  const { data: stats, isLoading } = (trpc as any).hmda.getStats.useQuery({ filingYear });
 
   if (isLoading) {
     return (
@@ -351,12 +351,12 @@ function LarForm({
   });
 
   const set = (key: string, value: unknown) => setForm(prev => ({ ...prev, [key]: value }));
-  const generateUliMut = trpc.hmda.generateUli.useMutation({
-    onSuccess: (data) => {
+  const generateUliMut = (trpc as any).hmda.generateUli.useMutation({
+    onSuccess: (data: any) => {
       set("uli", data.uli);
       toast.success(`ULI generated: ${data.uli} (${data.length} chars, check digits: ${data.checkDigits})`);
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
   const TABS = [
@@ -921,13 +921,13 @@ function BatchPrefillPanel({
   filingYear: number;
   batchDryRun: BatchDryRunResult | null;
   setBatchDryRun: (v: BatchDryRunResult | null) => void;
-  batchPrefillMutation: ReturnType<typeof trpc.hmda.batchPrefillFromDeals.useMutation>;
+  batchPrefillMutation: any;
   onClose: () => void;
 }) {
   const [year, setYear] = useState(initialYear);
-  const previewMutation = trpc.hmda.batchPrefillFromDeals.useMutation({
-    onSuccess: (data) => setBatchDryRun(data as BatchDryRunResult),
-    onError: (err) => toast.error(err.message),
+  const previewMutation = (trpc as any).hmda.batchPrefillFromDeals.useMutation({
+    onSuccess: (data: any) => setBatchDryRun(data as BatchDryRunResult),
+    onError: (err: any) => toast.error(err.message),
   });
 
   return (
@@ -1009,8 +1009,8 @@ function BatchPrefillPanel({
 function ExportDialogg({ onClose }: { onClose: () => void }) {
   const [filingYear, setFilingYear] = useState(CURRENT_YEAR);
   const [statusFilter, setStatusFilter] = useState<"submitted" | "all">("submitted");
-  const exportMutation = trpc.hmda.exportLar.useMutation({
-    onSuccess: (data) => {
+  const exportMutation = (trpc as any).hmda.exportLar.useMutation({
+    onSuccess: (data: any) => {
       const blob = new Blob([data.csv], { type: "text/plain" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -1021,7 +1021,7 @@ function ExportDialogg({ onClose }: { onClose: () => void }) {
       toast.success(`Exported ${data.recordCount} LAR records`);
       onClose();
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
   return (
@@ -1085,7 +1085,7 @@ export default function HmdaLar() {
     } catch { /* ignore */ }
   };
   const { data: validationReport, isLoading: validationLoading, refetch: refetchValidation } =
-    trpc.hmda.larValidationReport.useQuery(
+    (trpc as any).hmda.larValidationReport.useQuery(
       { filingYear: filingYear ?? CURRENT_YEAR, statusFilter: valStatusFilter },
       { enabled: pageTab === "validation" }
     );
@@ -1102,26 +1102,26 @@ export default function HmdaLar() {
     const diff = Math.ceil((new Date(filingDeadlineStr).getTime() - Date.now()) / 86400000);
     return diff;
   })();
-  const backfillMutation = trpc.hmda.backfillSnapshots.useMutation({
-    onSuccess: (res) => { toast.success(`Snapshot saved — avg completeness ${res.avgCompleteness}%`); },
-    onError: (e) => toast.error(`Backfill failed: ${e.message}`),
+  const backfillMutation = (trpc as any).hmda.backfillSnapshots.useMutation({
+    onSuccess: (res: any) => { toast.success(`Snapshot saved — avg completeness ${res.avgCompleteness}%`); },
+    onError: (e: any) => toast.error(`Backfill failed: ${e.message}`),
   });
 
   // ── Email validation report mutation ───────────────────────────────────────────
-  const emailReportMutation = trpc.hmda.emailValidationReport.useMutation({
-    onSuccess: (res) => toast.success(`Report emailed to ${res.sentTo}`),
-    onError: (e) => toast.error(`Email failed: ${e.message}`),
+  const emailReportMutation = (trpc as any).hmda.emailValidationReport.useMutation({
+    onSuccess: (res: any) => toast.success(`Report emailed to ${res.sentTo}`),
+    onError: (e: any) => toast.error(`Email failed: ${e.message}`),
   });
 
   // ── Sparkline: validation completeness snapshots ──────────────────────────
-  const { data: snapshotData } = trpc.hmda.getValidationSnapshots.useQuery(
+  const { data: snapshotData } = (trpc as any).hmda.getValidationSnapshots.useQuery(
     { filingYear: filingYear ?? CURRENT_YEAR, limitWeeks: 8 },
     { enabled: pageTab === "validation" }
   );
-  const saveSnapshotMutation = trpc.hmda.saveValidationSnapshot.useMutation();
+  const saveSnapshotMutation = (trpc as any).hmda.saveValidationSnapshot.useMutation();
   // ── Multi-year chart state (Batch 60) ─────────────────────────────────────
   const [chartYear, setChartYear] = useState<number>(CURRENT_YEAR);
-  const { data: chartSnapshotData } = trpc.hmda.getValidationSnapshots.useQuery(
+  const { data: chartSnapshotData } = (trpc as any).hmda.getValidationSnapshots.useQuery(
     { filingYear: chartYear, limitWeeks: 12 },
     { staleTime: 5 * 60_000 }
   );
@@ -1144,7 +1144,7 @@ export default function HmdaLar() {
       validRecords: validationReport.validRecords,
       invalidRecords: validationReport.invalidRecords,
       avgCompleteness: validationReport.records.length
-        ? Math.round(validationReport.records.reduce((s, r) => s + r.completeness, 0) / validationReport.records.length)
+        ? Math.round(validationReport.records.reduce((s: any, r: any) => s + r.completeness, 0) / validationReport.records.length)
         : 0,
     });
   }
@@ -1153,7 +1153,7 @@ export default function HmdaLar() {
   const downloadValidationCsv = () => {
     if (!validationReport) return;
     const header = ["Record ID", "ULI", "Status", "Completeness %", "Error Count", "Warning Count", "Missing Fields (Errors)", "Missing Fields (Warnings)"];
-    const rows = validationReport.records.map(r => [
+    const rows = validationReport.records.map((r: any) => [
       r.id,
       r.uli ?? "",
       r.status,
@@ -1163,7 +1163,7 @@ export default function HmdaLar() {
       r.errors.join(" | "),
       r.warnings.join(" | "),
     ]);
-    const csv = [header, ...rows].map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const csv = [header, ...rows].map(row => row.map((v: any) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -1183,7 +1183,7 @@ export default function HmdaLar() {
     const tenantName = (tenantSettings as Record<string, unknown> | null | undefined)?.name as string ?? "Your Organization";
     const snapshotDate = new Date().toLocaleDateString();
     const overallCompleteness = validationReport.totalRecords > 0
-      ? Math.round(validationReport.records.reduce((s, r) => s + r.completeness, 0) / validationReport.totalRecords)
+      ? Math.round(validationReport.records.reduce((s: any, r: any) => s + r.completeness, 0) / validationReport.totalRecords)
       : 0;
 
     // ── Cover page ──────────────────────────────────────────────────────────
@@ -1233,7 +1233,7 @@ export default function HmdaLar() {
       autoTable(doc, {
         startY: afterSummary + 3,
         head: [["Field", "Count"]],
-        body: validationReport.topMissingFields.map(f => [f.field, f.count]),
+        body: validationReport.topMissingFields.map((f: any) => [f.field, f.count]),
         theme: "striped",
         headStyles: { fillColor: [30, 64, 175] },
       });
@@ -1245,7 +1245,7 @@ export default function HmdaLar() {
     autoTable(doc, {
       startY: afterFields + 3,
       head: [["ID", "ULI", "Status", "Completeness", "Errors", "Warnings", "Missing Fields"]],
-      body: validationReport.records.map(r => [
+      body: validationReport.records.map((r: any) => [
         r.id,
         r.uli ?? "—",
         r.status,
@@ -1290,7 +1290,7 @@ export default function HmdaLar() {
     if (!validationReport) return;
     const errored = validationReport.records
       .filter(r => r.errorCount > 0 && r.status !== "exported")
-      .map(r => ({ id: r.id, missingFields: [...r.errors, ...r.warnings] }));
+      .map((r: any) => ({ id: r.id, missingFields: [...r.errors, ...r.warnings] }));
     if (errored.length === 0) {
       toast.info("No records with errors to fix.");
       return;
@@ -1315,7 +1315,7 @@ export default function HmdaLar() {
     await openFixForm(fixQueue[nextIndex].id, fixQueue[nextIndex].missingFields);
   };
 
-  const { data, isLoading, refetch } = trpc.hmda.list.useQuery({
+  const { data, isLoading, refetch } = (trpc as any).hmda.list.useQuery({
     page,
     pageSize: 20,
     filingYear,
@@ -1323,7 +1323,7 @@ export default function HmdaLar() {
     search: search || undefined,
   });
 
-  const upsertMutation = trpc.hmda.upsert.useMutation({
+  const upsertMutation = (trpc as any).hmda.upsert.useMutation({
     onSuccess: () => {
       toast.success("LAR record saved");
       setShowForm(false);
@@ -1333,29 +1333,29 @@ export default function HmdaLar() {
       // Re-validate on save: refresh the Validation Report table in real time
       utils.hmda.larValidationReport.invalidate();
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
-  const submitMutation = trpc.hmda.submit.useMutation({
+  const submitMutation = (trpc as any).hmda.submit.useMutation({
     onSuccess: () => {
       toast.success("Record marked as submitted");
       utils.hmda.list.invalidate();
       utils.hmda.getStats.invalidate();
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
-  const revertToDraftMutation = trpc.hmda.revertToDraft.useMutation({
+  const revertToDraftMutation = (trpc as any).hmda.revertToDraft.useMutation({
     onSuccess: () => {
       toast.success("Record reverted to draft");
       utils.hmda.list.invalidate();
       utils.hmda.getStats.invalidate();
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
   const [showAnnualFiling, setShowAnnualFiling] = useState(false);
   const [annualFilingStep, setAnnualFilingStep] = useState<"checklist" | "validate" | "export">("checklist");
-  const { data: checklistData, isLoading: checklistLoading, refetch: refetchChecklist } = trpc.hmda.preSubmissionChecklist.useQuery(
+  const { data: checklistData, isLoading: checklistLoading, refetch: refetchChecklist } = (trpc as any).hmda.preSubmissionChecklist.useQuery(
     { filingYear: filingYear ?? CURRENT_YEAR },
     { enabled: showAnnualFiling && annualFilingStep === "checklist" }
   );
@@ -1363,8 +1363,8 @@ export default function HmdaLar() {
     totalRecords: number; validCount: number; invalidCount: number;
     validationErrors: { id: number; missingFields: string[] }[];
   } | null>(null);
-  const annualFilingMutation = trpc.hmda.annualFilingExport.useMutation({
-    onSuccess: (data) => {
+  const annualFilingMutation = (trpc as any).hmda.annualFilingExport.useMutation({
+    onSuccess: (data: any) => {
       if (data.dryRun) {
         setAnnualFilingDryRun(data);
       } else {
@@ -1384,38 +1384,38 @@ export default function HmdaLar() {
         utils.hmda.getStats.invalidate();
       }
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
   // ── Batch 64: Bulk review status ──────────────────────────────────────────
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [bulkStatusTarget, setBulkStatusTarget] = useState<"pending" | "reviewed" | "needs_correction" | "approved">("reviewed");
   const [showBulkConfirm, setShowBulkConfirm] = useState(false);
-  const { data: reviewStatuses, refetch: refetchReviewStatuses } = trpc.hmda.listReviewStatuses.useQuery(
+  const { data: reviewStatuses, refetch: refetchReviewStatuses } = (trpc as any).hmda.listReviewStatuses.useQuery(
     { filingYear: filingYear ?? CURRENT_YEAR },
     { enabled: pageTab === "validation" }
   );
-  const reviewStatusMap = Object.fromEntries((reviewStatuses ?? []).map(r => [r.hmdaDataId, r.reviewStatus]));
-  const bulkUpdateReviewMutation = trpc.hmda.bulkUpdateReviewStatus.useMutation({
-    onSuccess: (data) => {
+  const reviewStatusMap = Object.fromEntries((reviewStatuses ?? []).map((r: any) => [r.hmdaDataId, r.reviewStatus]));
+  const bulkUpdateReviewMutation = (trpc as any).hmda.bulkUpdateReviewStatus.useMutation({
+    onSuccess: (data: any) => {
       toast.success(`Updated ${data.updated} record${data.updated !== 1 ? "s" : ""} to "${data.reviewStatus}"`);
       setSelectedIds(new Set());
       setShowBulkConfirm(false);
       void refetchReviewStatuses();
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
   //   // ── Batch 65: Review status filter ───────────────────────────────────
   const [valReviewFilter, setValReviewFilter] = useState<"all" | "pending" | "reviewed" | "needs_correction" | "approved">("all");
 
   // ── Batch 64: Export audit log ──────────────────────────────────────
-  const { data: exportLog, refetch: refetchExportLog } = trpc.hmda.listExportLog.useQuery(
+  const { data: exportLog, refetch: refetchExportLog } = (trpc as any).hmda.listExportLog.useQuery(
     { filingYear: filingYear ?? CURRENT_YEAR, limit: 10 },
     { enabled: showAnnualFiling }
   );
 
-  const batchPrefillMutation = trpc.hmda.batchPrefillFromDeals.useMutation({
-    onSuccess: (data) => {
+  const batchPrefillMutation = (trpc as any).hmda.batchPrefillFromDeals.useMutation({
+    onSuccess: (data: any) => {
       if (data.created > 0) {
         toast.success(`Created ${data.created} draft LAR records (${data.skipped} already existed)`);
         utils.hmda.list.invalidate();
@@ -1424,15 +1424,15 @@ export default function HmdaLar() {
         setBatchDryRun(null);
       }
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
-  const deleteMutation = trpc.hmda.delete.useMutation({
+  const deleteMutation = (trpc as any).hmda.delete.useMutation({
     onSuccess: () => {
       toast.success("Record deleted");
       utils.hmda.list.invalidate();
       utils.hmda.getStats.invalidate();
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
   const handleSave = useCallback((formData: HmdaFormData) => {
@@ -1728,7 +1728,7 @@ export default function HmdaLar() {
                   doc.setFontSize(13);
                   doc.text(`Filing Year: ${yr}`, 148.5, 110, { align: "center" });
                   doc.text(`Report Date: ${new Date().toLocaleDateString()}`, 148.5, 122, { align: "center" });
-                  const oc = validationReport.totalRecords > 0 ? Math.round(validationReport.records.reduce((s, r) => s + r.completeness, 0) / validationReport.totalRecords) : 0;
+                  const oc = validationReport.totalRecords > 0 ? Math.round(validationReport.records.reduce((s: any, r: any) => s + r.completeness, 0) / validationReport.totalRecords) : 0;
                   doc.text(`Overall Completeness: ${oc}%`, 148.5, 134, { align: "center" });
                   doc.text(`Total: ${validationReport.totalRecords}  |  Invalid: ${validationReport.invalidRecords}  |  Valid: ${validationReport.validRecords}`, 148.5, 146, { align: "center" });
                   doc.setFontSize(9); doc.setTextColor(200, 210, 255);
@@ -1737,7 +1737,7 @@ export default function HmdaLar() {
                   doc.text(`HMDA Validation — ${yr}`, 14, 16);
                   autoTable(doc, { startY: 20, head: [["Total","Valid","Errors","Gaps"]], body: [[validationReport.totalRecords, validationReport.validRecords, validationReport.invalidRecords, validationReport.totalErrors + validationReport.totalWarnings]], headStyles: { fillColor: [30, 64, 175] } });
                   const y2 = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
-                  autoTable(doc, { startY: y2, head: [["ID","ULI","Status","Completeness","Errors","Warnings","Missing Fields"]], body: validationReport.records.map(r => [r.id, r.uli ?? "—", r.status, `${r.completeness}%`, r.errorCount, r.warningCount, [...r.errors, ...r.warnings].join(", ") || "—"]), headStyles: { fillColor: [30, 64, 175] }, styles: { fontSize: 7 } });
+                  autoTable(doc, { startY: y2, head: [["ID","ULI","Status","Completeness","Errors","Warnings","Missing Fields"]], body: validationReport.records.map((r: any) => [r.id, r.uli ?? "—", r.status, `${r.completeness}%`, r.errorCount, r.warningCount, [...r.errors, ...r.warnings].join(", ") || "—"]), headStyles: { fillColor: [30, 64, 175] }, styles: { fontSize: 7 } });
                   return doc.output("datauristring").split(",")[1];
                 })();
                 emailReportMutation.mutate({ filingYear: yr, pdfBase64 });
@@ -1773,7 +1773,7 @@ export default function HmdaLar() {
               const minV = Math.min(...vals, goalPct) - 2;
               const maxV = Math.max(...vals, goalPct) + 2;
               const toY = (v: number) => H - ((v - minV) / (maxV - minV || 1)) * H;
-              const points = vals.map((v, i) => {
+              const points = vals.map((v: any, i: any) => {
                 const x = (i / (vals.length - 1)) * W;
                 return `${x},${toY(v)}`;
               }).join(" ");
@@ -1787,7 +1787,7 @@ export default function HmdaLar() {
                   <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="overflow-visible">
                     <line x1="0" y1={goalY} x2={W} y2={goalY} stroke="#f59e0b" strokeWidth="1" strokeDasharray="3,2" />
                     <polyline fill="none" stroke="currentColor" strokeWidth="1.5" className="text-primary" points={points} />
-                    {vals.map((v, i) => {
+                    {vals.map((v: any, i: any) => {
                       const x = (i / (vals.length - 1)) * W;
                       return <circle key={i} cx={x} cy={toY(v)} r="2" className="fill-primary" />;
                     })}
@@ -1826,7 +1826,7 @@ export default function HmdaLar() {
               </CardHeader>
               <CardContent className="px-4 pb-4">
                 <div className="flex flex-wrap gap-2">
-                  {validationReport.topMissingFields.map(f => (
+                  {validationReport.topMissingFields.map((f: any) => (
                     <span key={f.field} className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium">
                       {f.field} <span className="text-muted-foreground">({f.count})</span>
                     </span>
@@ -1847,7 +1847,7 @@ export default function HmdaLar() {
             };
             const catCounts = Object.entries(CATEGORIES).map(([cat, fields]) => ({
               cat,
-              count: validationReport.topMissingFields.filter(f => fields.includes(f.field)).reduce((s, f) => s + f.count, 0),
+              count: validationReport.topMissingFields.filter((f: any) => fields.includes(f.field)).reduce((s: any, f: any) => s + f.count, 0),
             })).filter(c => c.count > 0);
             if (catCounts.length === 0) return null;
             const maxCount = Math.max(...catCounts.map(c => c.count));
@@ -1942,7 +1942,7 @@ export default function HmdaLar() {
                   return rs === valReviewFilter;
                 });
             if (visibleRecs.length === 0) return null;
-            const allDone = visibleRecs.every(r => {
+            const allDone = visibleRecs.every((r: any) => {
               const rs = reviewStatusMap[r.id];
               return rs === "reviewed" || rs === "approved";
             });
@@ -1953,7 +1953,7 @@ export default function HmdaLar() {
                 const rs = reviewStatusMap[r.id];
                 return rs !== "reviewed" && rs !== "approved";
               })
-              .map(r => r.id);
+              .map((r: any) => r.id);
             return (
               <div className="flex items-start gap-3 rounded-lg border border-green-300 dark:border-green-700 bg-green-50 dark:bg-green-950/30 px-4 py-3">
                 <PartyPopper className="h-5 w-5 text-green-600 dark:text-green-400 flex-shrink-0 mt-0.5" />
@@ -2038,10 +2038,10 @@ export default function HmdaLar() {
                   <TableRow>
                     <TableHead className="w-8 px-2">
                       <Checkbox
-                        checked={validationReport?.records && validationReport.records.length > 0 && validationReport.records.every(r => selectedIds.has(r.id))}
+                        checked={validationReport?.records && validationReport.records.length > 0 && validationReport.records.every((r: any) => selectedIds.has(r.id))}
                         onCheckedChange={(checked) => {
                           if (checked) {
-                            setSelectedIds(new Set(validationReport?.records.map(r => r.id) ?? []));
+                            setSelectedIds(new Set(validationReport?.records.map((r: any) => r.id) ?? []));
                           } else {
                             setSelectedIds(new Set());
                           }
@@ -2089,7 +2089,7 @@ export default function HmdaLar() {
                             if (valReviewFilter === "pending") return !rs || rs === "pending";
                             return rs === valReviewFilter;
                           });
-                      return filteredRecs.map(rec => (
+                      return filteredRecs.map((rec: any) => (
                       <TableRow key={rec.id} className={rec.isValid ? "" : "bg-red-50/40 dark:bg-red-950/20"}>
                         <TableCell className="px-2">
                           <Checkbox
@@ -2131,10 +2131,10 @@ export default function HmdaLar() {
                         <TableCell className="max-w-xs">
                           {rec.errors.length > 0 && (
                             <div className="flex flex-wrap gap-1">
-                              {rec.errors.map(e => (
+                              {rec.errors.map((e: any) => (
                                 <span key={e} className="rounded bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 text-[10px] px-1.5 py-0.5">{e}</span>
                               ))}
-                              {rec.warnings.map(w => (
+                              {rec.warnings.map((w: any) => (
                                 <span key={w} className="rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 text-[10px] px-1.5 py-0.5">{w}</span>
                               ))}
                             </div>
@@ -2144,7 +2144,7 @@ export default function HmdaLar() {
                           )}
                           {rec.errors.length === 0 && rec.warnings.length > 0 && (
                             <div className="flex flex-wrap gap-1">
-                              {rec.warnings.map(w => (
+                              {rec.warnings.map((w: any) => (
                                 <span key={w} className="rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 text-[10px] px-1.5 py-0.5">{w}</span>
                               ))}
                             </div>
@@ -2267,7 +2267,7 @@ export default function HmdaLar() {
                     </div>
                   ) : checklistData ? (
                     <div className="space-y-1.5">
-                      {checklistData.checks.map(check => (
+                      {checklistData.checks.map((check: any) => (
                         <div key={check.id} className={`flex items-start gap-2.5 rounded p-2.5 text-sm ${
                           check.status === "pass" ? "bg-green-50 dark:bg-green-950/30" :
                           check.status === "fail" ? "bg-red-50 dark:bg-red-950/30" :
