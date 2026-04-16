@@ -48,7 +48,7 @@ export default function CopilotAuditLog() {
       startDate: startDate || undefined,
       endDate: endDate || undefined,
     },
-    { keepPreviousData: true }
+    { placeholderData: 'keepPrevious' as any }
   );
 
   // Full-export query — fetches ALL filtered rows (up to 5000) for CSV download
@@ -62,7 +62,6 @@ export default function CopilotAuditLog() {
     },
     {
       enabled: exportTriggered,
-      keepPreviousData: false,
       onSuccess: (d: any) => {
         if (!exportTriggered) return;
         setExportTriggered(false);

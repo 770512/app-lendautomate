@@ -37,7 +37,7 @@ interface ErrorFeedback {
 }
 
 export function ErrorFeedbackDashboard() {
-  const { user } = useLocalAuth();
+  const { localUser: user } = useLocalAuth();
   const [feedbackList, setFeedbackList] = useState<ErrorFeedback[]>([]);
   const [filteredFeedback, setFilteredFeedback] = useState<ErrorFeedback[]>([]);
   const [searchTerm, setSearchTerm] = useState('');

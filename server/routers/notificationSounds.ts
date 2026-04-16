@@ -29,7 +29,7 @@ export const notificationSoundsRouter = {
       throw new TRPCError({ code: "UNAUTHORIZED" });
     }
 
-    const preference = await getSoundPreference(ctx.user.id, ctx.user.tenantId);
+    const preference = await getSoundPreference(ctx.user.id, ctx.user.tenantId!);
     return preference || { soundEnabled: true, soundType: "chime" };
   }),
 
@@ -48,7 +48,7 @@ export const notificationSoundsRouter = {
 
       const success = await updateSoundPreference(
         ctx.user.id,
-        ctx.user.tenantId,
+        ctx.user.tenantId!,
         input.soundEnabled,
         input.soundType as SoundType
       );

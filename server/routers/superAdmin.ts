@@ -1714,7 +1714,7 @@ export const superAdminRouter = router({
       // Audit log — never log secret key values
       const safeKeys = Object.keys(updates).filter(k => !k.toLowerCase().includes('key') && !k.toLowerCase().includes('secret'));
       await db.insert(auditLog).values({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         entityType: 'platform_config',
         entityId: 0,

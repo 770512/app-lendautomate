@@ -26,9 +26,9 @@ export const alertsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new Error("No tenant context");
+      if (!ctx.user.tenantId!) throw new Error("No tenant context");
       return createAlert({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         type: input.type,
         severity: input.severity,
@@ -51,9 +51,9 @@ export const alertsRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new Error("No tenant context");
+      if (!ctx.user.tenantId!) throw new Error("No tenant context");
       return getAlerts({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         resolved: input.resolved,
         types: input.types,
@@ -74,9 +74,9 @@ export const alertsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new Error("No tenant context");
+      if (!ctx.user.tenantId!) throw new Error("No tenant context");
       return resolveAlert({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         alertId: input.alertId,
         resolvedBy: ctx.user.id,
         resolutionNotes: input.resolutionNotes,
@@ -89,9 +89,9 @@ export const alertsRouter = router({
   delete: protectedProcedure
     .input(z.object({ alertId: z.number().int() }))
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new Error("No tenant context");
+      if (!ctx.user.tenantId!) throw new Error("No tenant context");
       await deleteAlert({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         alertId: input.alertId,
       });
       return { success: true };
@@ -101,9 +101,9 @@ export const alertsRouter = router({
    * Get alert preferences for the current user
    */
   getPreferences: protectedProcedure.query(async ({ ctx }) => {
-    if (!ctx.user.tenantId) throw new Error("No tenant context");
+    if (!ctx.user.tenantId!) throw new Error("No tenant context");
     return getOrCreateAlertPreferences({
-      tenantId: ctx.user.tenantId,
+      tenantId: ctx.user.tenantId!,
       userId: ctx.user.id,
     });
   }),
@@ -129,9 +129,9 @@ export const alertsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new Error("No tenant context");
+      if (!ctx.user.tenantId!) throw new Error("No tenant context");
       return updateAlertPreferences({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         ...input,
       });
@@ -149,20 +149,20 @@ export const alertsRouter = router({
     )
     .query(async ({ ctx, input }) => {
       try {
-        if (!ctx.user.tenantId) {
+        if (!ctx.user.tenantId!) {
           console.error("[getUnresolvedAlerts] No tenant context");
           return { alerts: [], total: 0 };
         }
 
         console.log("[getUnresolvedAlerts] Starting query", {
-          tenantId: ctx.user.tenantId,
+          tenantId: ctx.user.tenantId!,
           userId: ctx.user.id,
           limit: input.limit ?? 10,
           offset: input.offset ?? 0,
         });
 
         const result = await getAlerts({
-          tenantId: ctx.user.tenantId,
+          tenantId: ctx.user.tenantId!,
           userId: ctx.user.id,
           resolved: false,
           limit: input.limit ?? 10,
@@ -205,9 +205,9 @@ export const alertsRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new Error("No tenant context");
+      if (!ctx.user.tenantId!) throw new Error("No tenant context");
       return shouldSendAlert({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         alertType: input.alertType,
         severity: input.severity,
@@ -220,9 +220,9 @@ export const alertsRouter = router({
   getHistory: protectedProcedure
     .input(z.object({ alertId: z.number().int() }))
     .query(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new Error("No tenant context");
+      if (!ctx.user.tenantId!) throw new Error("No tenant context");
       return getAlertHistory({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         alertId: input.alertId,
       });
     }),
@@ -231,9 +231,9 @@ export const alertsRouter = router({
    * Get count of unresolved alerts for the current user
    */
   getUnresolvedCount: protectedProcedure.query(async ({ ctx }) => {
-    if (!ctx.user.tenantId) throw new Error("No tenant context");
+    if (!ctx.user.tenantId!) throw new Error("No tenant context");
     return getUnresolvedAlertCount({
-      tenantId: ctx.user.tenantId,
+      tenantId: ctx.user.tenantId!,
       userId: ctx.user.id,
     });
   }),

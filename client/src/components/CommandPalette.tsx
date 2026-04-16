@@ -89,7 +89,7 @@ export function CommandPalette() {
     { query },
     {
       enabled: query.trim().length >= 2,
-      keepPreviousData: true,
+      placeholderData: 'keepPrevious' as any,
     }
   );
 

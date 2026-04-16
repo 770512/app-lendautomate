@@ -486,11 +486,11 @@ export const qbRouter = router({
   // Sprint 277: returns tenant-specific rows merged with QB_FIELD_DEFAULTS for any missing fields.
   getMapping: protectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
-    if (!db || !ctx.user.tenantId) return QB_FIELD_DEFAULTS;
+    if (!db || !ctx.user.tenantId!) return QB_FIELD_DEFAULTS;
     const rows = await db
       .select()
       .from(qbFieldMapping)
-      .where(eq(qbFieldMapping.tenantId, ctx.user.tenantId));
+      .where(eq(qbFieldMapping.tenantId, Number(ctx.user.tenantId!)));
     // Merge: start from defaults, override with tenant rows
     const merged = QB_FIELD_DEFAULTS.map((def) => {
       const override = rows.find((r) => r.fieldName === def.fieldName);
@@ -513,7 +513,7 @@ export const qbRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
-      if (!db || !ctx.user.tenantId) throw new Error("DB unavailable");
+      if (!db || !ctx.user.tenantId!) throw new Error("DB unavailable");
       const tenantId = ctx.user.tenantId!;
       for (const m of input.mappings) {
         // Sprint 278: upsert — insert or update on duplicate tenantId+fieldName
@@ -529,10 +529,10 @@ export const qbRouter = router({
   // Sprint 279: deletes all qbFieldMapping rows for the tenant so defaults are used.
   resetMapping: protectedProcedure.mutation(async ({ ctx }) => {
     const db = await requireDb();
-    if (!db || !ctx.user.tenantId) throw new Error("DB unavailable");
+    if (!db || !ctx.user.tenantId!) throw new Error("DB unavailable");
     const { rowsAffected } = await db
       .delete(qbFieldMapping)
-      .where(eq(qbFieldMapping.tenantId, ctx.user.tenantId));
+      .where(eq(qbFieldMapping.tenantId, Number(ctx.user.tenantId!)));
     return { deleted: rowsAffected };
   }),
 
@@ -542,7 +542,7 @@ export const qbRouter = router({
     .input(z.object({ search: z.string().optional() }))
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
-      if (!db || !ctx.user.tenantId) return [];
+      if (!db || !ctx.user.tenantId!) return [];
       // Sprint 307: query qbAccountCache for the tenant, optionally filtered by search
       const rows = await db
         .select()
@@ -550,13 +550,13 @@ export const qbRouter = router({
         .where(
           input.search
             ? and(
-                eq(qbAccountCache.tenantId, String(ctx.user.tenantId)),
+                eq(qbAccountCache.tenantId, String(ctx.user.tenantId!)),
                 or(
                   like(qbAccountCache.name, `%${input.search}%`),
                   like(qbAccountCache.fullyQualifiedName, `%${input.search}%`)
                 )
               )
-            : eq(qbAccountCache.tenantId, String(ctx.user.tenantId))
+            : eq(qbAccountCache.tenantId, String(ctx.user.tenantId!))
         )
         .limit(50);
       return rows;
@@ -566,12 +566,12 @@ export const qbRouter = router({
   // Sprint 308: and upsert into qbAccountCache for the tenant.
   refreshQBAccounts: protectedProcedure.mutation(async ({ ctx }) => {
     const db = await requireDb();
-    if (!db || !ctx.user.tenantId) throw new Error("DB unavailable");
+    if (!db || !ctx.user.tenantId!) throw new Error("DB unavailable");
     // Sprint 308: fetch QB integration for the tenant to get realmId + accessToken
     const [integration] = await db
       .select()
       .from(qbIntegration)
-      .where(eq(qbIntegration.tenantId, ctx.user.tenantId))
+      .where(eq(qbIntegration.tenantId, Number(ctx.user.tenantId!)))
       .limit(1);
     if (!integration?.realmId || !integration?.accessToken) {
       throw new Error("QuickBooks not connected");
@@ -596,7 +596,7 @@ export const qbRouter = router({
       await db
         .insert(qbAccountCache)
         .values({
-          tenantId: String(ctx.user.tenantId),
+          tenantId: String(ctx.user.tenantId!),
           accountId: acct.Id,
           name: acct.Name,
           accountType: acct.AccountType,
@@ -624,14 +624,14 @@ export const qbRouter = router({
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
-      if (!db || !ctx.user.tenantId) return null;
+      if (!db || !ctx.user.tenantId!) return null;
       // Sprint 309: query qbAccountCache for the specific accountId
       const [row] = await db
         .select()
         .from(qbAccountCache)
         .where(
           and(
-            eq(qbAccountCache.tenantId, String(ctx.user.tenantId)),
+            eq(qbAccountCache.tenantId, String(ctx.user.tenantId!)),
             eq(qbAccountCache.accountId, input.accountId)
           )
         )
@@ -657,12 +657,12 @@ export const qbRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
-      if (!db || !ctx.user.tenantId) throw new Error("DB unavailable");
+      if (!db || !ctx.user.tenantId!) throw new Error("DB unavailable");
       for (const m of input.mappings) {
         await db
           .insert(qbFieldMapping)
           .values({
-            tenantId: ctx.user.tenantId,
+            tenantId: ctx.user.tenantId!,
             fieldName: m.fieldName,
             qbAccountCode: m.qbAccountCode,
             qbClassName: m.qbClassName,
@@ -688,9 +688,9 @@ export const qbRouter = router({
     const rows = await db
       .select()
       .from(qbCacheRefreshSchedule)
-      .where(eq(qbCacheRefreshSchedule.tenantId, String(ctx.user.tenantId)))
+      .where(eq(qbCacheRefreshSchedule.tenantId, String(ctx.user.tenantId!)))
       .limit(1);
-    return rows[0] ?? { tenantId: String(ctx.user.tenantId), isEnabled: false, cronHour: 2 };
+    return rows[0] ?? { tenantId: String(ctx.user.tenantId!), isEnabled: false, cronHour: 2 };
   }),
 
   // Sprint 339: saveRefreshSchedule — upsert the scheduler config (isEnabled, cronHour) for the tenant
@@ -707,7 +707,7 @@ export const qbRouter = router({
       await db
         .insert(qbCacheRefreshSchedule)
         .values({
-          tenantId: String(ctx.user.tenantId),
+          tenantId: String(ctx.user.tenantId!),
           isEnabled: input.isEnabled,
           cronHour: input.cronHour,
           updatedAt: new Date(),
@@ -814,7 +814,7 @@ export const qbRouter = router({
       return db
         .select()
         .from(qbCacheRefreshLog)
-        .where(eq(qbCacheRefreshLog.tenantId, String(ctx.user.tenantId)))
+        .where(eq(qbCacheRefreshLog.tenantId, String(ctx.user.tenantId!)))
         .orderBy(desc(qbCacheRefreshLog.createdAt))
         .limit(input.limit);
     }),

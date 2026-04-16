@@ -1130,7 +1130,7 @@ export const drawsRouter = router({
       await db.delete(drawCommentReactions).where(
         and(
           eq(drawCommentReactions.commentId, input.commentId),
-          eq(drawCommentReactions.userId, ctx.user.id),
+          eq(drawCommentReactions.userId, Number(ctx.user.id)),
           eq(drawCommentReactions.emoji, input.emoji),
         )
       );
@@ -1155,7 +1155,7 @@ export const drawsRouter = router({
       await db.delete(drawCommentReactions).where(
         and(
           eq(drawCommentReactions.commentId, input.commentId),
-          eq(drawCommentReactions.userId, ctx.user.id),
+          eq(drawCommentReactions.userId, Number(ctx.user.id)),
           eq(drawCommentReactions.emoji, input.emoji),
         )
       );

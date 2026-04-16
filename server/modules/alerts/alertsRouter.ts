@@ -28,14 +28,14 @@ export const alertsRouter = router({
     }
 
     const config = await db.query.alertThresholds.findFirst({
-      where: eq(alertThresholds.tenantId, ctx.user.tenantId),
+      where: eq(alertThresholds.tenantId, Number(ctx.user.tenantId!)),
     });
 
     if (!config) {
       // Return default configuration if not set
       return {
         id: null,
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         cacheHitRateMin: "80",
         cacheHitRateEnabled: true,
         responseTimeP95Max: 500,
@@ -83,7 +83,7 @@ export const alertsRouter = router({
 
       // Check if config exists
       const existing = await db.query.alertThresholds.findFirst({
-        where: eq(alertThresholds.tenantId, ctx.user.tenantId),
+        where: eq(alertThresholds.tenantId, Number(ctx.user.tenantId!)),
       });
 
       if (existing) {
@@ -95,11 +95,11 @@ export const alertsRouter = router({
             ...input,
             updatedAt: new Date(),
           })
-          .where(eq(alertThresholds.tenantId, ctx.user.tenantId));
+          .where(eq(alertThresholds.tenantId, Number(ctx.user.tenantId!)));
       } else {
         // Create new
         await db.insert(alertThresholds).values({
-          tenantId: ctx.user.tenantId,
+          tenantId: ctx.user.tenantId!,
           cacheHitRateMin: input.cacheHitRateMin || "80",
           cacheHitRateEnabled: input.cacheHitRateEnabled ?? true,
           responseTimeP95Max: input.responseTimeP95Max || 500,
@@ -129,13 +129,13 @@ export const alertsRouter = router({
       });
     }
 
-    const alerts = await AlertMonitor.runAllChecks(ctx.user.tenantId);
+    const alerts = await AlertMonitor.runAllChecks(ctx.user.tenantId!);
 
     // Log and send notifications for each triggered alert
     for (const alert of alerts) {
-      const alertLogId = await AlertMonitor.logAlert(ctx.user.tenantId, alert);
+      const alertLogId = await AlertMonitor.logAlert(ctx.user.tenantId!, alert);
       await EmailNotificationService.sendNotificationsForAlert(
-        ctx.user.tenantId,
+        ctx.user.tenantId!,
         alertLogId,
         alert
       );
@@ -170,7 +170,7 @@ export const alertsRouter = router({
 
       const alerts = await db.query.alertLogs.findMany({
         where: and(
-          eq(alertLogs.tenantId, ctx.user.tenantId),
+          eq(alertLogs.tenantId, Number(ctx.user.tenantId!)),
           gt(alertLogs.createdAt, cutoffTime)
         ),
         orderBy: (logs: any) => [logs.createdAt],
@@ -191,9 +191,9 @@ export const alertsRouter = router({
       });
     }
 
-    const stats = await AlertMonitor.getAlertStats(ctx.user.tenantId);
+    const stats = await AlertMonitor.getAlertStats(ctx.user.tenantId!);
     const notificationStats = await EmailNotificationService.getNotificationStats(
-      ctx.user.tenantId
+      ctx.user.tenantId!
     );
 
     return {
@@ -230,7 +230,7 @@ export const alertsRouter = router({
       const endTime = new Date(now.getTime() + input.durationMinutes * 60 * 1000);
 
       await db.insert(alertSuppressions).values({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         alertType: input.alertType as any,
         startTime: now,
         endTime: endTime,
@@ -258,7 +258,7 @@ export const alertsRouter = router({
 
     const suppressions = await db.query.alertSuppressions.findMany({
       where: and(
-        eq(alertSuppressions.tenantId, ctx.user.tenantId),
+        eq(alertSuppressions.tenantId, Number(ctx.user.tenantId!)),
         lt(alertSuppressions.startTime, now),
         gt(alertSuppressions.endTime, now)
       ),
@@ -286,7 +286,7 @@ export const alertsRouter = router({
         where: eq(alertSuppressions.id, input.suppressionId),
       });
 
-      if (!suppression || suppression.tenantId !== ctx.user.tenantId) {
+      if (!suppression || suppression.tenantId !== ctx.user.tenantId!) {
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "Suppression not found",
@@ -319,7 +319,7 @@ export const alertsRouter = router({
 
       const suppressions = await db.query.alertSuppressions.findMany({
         where: and(
-          eq(alertSuppressions.tenantId, ctx.user.tenantId),
+          eq(alertSuppressions.tenantId, Number(ctx.user.tenantId!)),
           gt(alertSuppressions.createdAt, cutoffTime)
         ),
         orderBy: (s: any) => [s.createdAt],

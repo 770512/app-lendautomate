@@ -66,10 +66,10 @@ export const leadsRouter = router({
   create: protectedProcedure
     .input(createLeadSchema)
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
 
       const leadId = await createLead({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         firstName: input.firstName,
         lastName: input.lastName,
         email: input.email || null,
@@ -95,7 +95,7 @@ export const leadsRouter = router({
       // Log the creation activity
       await addLeadActivity({
         leadId,
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         userEmail: ctx.user.email || undefined,
         userName: ctx.user.name || undefined,
@@ -107,7 +107,7 @@ export const leadsRouter = router({
 
       // Audit log
       await createAuditLog({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         userEmail: ctx.user.email || undefined,
         entityType: "lead",
@@ -135,22 +135,22 @@ export const leadsRouter = router({
       sortDir: z.enum(["asc", "desc"]).default("desc"),
     }))
     .query(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
-      return listLeads(ctx.user.tenantId, input);
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      return listLeads(ctx.user.tenantId!, input);
     }),
 
   // Get a single lead with full details
   get: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
 
-      const lead = await getLeadById(input.id, ctx.user.tenantId);
+      const lead = await getLeadById(input.id, ctx.user.tenantId!);
       if (!lead) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
 
       const [activities, notes] = await Promise.all([
-        listLeadActivities(input.id, ctx.user.tenantId),
-        listLeadNotes(input.id, ctx.user.tenantId),
+        listLeadActivities(input.id, ctx.user.tenantId!),
+        listLeadNotes(input.id, ctx.user.tenantId!),
       ]);
 
       return { ...lead, activities, notes };
@@ -163,12 +163,12 @@ export const leadsRouter = router({
       data: updateLeadSchema,
     }))
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
 
-      const existing = await getLeadById(input.id, ctx.user.tenantId);
+      const existing = await getLeadById(input.id, ctx.user.tenantId!);
       if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
 
-      await updateLead(input.id, ctx.user.tenantId, {
+      await updateLead(input.id, ctx.user.tenantId!, {
         ...input.data,
         requestedAmount: input.data.requestedAmount?.toString(),
         propertyValue: input.data.propertyValue?.toString(),
@@ -177,7 +177,7 @@ export const leadsRouter = router({
 
       await addLeadActivity({
         leadId: input.id,
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         userEmail: ctx.user.email || undefined,
         userName: ctx.user.name || undefined,
@@ -187,7 +187,7 @@ export const leadsRouter = router({
       });
 
       await createAuditLog({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         userEmail: ctx.user.email || undefined,
         entityType: "lead",
@@ -208,9 +208,9 @@ export const leadsRouter = router({
       lostReason: z.string().max(255).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
 
-      const existing = await getLeadById(input.id, ctx.user.tenantId);
+      const existing = await getLeadById(input.id, ctx.user.tenantId!);
       if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
 
       const currentStatus = existing.lead.status;
@@ -221,7 +221,7 @@ export const leadsRouter = router({
         });
       }
 
-      await updateLead(input.id, ctx.user.tenantId, {
+      await updateLead(input.id, ctx.user.tenantId!, {
         status: input.status,
         lostReason: input.lostReason || null,
         lastContactedAt: ["contacted", "qualified", "proposal_sent", "negotiating"].includes(input.status)
@@ -231,7 +231,7 @@ export const leadsRouter = router({
 
       await addLeadActivity({
         leadId: input.id,
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         userEmail: ctx.user.email || undefined,
         userName: ctx.user.name || undefined,
@@ -251,16 +251,16 @@ export const leadsRouter = router({
       assignedTo: z.number().int().positive().nullable(),
     }))
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
 
-      const existing = await getLeadById(input.id, ctx.user.tenantId);
+      const existing = await getLeadById(input.id, ctx.user.tenantId!);
       if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
 
-      await updateLead(input.id, ctx.user.tenantId, { assignedTo: input.assignedTo } as any);
+      await updateLead(input.id, ctx.user.tenantId!, { assignedTo: input.assignedTo } as any);
 
       await addLeadActivity({
         leadId: input.id,
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         userEmail: ctx.user.email || undefined,
         userName: ctx.user.name || undefined,
@@ -281,14 +281,14 @@ export const leadsRouter = router({
       description: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
 
-      const existing = await getLeadById(input.leadId, ctx.user.tenantId);
+      const existing = await getLeadById(input.leadId, ctx.user.tenantId!);
       if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
 
       const activityId = await addLeadActivity({
         leadId: input.leadId,
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         userEmail: ctx.user.email || undefined,
         userName: ctx.user.name || undefined,
@@ -298,7 +298,7 @@ export const leadsRouter = router({
       });
 
       // Update lastContactedAt
-      await updateLead(input.leadId, ctx.user.tenantId, { lastContactedAt: new Date() } as any);
+      await updateLead(input.leadId, ctx.user.tenantId!, { lastContactedAt: new Date() } as any);
 
       return { success: true, activityId };
     }),
@@ -311,14 +311,14 @@ export const leadsRouter = router({
       isPinned: z.boolean().default(false),
     }))
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
 
-      const existing = await getLeadById(input.leadId, ctx.user.tenantId);
+      const existing = await getLeadById(input.leadId, ctx.user.tenantId!);
       if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
 
       const noteId = await addLeadNote({
         leadId: input.leadId,
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         userEmail: ctx.user.email || undefined,
         userName: ctx.user.name || undefined,
@@ -328,7 +328,7 @@ export const leadsRouter = router({
 
       await addLeadActivity({
         leadId: input.leadId,
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         userEmail: ctx.user.email || undefined,
         userName: ctx.user.name || undefined,
@@ -349,8 +349,8 @@ export const leadsRouter = router({
       isPinned: z.boolean().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
-      await updateLeadNote(input.noteId, input.leadId, ctx.user.tenantId, {
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      await updateLeadNote(input.noteId, input.leadId, ctx.user.tenantId!, {
         content: input.content,
         isPinned: input.isPinned,
       });
@@ -364,16 +364,16 @@ export const leadsRouter = router({
       leadId: z.number().int().positive(),
     }))
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
-      await deleteLeadNote(input.noteId, input.leadId, ctx.user.tenantId);
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      await deleteLeadNote(input.noteId, input.leadId, ctx.user.tenantId!);
       return { success: true };
     }),
 
   // Get pipeline summary (counts by status)
   pipeline: protectedProcedure
     .query(async ({ ctx }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
-      const counts = await countLeadsByStatus(ctx.user.tenantId);
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const counts = await countLeadsByStatus(ctx.user.tenantId!);
       return counts.map(r => ({ status: r.status, count: Number(r.count) }));
     }),
 
@@ -383,9 +383,9 @@ export const leadsRouter = router({
       id: z.number().int().positive(),
     }))
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
 
-      const existing = await getLeadById(input.id, ctx.user.tenantId);
+      const existing = await getLeadById(input.id, ctx.user.tenantId!);
       if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
 
       if (existing.lead.status === "converted") {
@@ -399,14 +399,14 @@ export const leadsRouter = router({
         });
       }
 
-      await updateLead(input.id, ctx.user.tenantId, {
+      await updateLead(input.id, ctx.user.tenantId!, {
         status: "converted",
         convertedAt: new Date(),
       } as any);
 
       await addLeadActivity({
         leadId: input.id,
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         userEmail: ctx.user.email || undefined,
         userName: ctx.user.name || undefined,
@@ -416,7 +416,7 @@ export const leadsRouter = router({
       });
 
       await createAuditLog({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         userEmail: ctx.user.email || undefined,
         entityType: "lead",
@@ -434,7 +434,7 @@ export const leadsRouter = router({
       const dealInsertResult = await db
         .insert(deals)
         .values({
-          tenantId: ctx.user.tenantId,
+          tenantId: ctx.user.tenantId!,
           leadId: input.id,
           loanNumber,
           borrowerFirstName: existing.lead.firstName || "",
@@ -461,13 +461,13 @@ export const leadsRouter = router({
   delete: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .mutation(async ({ input, ctx }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
-      const existing = await getLeadById(input.id, ctx.user.tenantId);
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const existing = await getLeadById(input.id, ctx.user.tenantId!);
       if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
       if (existing.lead.deletedAt) throw new TRPCError({ code: "BAD_REQUEST", message: "Lead is already deleted" });
-      await deleteLead(input.id, ctx.user.tenantId);
+      await deleteLead(input.id, ctx.user.tenantId!);
       await createAuditLog({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         userEmail: ctx.user.email || undefined,
         entityType: "lead",
@@ -483,10 +483,10 @@ export const leadsRouter = router({
   restore: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .mutation(async ({ input, ctx }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
-      await restoreLead(input.id, ctx.user.tenantId);
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      await restoreLead(input.id, ctx.user.tenantId!);
       await createAuditLog({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         userEmail: ctx.user.email || undefined,
         entityType: "lead",
@@ -517,7 +517,7 @@ export const leadsRouter = router({
       })).max(500),
     }))
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
       const tenantId = ctx.user.tenantId!;
       let imported = 0;
       let failed = 0;
@@ -594,7 +594,7 @@ export const leadsRouter = router({
   reRunFailedImport: protectedProcedure
     .input(z.object({ importLogId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
       const tenantId = ctx.user.tenantId!;
       // Fetch the original import log
       const logRow = await getImportLogById(input.importLogId, tenantId);
@@ -675,8 +675,8 @@ export const leadsRouter = router({
   getImportErrorsCsv: protectedProcedure
     .input(z.object({ importLogId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
-      const logRow = await getImportLogById(input.importLogId, ctx.user.tenantId);
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const logRow = await getImportLogById(input.importLogId, ctx.user.tenantId!);
       if (!logRow) throw new TRPCError({ code: "NOT_FOUND", message: "Import log not found" });
 
       if (!logRow.failedRows) {
@@ -738,30 +738,30 @@ export const leadsRouter = router({
       assignedTo: z.number().int().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "UNAUTHORIZED" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { leadIds, action } = input;
       const owned = await db
         .select({ id: leads.id })
         .from(leads)
-        .where(and(inArray(leads.id, leadIds), eq(leads.tenantId, ctx.user.tenantId)));
+        .where(and(inArray(leads.id, leadIds), eq(leads.tenantId, Number(ctx.user.tenantId!))));
       const ownedIds = owned.map((r) => r.id);
       if (ownedIds.length === 0) return { affected: 0 };
       if (action === "set_status" && input.status) {
         await db
           .update(leads)
           .set({ status: input.status as any, updatedAt: new Date() })
-          .where(and(inArray(leads.id, ownedIds), eq(leads.tenantId, ctx.user.tenantId)));
+          .where(and(inArray(leads.id, ownedIds), eq(leads.tenantId, Number(ctx.user.tenantId!))));
       } else if (action === "assign_officer" && input.assignedTo !== undefined) {
         await db
           .update(leads)
           .set({ assignedTo: input.assignedTo, updatedAt: new Date() })
-          .where(and(inArray(leads.id, ownedIds), eq(leads.tenantId, ctx.user.tenantId)));
+          .where(and(inArray(leads.id, ownedIds), eq(leads.tenantId, Number(ctx.user.tenantId!))));
       } else if (action === "delete") {
         await db
           .delete(leads)
-          .where(and(inArray(leads.id, ownedIds), eq(leads.tenantId, ctx.user.tenantId)));
+          .where(and(inArray(leads.id, ownedIds), eq(leads.tenantId, Number(ctx.user.tenantId!))));
       }
       return { affected: ownedIds.length };
     }),
@@ -770,7 +770,7 @@ export const leadsRouter = router({
   getImportHistory: protectedProcedure
     .input(z.object({ limit: z.number().int().min(1).max(100).default(20) }))
     .query(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) return [];
+      if (!ctx.user.tenantId!) return [];
       const db = await getDb();
       if (!db) return [];
       const rows = await db
@@ -786,7 +786,7 @@ export const leadsRouter = router({
         })
         .from(leadImportLogs)
         .leftJoin(users, eq(leadImportLogs.userId, users.id))
-        .where(eq(leadImportLogs.tenantId, ctx.user.tenantId))
+        .where(eq(leadImportLogs.tenantId, Number(ctx.user.tenantId!)))
         .orderBy(desc(leadImportLogs.createdAt))
         .limit(input.limit);
       return rows;

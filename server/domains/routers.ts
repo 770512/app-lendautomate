@@ -27,10 +27,10 @@ const reminderAnalyticsRouter = router({
     .query(async ({ input, ctx }) => {
       try {
         const analyticsService = new AnalyticsService();
-        const summary = await analyticsService.getReminderSummary(ctx.user.tenantId, input);
+        const summary = await analyticsService.getReminderSummary(ctx.user.tenantId!, input);
         return { success: true, data: summary };
       } catch (error) {
-        logger.error('Error getting reminder summary', { error, tenantId: ctx.user.tenantId });
+        logger.error('Error getting reminder summary', { error, tenantId: ctx.user.tenantId! });
         throw error;
       }
     }),
@@ -40,10 +40,10 @@ const reminderAnalyticsRouter = router({
     .query(async ({ input, ctx }) => {
       try {
         const analyticsService = new AnalyticsService();
-        const breakdown = await analyticsService.getReminderBreakdown(ctx.user.tenantId, input);
+        const breakdown = await analyticsService.getReminderBreakdown(ctx.user.tenantId!, input);
         return { success: true, data: breakdown };
       } catch (error) {
-        logger.error('Error getting reminder breakdown', { error, tenantId: ctx.user.tenantId });
+        logger.error('Error getting reminder breakdown', { error, tenantId: ctx.user.tenantId! });
         throw error;
       }
     }),
@@ -53,10 +53,10 @@ const reminderAnalyticsRouter = router({
     .query(async ({ input, ctx }) => {
       try {
         const analyticsService = new AnalyticsService();
-        const trends = await analyticsService.getReminderTrends(ctx.user.tenantId, input);
+        const trends = await analyticsService.getReminderTrends(ctx.user.tenantId!, input);
         return { success: true, data: trends };
       } catch (error) {
-        logger.error('Error getting reminder trends', { error, tenantId: ctx.user.tenantId });
+        logger.error('Error getting reminder trends', { error, tenantId: ctx.user.tenantId! });
         throw error;
       }
     }),
@@ -66,10 +66,10 @@ const reminderAnalyticsRouter = router({
     .query(async ({ input, ctx }) => {
       try {
         const analyticsService = new AnalyticsService();
-        const metrics = await analyticsService.getReminderMetrics(ctx.user.tenantId, input);
+        const metrics = await analyticsService.getReminderMetrics(ctx.user.tenantId!, input);
         return { success: true, data: metrics };
       } catch (error) {
-        logger.error('Error getting reminder metrics', { error, tenantId: ctx.user.tenantId });
+        logger.error('Error getting reminder metrics', { error, tenantId: ctx.user.tenantId! });
         throw error;
       }
     }),
@@ -84,10 +84,10 @@ const feeAnalyticsRouter = router({
     .query(async ({ input, ctx }) => {
       try {
         const analyticsService = new AnalyticsService();
-        const summary = await analyticsService.getFeeSummary(ctx.user.tenantId, input);
+        const summary = await analyticsService.getFeeSummary(ctx.user.tenantId!, input);
         return { success: true, data: summary };
       } catch (error) {
-        logger.error('Error getting fee summary', { error, tenantId: ctx.user.tenantId });
+        logger.error('Error getting fee summary', { error, tenantId: ctx.user.tenantId! });
         throw error;
       }
     }),
@@ -97,10 +97,10 @@ const feeAnalyticsRouter = router({
     .query(async ({ input, ctx }) => {
       try {
         const analyticsService = new AnalyticsService();
-        const breakdown = await analyticsService.getFeeBreakdown(ctx.user.tenantId, input);
+        const breakdown = await analyticsService.getFeeBreakdown(ctx.user.tenantId!, input);
         return { success: true, data: breakdown };
       } catch (error) {
-        logger.error('Error getting fee breakdown', { error, tenantId: ctx.user.tenantId });
+        logger.error('Error getting fee breakdown', { error, tenantId: ctx.user.tenantId! });
         throw error;
       }
     }),
@@ -110,10 +110,10 @@ const feeAnalyticsRouter = router({
     .query(async ({ input, ctx }) => {
       try {
         const analyticsService = new AnalyticsService();
-        const trends = await analyticsService.getFeeTrends(ctx.user.tenantId, input);
+        const trends = await analyticsService.getFeeTrends(ctx.user.tenantId!, input);
         return { success: true, data: trends };
       } catch (error) {
-        logger.error('Error getting fee trends', { error, tenantId: ctx.user.tenantId });
+        logger.error('Error getting fee trends', { error, tenantId: ctx.user.tenantId! });
         throw error;
       }
     }),
@@ -123,10 +123,10 @@ const feeAnalyticsRouter = router({
     .query(async ({ input, ctx }) => {
       try {
         const analyticsService = new AnalyticsService();
-        const metrics = await analyticsService.getFeeMetrics(ctx.user.tenantId, input);
+        const metrics = await analyticsService.getFeeMetrics(ctx.user.tenantId!, input);
         return { success: true, data: metrics };
       } catch (error) {
-        logger.error('Error getting fee metrics', { error, tenantId: ctx.user.tenantId });
+        logger.error('Error getting fee metrics', { error, tenantId: ctx.user.tenantId! });
         throw error;
       }
     }),

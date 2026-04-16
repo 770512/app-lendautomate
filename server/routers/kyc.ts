@@ -107,7 +107,7 @@ export const kycRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       // Check if Persona API key is configured
       const personaApiKey = await getIntegrationValue(tenantId, "persona", "apiKey");
@@ -221,7 +221,7 @@ export const kycRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const conditions = [eq(kycVerifications.tenantId, tenantId)];
       if (input.dealId) conditions.push(eq(kycVerifications.dealId, input.dealId));
@@ -246,7 +246,7 @@ export const kycRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const [row] = await db
         .select()
@@ -272,7 +272,7 @@ export const kycRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const [existing] = await db
         .select()
@@ -306,7 +306,7 @@ export const kycRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       // Verify the verification belongs to this tenant
       const [verification] = await db
@@ -390,7 +390,7 @@ export const kycRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       // Verify ownership
       const [verification] = await db
@@ -417,7 +417,7 @@ export const kycRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const [doc] = await db
         .select()
@@ -436,7 +436,7 @@ export const kycRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const conditions = [eq(kycVerifications.tenantId, tenantId)];
       if (input.dealId) conditions.push(eq(kycVerifications.dealId, input.dealId));
@@ -474,7 +474,7 @@ export const kycRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       // Verify the verification belongs to this tenant
       const [verification] = await db

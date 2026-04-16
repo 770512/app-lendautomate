@@ -26,7 +26,7 @@ export const notificationCenterRouter = {
       }
       const result = await getLenderNotifications(
         ctx.user.id,
-        ctx.user.tenantId,
+        ctx.user.tenantId!,
         input.limit,
         input.offset
       );
@@ -41,7 +41,7 @@ export const notificationCenterRouter = {
     if (!ctx.user?.id || !ctx.user?.tenantId) {
       throw new TRPCError({ code: 'UNAUTHORIZED' });
     }
-    const prefs = await getNotificationDigestPrefs(ctx.user.id, ctx.user.tenantId);
+    const prefs = await getNotificationDigestPrefs(ctx.user.id, ctx.user.tenantId!);
     return {
       userId: String(ctx.user.id),
       digestFrequency: prefs?.digestFrequency || 'disabled',
@@ -99,7 +99,7 @@ export const notificationCenterRouter = {
       const freq = input.digestFrequency ?? 'disabled';
       await updateNotificationDigestPrefs(
         ctx.user.id,
-        ctx.user.tenantId,
+        ctx.user.tenantId!,
         freq,
         input.quietHours,
         input.linkExpiryDays,
@@ -132,7 +132,7 @@ export const notificationCenterRouter = {
     if (!ctx.user?.id || !ctx.user?.tenantId) {
       throw new TRPCError({ code: 'UNAUTHORIZED' });
     }
-    const markedCount = await markAllNotificationsAsRead(ctx.user.id, ctx.user.tenantId);
+    const markedCount = await markAllNotificationsAsRead(ctx.user.id, ctx.user.tenantId!);
     return {
       success: true,
       markedCount,
@@ -156,10 +156,10 @@ export const notificationCenterRouter = {
     if (!ctx.user?.id || !ctx.user?.tenantId) {
       throw new TRPCError({ code: 'UNAUTHORIZED' });
     }
-    const unreadCount = await getUnreadNotificationCount(ctx.user.id, ctx.user.tenantId);
+    const unreadCount = await getUnreadNotificationCount(ctx.user.id, ctx.user.tenantId!);
     const { total: totalCount } = await getLenderNotifications(
       ctx.user.id,
-      ctx.user.tenantId,
+      ctx.user.tenantId!,
       1000,
       0
     );
@@ -278,7 +278,7 @@ export const notificationCenterRouter = {
       if (!ctx.user?.id || !ctx.user?.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
       return getLenderNotificationsFull(
         ctx.user.id,
-        ctx.user.tenantId,
+        ctx.user.tenantId!,
         input.limit,
         input.includeArchived
       );
@@ -286,7 +286,7 @@ export const notificationCenterRouter = {
 
   getUnreadCount: protectedProcedure.query(async ({ ctx }) => {
     if (!ctx.user?.id || !ctx.user?.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
-    const count = await getUnreadCountByIsRead(ctx.user.id, ctx.user.tenantId);
+    const count = await getUnreadCountByIsRead(ctx.user.id, ctx.user.tenantId!);
     return { count };
   }),
 
@@ -299,7 +299,7 @@ export const notificationCenterRouter = {
 
   markAllRead: protectedProcedure.mutation(async ({ ctx }) => {
     if (!ctx.user?.id || !ctx.user?.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
-    const count = await markAllNotificationsRead(ctx.user.id, ctx.user.tenantId);
+    const count = await markAllNotificationsRead(ctx.user.id, ctx.user.tenantId!);
     return { success: true, count };
   }),
 

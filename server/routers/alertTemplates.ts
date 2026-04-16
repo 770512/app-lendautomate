@@ -25,7 +25,7 @@ export const alertTemplatesRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       return await alertTemplatesDb.createOrUpdateAlertTemplate(
-        ctx.user.tenantId,
+        ctx.user.tenantId!,
         ctx.user.id,
         input
       );
@@ -42,7 +42,7 @@ export const alertTemplatesRouter = router({
     )
     .query(async ({ ctx, input }) => {
       return await alertTemplatesDb.getAlertTemplates(
-        ctx.user.tenantId,
+        ctx.user.tenantId!,
         input.enabledOnly
       );
     }),
@@ -58,7 +58,7 @@ export const alertTemplatesRouter = router({
     )
     .query(async ({ ctx, input }) => {
       return await alertTemplatesDb.getAlertTemplate(
-        ctx.user.tenantId,
+        ctx.user.tenantId!,
         input.alertType
       );
     }),
@@ -74,7 +74,7 @@ export const alertTemplatesRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const success = await alertTemplatesDb.deleteAlertTemplate(
-        ctx.user.tenantId,
+        ctx.user.tenantId!,
         input.alertType
       );
       return { success };
@@ -92,7 +92,7 @@ export const alertTemplatesRouter = router({
     )
     .query(async ({ ctx, input }) => {
       const template = await alertTemplatesDb.getAlertTemplate(
-        ctx.user.tenantId,
+        ctx.user.tenantId!,
         input.alertType
       );
 

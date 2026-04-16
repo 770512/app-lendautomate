@@ -35,7 +35,7 @@ interface ClusterVisualization {
 }
 
 export function ErrorCorrelationDashboard() {
-  const { user } = useLocalAuth();
+  const { localUser: user } = useLocalAuth();
   const [timeRangeHours, setTimeRangeHours] = useState(24);
   const [correlationThreshold, setCorrelationThreshold] = useState(0.6);
   const [selectedCluster, setSelectedCluster] = useState<string | null>(null);

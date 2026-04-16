@@ -114,7 +114,7 @@ export const creditDecisioningRouter = router({
   listScorecards: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-    const tenantId = ctx.user.tenantId ?? 1;
+    const tenantId = ctx.user.tenantId! ?? 1;
     return db.select().from(creditScorecards)
       .where(eq(creditScorecards.tenantId, tenantId))
       .orderBy(desc(creditScorecards.createdAt));
@@ -126,7 +126,7 @@ export const creditDecisioningRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId ?? 1;
+      const tenantId = ctx.user.tenantId! ?? 1;
       const [sc] = await db.select().from(creditScorecards)
         .where(and(eq(creditScorecards.id, input.id), eq(creditScorecards.tenantId, tenantId)));
       if (!sc) throw new TRPCError({ code: "NOT_FOUND" });
@@ -147,7 +147,7 @@ export const creditDecisioningRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId ?? 1;
+      const tenantId = ctx.user.tenantId! ?? 1;
 
       // If setting as default, unset others
       if (input.isDefault) {
@@ -189,7 +189,7 @@ export const creditDecisioningRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId ?? 1;
+      const tenantId = ctx.user.tenantId! ?? 1;
 
       if (input.isDefault) {
         await db.update(creditScorecards)
@@ -219,7 +219,7 @@ export const creditDecisioningRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId ?? 1;
+      const tenantId = ctx.user.tenantId! ?? 1;
       await db.delete(creditScorecards)
         .where(and(eq(creditScorecards.id, input.id), eq(creditScorecards.tenantId, tenantId)));
       return { success: true };
@@ -229,7 +229,7 @@ export const creditDecisioningRouter = router({
   seedDefault: protectedProcedure.mutation(async ({ ctx }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-    const tenantId = ctx.user.tenantId ?? 1;
+    const tenantId = ctx.user.tenantId! ?? 1;
     const existing = await db.select().from(creditScorecards)
       .where(eq(creditScorecards.tenantId, tenantId));
     if (existing.length > 0) return { seeded: false };
@@ -270,7 +270,7 @@ export const creditDecisioningRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId ?? 1;
+      const tenantId = ctx.user.tenantId! ?? 1;
 
       // Load scorecard
       const [sc] = await db.select().from(creditScorecards)
@@ -347,7 +347,7 @@ export const creditDecisioningRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const tenantId = ctx.user.tenantId ?? 1;
+      const tenantId = ctx.user.tenantId! ?? 1;
 
       const conditions = [eq(scorecardDecisions.tenantId, tenantId)];
       if (input.dealId) conditions.push(eq(scorecardDecisions.dealId, input.dealId));
@@ -384,7 +384,7 @@ export const creditDecisioningRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN" });
 
       // Build optional context snippets
       let contextSnippet = "";
@@ -394,7 +394,7 @@ export const creditDecisioningRouter = router({
           const [deal] = await db
             .select({ id: deals.id, stage: deals.stage, loanAmount: deals.loanAmount, propertyType: deals.propertyType })
             .from(deals)
-            .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId)))
+            .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, Number(ctx.user.tenantId!))))
             .limit(1);
           if (deal) {
             contextSnippet += `\nDeal context: ID=${deal.id}, Stage=${deal.stage}, LoanAmount=${deal.loanAmount ?? "N/A"}, PropertyType=${deal.propertyType ?? "N/A"}.`;
@@ -404,7 +404,7 @@ export const creditDecisioningRouter = router({
           const [sc] = await db
             .select({ id: creditScorecards.id, name: creditScorecards.name, thresholds: creditScorecards.thresholds })
             .from(creditScorecards)
-            .where(and(eq(creditScorecards.id, input.scorecardId), eq(creditScorecards.tenantId, ctx.user.tenantId)))
+            .where(and(eq(creditScorecards.id, input.scorecardId), eq(creditScorecards.tenantId, Number(ctx.user.tenantId!))))
             .limit(1);
           if (sc) {
             const thresholds = sc.thresholds as { approve?: number; conditional?: number } | null;

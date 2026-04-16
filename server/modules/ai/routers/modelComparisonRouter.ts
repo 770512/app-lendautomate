@@ -24,7 +24,7 @@ export const modelComparisonRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       try {
-        const engine = new ModelComparisonEngine(ctx.user.tenantId, ctx.user.id);
+        const engine = new ModelComparisonEngine(ctx.user.tenantId!, ctx.user.id);
         const result = await engine.registerModel(input);
         return {
           success: true,
@@ -52,7 +52,7 @@ export const modelComparisonRouter = router({
     )
     .query(async ({ ctx, input }) => {
       try {
-        const engine = new ModelComparisonEngine(ctx.user.tenantId, ctx.user.id);
+        const engine = new ModelComparisonEngine(ctx.user.tenantId!, ctx.user.id);
         const models = await engine.listModels({
           modelType: input.modelType,
           status: input.status,
@@ -74,7 +74,7 @@ export const modelComparisonRouter = router({
     .input(z.object({ modelId: z.number() }))
     .query(async ({ ctx, input }) => {
       try {
-        const engine = new ModelComparisonEngine(ctx.user.tenantId, ctx.user.id);
+        const engine = new ModelComparisonEngine(ctx.user.tenantId!, ctx.user.id);
         const model = await engine.getModel(input.modelId);
         if (!model) {
           throw new TRPCError({
@@ -99,7 +99,7 @@ export const modelComparisonRouter = router({
     .input(z.object({ modelId: z.number() }))
     .mutation(async ({ ctx, input }) => {
       try {
-        const engine = new ModelComparisonEngine(ctx.user.tenantId, ctx.user.id);
+        const engine = new ModelComparisonEngine(ctx.user.tenantId!, ctx.user.id);
         await engine.setAsProduction(input.modelId);
         return {
           success: true,
@@ -127,7 +127,7 @@ export const modelComparisonRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       try {
-        const engine = new ModelComparisonEngine(ctx.user.tenantId, ctx.user.id);
+        const engine = new ModelComparisonEngine(ctx.user.tenantId!, ctx.user.id);
         const result = await engine.compareModels(input.modelIds, {
           comparisonName: input.comparisonName,
           periodStart: input.periodStart,
@@ -154,7 +154,7 @@ export const modelComparisonRouter = router({
     )
     .query(async ({ ctx, input }) => {
       try {
-        const engine = new ModelComparisonEngine(ctx.user.tenantId, ctx.user.id);
+        const engine = new ModelComparisonEngine(ctx.user.tenantId!, ctx.user.id);
         const history = await engine.getComparisonHistory({
           limit: input.limit,
           offset: input.offset,
@@ -175,7 +175,7 @@ export const modelComparisonRouter = router({
     .input(z.object({ modelId: z.number() }))
     .query(async ({ ctx, input }) => {
       try {
-        const engine = new ModelComparisonEngine(ctx.user.tenantId, ctx.user.id);
+        const engine = new ModelComparisonEngine(ctx.user.tenantId!, ctx.user.id);
         const metrics = await engine.getLatestMetrics(input.modelId);
         return metrics;
       } catch (error) {
@@ -199,7 +199,7 @@ export const modelComparisonRouter = router({
     )
     .query(async ({ ctx, input }) => {
       try {
-        const engine = new ModelComparisonEngine(ctx.user.tenantId, ctx.user.id);
+        const engine = new ModelComparisonEngine(ctx.user.tenantId!, ctx.user.id);
         const history = await engine.getMetricsHistory(input.modelId, {
           limit: input.limit,
           offset: input.offset,
@@ -226,7 +226,7 @@ export const modelComparisonRouter = router({
     )
     .query(async ({ ctx, input }) => {
       try {
-        const engine = new ModelComparisonEngine(ctx.user.tenantId, ctx.user.id);
+        const engine = new ModelComparisonEngine(ctx.user.tenantId!, ctx.user.id);
         const stats = await engine.getScoreStats(input.modelId, {
           periodStart: input.periodStart,
           periodEnd: input.periodEnd,

@@ -28,10 +28,10 @@ export const promptLibraryRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
+      if (!db || !ctx.user.tenantId!) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       const offset = (input.page - 1) * input.limit;
-      const conditions = [eq(customPromptLibrary.tenantId, ctx.user.tenantId)];
+      const conditions = [eq(customPromptLibrary.tenantId, Number(ctx.user.tenantId!))];
 
       if (input.category) {
         conditions.push(eq(customPromptLibrary.category, input.category));
@@ -85,7 +85,7 @@ export const promptLibraryRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
+      if (!db || !ctx.user.tenantId!) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       const prompt = await db
         .select()
@@ -93,7 +93,7 @@ export const promptLibraryRouter = router({
         .where(
           and(
             eq(customPromptLibrary.id, input.id),
-            eq(customPromptLibrary.tenantId, ctx.user.tenantId)
+            eq(customPromptLibrary.tenantId, Number(ctx.user.tenantId!))
           )
         )
         .limit(1);
@@ -123,10 +123,10 @@ export const promptLibraryRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
+      if (!db || !ctx.user.tenantId!) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       const result = await db.insert(customPromptLibrary).values({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         createdBy: ctx.user.id,
         title: input.title,
         description: input.description,
@@ -162,7 +162,7 @@ export const promptLibraryRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
+      if (!db || !ctx.user.tenantId!) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       // Verify ownership
       const existing = await db
@@ -171,7 +171,7 @@ export const promptLibraryRouter = router({
         .where(
           and(
             eq(customPromptLibrary.id, input.id),
-            eq(customPromptLibrary.tenantId, ctx.user.tenantId)
+            eq(customPromptLibrary.tenantId, Number(ctx.user.tenantId!))
           )
         )
         .limit(1);
@@ -206,7 +206,7 @@ export const promptLibraryRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
+      if (!db || !ctx.user.tenantId!) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       // Verify ownership
       const existing = await db
@@ -215,7 +215,7 @@ export const promptLibraryRouter = router({
         .where(
           and(
             eq(customPromptLibrary.id, input.id),
-            eq(customPromptLibrary.tenantId, ctx.user.tenantId)
+            eq(customPromptLibrary.tenantId, Number(ctx.user.tenantId!))
           )
         )
         .limit(1);
@@ -237,7 +237,7 @@ export const promptLibraryRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
+      if (!db || !ctx.user.tenantId!) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       const prompt = await db
         .select()
@@ -272,7 +272,7 @@ export const promptLibraryRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
+      if (!db || !ctx.user.tenantId!) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       const prompt = await db
         .select()
@@ -313,10 +313,10 @@ export const promptLibraryRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
+      if (!db || !ctx.user.tenantId!) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       const conditions = [
-        eq(customPromptLibrary.tenantId, ctx.user.tenantId),
+        eq(customPromptLibrary.tenantId, Number(ctx.user.tenantId!)),
         eq(customPromptLibrary.isPublic, true),
       ];
 
@@ -340,7 +340,7 @@ export const promptLibraryRouter = router({
   getCategories: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-    if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
+    if (!db || !ctx.user.tenantId!) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
     // Return predefined categories
     return [

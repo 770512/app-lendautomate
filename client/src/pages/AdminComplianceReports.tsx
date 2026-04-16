@@ -18,7 +18,7 @@ export default function AdminComplianceReports() {
   const [reportFormat, setReportFormat] = useState<"html" | "json" | "pdf">("html");
 
   // Get report data
-  const reportQuery = trpc.complianceReport.getReportData.useQuery(
+  const reportQuery = (trpc as any).complianceReport.getReportData.useQuery(
     {
       month: selectedMonth,
       year: selectedYear,
@@ -27,7 +27,7 @@ export default function AdminComplianceReports() {
   );
 
   // Generate report mutation
-  const generateMutation = trpc.complianceReport.generateReport.useMutation();
+  const generateMutation = (trpc as any).complianceReport.generateReport.useMutation();
 
   const handleGenerateReport = async () => {
     try {

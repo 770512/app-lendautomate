@@ -170,7 +170,7 @@ export default function WorkflowBuilder() {
   // Results are sorted by updatedAt DESC so the most recently touched deals appear first
   const { data: dealSuggestionsData, isFetching: isFetchingSuggestions } = trpc.agent.suggestDealsForField.useQuery(
     { field: form.conditionField, fieldValueFilter: debouncedSuggestionFilter || undefined, limit: PAGE_SIZE, offset: suggestionOffset },
-    { enabled: !!form.conditionField, keepPreviousData: true }
+    { enabled: !!form.conditionField, placeholderData: 'keepPrevious' as any }
   );
   const dealSuggestions = dealSuggestionsData?.items ?? [];
   const dealSuggestionsTotal = dealSuggestionsData?.total ?? 0;

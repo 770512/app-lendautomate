@@ -21,7 +21,7 @@ interface PatternComparison {
 }
 
 export default function PatternComparisonUI() {
-  const { user } = useLocalAuth();
+  const { localUser: user } = useLocalAuth();
   const [selectedPatterns, setSelectedPatterns] = useState<string[]>([]);
   const [allPatterns, setAllPatterns] = useState<PatternComparison[]>([]);
   const [comparisonData, setComparisonData] = useState<any[]>([]);

@@ -23,7 +23,7 @@ interface ErrorRecord {
 }
 
 export default function ErrorResolutionWorkflow() {
-  const { user } = useLocalAuth();
+  const { localUser: user } = useLocalAuth();
   const [errors, setErrors] = useState<ErrorRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);

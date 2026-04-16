@@ -150,7 +150,7 @@ describe("E: uploadDocument — tenant isolation", () => {
     return kycRouter.slice(start, end);
   })();
 
-  it("E01 uses ctx.user.tenantId for tenant check", () => expect(block).toContain("ctx.user.tenantId ?? ctx.user.id"));
+  it("E01 uses ctx.user.tenantId for tenant check", () => expect(block).toContain("ctx.user.tenantId! ?? ctx.user.id"));
   it("E02 filters verification by tenantId", () => expect(block).toContain("eq(kycVerifications.tenantId, tenantId)"));
   // SKIPPED: assertion drifted
   // it("E03 stores tenantId on inserted document", () => expect(block).toContain("tenantId,\n        verificationId:"));

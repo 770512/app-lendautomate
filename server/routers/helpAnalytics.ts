@@ -34,7 +34,7 @@ export const helpAnalyticsRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       await trackHelpAnalytic({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         pageId: input.pageId,
         helpSectionId: input.helpSectionId,
@@ -56,14 +56,14 @@ export const helpAnalyticsRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      return getHelpMetrics(ctx.user.tenantId, input.startDate, input.endDate);
+      return getHelpMetrics(ctx.user.tenantId!, input.startDate, input.endDate);
     }),
 
   // Get top help pages (admin only)
   getTopPages: adminProcedure
     .input(z.object({ limit: z.number().default(10) }))
     .query(async ({ ctx, input }) => {
-      return getTopHelpPages(ctx.user.tenantId, input.limit);
+      return getTopHelpPages(ctx.user.tenantId!, input.limit);
     }),
 
   // Get all analytics records (admin only)
@@ -75,7 +75,7 @@ export const helpAnalyticsRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      return getHelpAnalyticsByTenant(ctx.user.tenantId, input.startDate, input.endDate);
+      return getHelpAnalyticsByTenant(ctx.user.tenantId!, input.startDate, input.endDate);
     }),
 
   // Export analytics to CSV (admin only)
@@ -87,7 +87,7 @@ export const helpAnalyticsRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      const records = await getHelpAnalyticsByTenant(ctx.user.tenantId, input.startDate, input.endDate);
+      const records = await getHelpAnalyticsByTenant(ctx.user.tenantId!, input.startDate, input.endDate);
       
       // Generate CSV header
       const headers = ["ID", "Page", "Help Section", "Event Type", "Time Spent (s)", "Search Query", "User ID", "Created At"];
@@ -123,20 +123,20 @@ export const helpAnalyticsRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      return getHelpContent(ctx.user.tenantId, input.pageId, input.templateId);
+      return getHelpContent(ctx.user.tenantId!, input.pageId, input.templateId);
     }),
 
   // Get all help content (admin only)
   getAllContent: adminProcedure
     .query(async ({ ctx }) => {
-      return getAllHelpContent(ctx.user.tenantId);
+      return getAllHelpContent(ctx.user.tenantId!);
     }),
 
   // Get help content by page (admin only)
   getContentByPage: adminProcedure
     .input(z.object({ pageId: z.string() }))
     .query(async ({ ctx, input }) => {
-      return getHelpContentByPage(ctx.user.tenantId, input.pageId);
+      return getHelpContentByPage(ctx.user.tenantId!, input.pageId);
     }),
 
   // Create help content (admin only)
@@ -157,7 +157,7 @@ export const helpAnalyticsRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const result = await createHelpContent({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         templateId: input.templateId,
         pageId: input.pageId,
         title: input.title,
@@ -227,7 +227,7 @@ export const helpAnalyticsRouter = router({
       const db = await requireDb();
       await db.insert(tutorialRequests).values({
         userId: ctx.user.id,
-        tenantId: ctx.user.tenantId ?? null,
+        tenantId: ctx.user.tenantId! ?? null,
         pageRoute: input.pageRoute,
         videoTitle: input.videoTitle,
       });
@@ -354,7 +354,7 @@ export const helpAnalyticsRouter = router({
             AND ${helpAnalytics.searchQuery} IS NOT NULL
             AND ${helpAnalytics.searchQuery} != ''
             AND ${helpAnalytics.createdAt} >= ${since}
-            AND ${helpAnalytics.tenantId} = ${ctx.user.tenantId ?? 0}`
+            AND ${helpAnalytics.tenantId} = ${ctx.user.tenantId! ?? 0}`
         )
         .groupBy(helpAnalytics.searchQuery)
         .orderBy(desc(count(helpAnalytics.id)))

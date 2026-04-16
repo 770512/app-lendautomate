@@ -25,7 +25,7 @@ export const helpSearchAnalyticsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       await db.insert(helpSearchAnalytics).values({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         query: input.query.trim().toLowerCase(),
         resultCount: input.resultCount,
@@ -47,7 +47,7 @@ export const helpSearchAnalyticsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       await db.insert(helpSearchAnalytics).values({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         query: (input.query ?? "").trim().toLowerCase(),
         resultCount: 1,

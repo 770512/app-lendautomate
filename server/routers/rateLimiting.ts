@@ -21,21 +21,21 @@ export const rateLimitingRouter = router({
    * Get current quota for tenant
    */
   getQuota: protectedProcedure.query(async ({ ctx }) => {
-    return await getTenantQuota(ctx.user.tenantId);
+    return await getTenantQuota(ctx.user.tenantId!);
   }),
 
   /**
    * Get today's usage
    */
   getTodayUsage: protectedProcedure.query(async ({ ctx }) => {
-    return await getTodayUsage(ctx.user.tenantId);
+    return await getTodayUsage(ctx.user.tenantId!);
   }),
 
   /**
    * Get current month's usage
    */
   getCurrentMonthUsage: protectedProcedure.query(async ({ ctx }) => {
-    return await getCurrentMonthUsage(ctx.user.tenantId);
+    return await getCurrentMonthUsage(ctx.user.tenantId!);
   }),
 
   /**
@@ -44,7 +44,7 @@ export const rateLimitingRouter = router({
   getUsageAnalytics: protectedProcedure
     .input(z.object({ days: z.number().default(7) }))
     .query(async ({ ctx, input }) => {
-      return await getUsageAnalytics(ctx.user.tenantId, input.days);
+      return await getUsageAnalytics(ctx.user.tenantId!, input.days);
     }),
 
   /**
@@ -53,16 +53,16 @@ export const rateLimitingRouter = router({
   getTopEndpoints: protectedProcedure
     .input(z.object({ limit: z.number().default(10) }))
     .query(async ({ ctx, input }) => {
-      return await getTopEndpoints(ctx.user.tenantId, input.limit);
+      return await getTopEndpoints(ctx.user.tenantId!, input.limit);
     }),
 
   /**
    * Check quota status
    */
   checkQuotaStatus: protectedProcedure.query(async ({ ctx }) => {
-    const quota = await getTenantQuota(ctx.user.tenantId);
-    const todayUsage = await getTodayUsage(ctx.user.tenantId);
-    const monthlyUsage = await getCurrentMonthUsage(ctx.user.tenantId);
+    const quota = await getTenantQuota(ctx.user.tenantId!);
+    const todayUsage = await getTodayUsage(ctx.user.tenantId!);
+    const monthlyUsage = await getCurrentMonthUsage(ctx.user.tenantId!);
 
     const dailyPercentage = Math.round(
       (todayUsage.requestsUsed / quota.requestsPerDay) * 100
@@ -100,7 +100,7 @@ export const rateLimitingRouter = router({
         throw new Error("Only admins can upgrade plans");
       }
 
-      const success = await upgradeTenantPlan(ctx.user.tenantId, input.planType);
+      const success = await upgradeTenantPlan(ctx.user.tenantId!, input.planType);
 
       if (success) {
         // Notify owner
@@ -121,7 +121,7 @@ export const rateLimitingRouter = router({
       .select()
       .from(upgradeRecommendations)
       .where(
-        eq(upgradeRecommendations.tenantId, ctx.user.tenantId)
+        eq(upgradeRecommendations.tenantId, Number(ctx.user.tenantId!))
       )
       .orderBy(upgradeRecommendations.createdAt);
   }),
@@ -151,7 +151,7 @@ export const rateLimitingRouter = router({
       throw new Error("Only admins can generate recommendations");
     }
 
-    await generateUpgradeRecommendation(ctx.user.tenantId);
+    await generateUpgradeRecommendation(ctx.user.tenantId!);
     return { success: true };
   }),
 
@@ -159,7 +159,7 @@ export const rateLimitingRouter = router({
    * Get quota exceeded status
    */
   checkQuotaExceeded: protectedProcedure.query(async ({ ctx }) => {
-    return await checkQuotaExceeded(ctx.user.tenantId, ctx.user.id);
+    return await checkQuotaExceeded(ctx.user.tenantId!, ctx.user.id);
   }),
 
   /**
@@ -169,7 +169,7 @@ export const rateLimitingRouter = router({
     .input(z.object({ threshold: z.number().default(80) }))
     .query(async ({ ctx, input }) => {
       return await checkQuotaWarning(
-        ctx.user.tenantId,
+        ctx.user.tenantId!,
         ctx.user.id,
         input.threshold
       );

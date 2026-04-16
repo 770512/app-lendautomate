@@ -98,7 +98,7 @@ export const nativeEsignRouter = router({
       })).min(1),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -154,7 +154,7 @@ export const nativeEsignRouter = router({
       offset: z.number().int().min(0).default(0),
     }).optional())
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -195,7 +195,7 @@ export const nativeEsignRouter = router({
   getEnvelope: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -235,7 +235,7 @@ export const nativeEsignRouter = router({
       origin: z.string().url(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -309,7 +309,7 @@ export const nativeEsignRouter = router({
       reason: z.string().max(500).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -1359,7 +1359,7 @@ export const nativeEsignRouter = router({
       limit: z.number().int().min(1).max(50).default(5),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const events = await db
@@ -1429,7 +1429,7 @@ export const nativeEsignRouter = router({
   // completed, voided, and completionRate (completed / total * 100).
   getEnvelopeStats: protectedProcedure
     .query(async ({ ctx }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
@@ -1512,7 +1512,7 @@ export const nativeEsignRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       // Verify envelope belongs to tenant and is in a sendable state
       const [envelope] = await db
@@ -1589,7 +1589,7 @@ export const nativeEsignRouter = router({
       envelopeId: z.number().int().positive(),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // Verify envelope belongs to this tenant
@@ -1630,7 +1630,7 @@ export const nativeEsignRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) return { csv: "", count: 0 };
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       // Verify envelope belongs to this tenant
       const [envelope] = await db.select({ id: nativeEnvelopes.id })
         .from(nativeEnvelopes)
@@ -1691,7 +1691,7 @@ export const nativeEsignRouter = router({
       limit: z.number().int().min(1).max(200).default(50),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // Get all envelope IDs for this loan scoped to this tenant
@@ -1786,7 +1786,7 @@ export const nativeEsignRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });

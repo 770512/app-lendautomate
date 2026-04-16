@@ -72,7 +72,7 @@ export const dripCampaignsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       const page = input?.page ?? 1;
       const pageSize = input?.pageSize ?? 20;
       const offset = (page - 1) * pageSize;
@@ -118,7 +118,7 @@ export const dripCampaignsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       const [campaign] = await db.select().from(dripCampaigns)
         .where(and(eq(dripCampaigns.id, input.id), eq(dripCampaigns.tenantId, tenantId)));
@@ -137,7 +137,7 @@ export const dripCampaignsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       const [result] = await db.insert(dripCampaigns).values({
         tenantId,
@@ -158,7 +158,7 @@ export const dripCampaignsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       const { id, ...rest } = input;
       await db.update(dripCampaigns)
@@ -176,7 +176,7 @@ export const dripCampaignsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       await db.update(dripCampaigns)
         .set({ status: input.status })
@@ -190,7 +190,7 @@ export const dripCampaignsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       await db.update(dripCampaigns)
         .set({ status: "archived" })
@@ -204,7 +204,7 @@ export const dripCampaignsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       // Verify campaign belongs to tenant
       const [camp] = await db.select({ id: dripCampaigns.id }).from(dripCampaigns)
@@ -241,7 +241,7 @@ export const dripCampaignsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       await db.delete(dripCampaignSteps)
         .where(and(eq(dripCampaignSteps.id, input.id), eq(dripCampaignSteps.tenantId, tenantId)));
@@ -254,7 +254,7 @@ export const dripCampaignsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       for (let i = 0; i < input.stepIds.length; i++) {
         await db.update(dripCampaignSteps)
@@ -279,7 +279,7 @@ export const dripCampaignsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       const offset = (input.page - 1) * input.pageSize;
 
       const conditions = [
@@ -313,7 +313,7 @@ export const dripCampaignsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       // Verify campaign exists and is active
       const [camp] = await db.select({ id: dripCampaigns.id, status: dripCampaigns.status })
@@ -342,7 +342,7 @@ export const dripCampaignsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       await db.update(dripEnrollments)
         .set({ status: "stopped", stopReason: input.reason ?? "manual_stop", completedAt: new Date() })
@@ -360,7 +360,7 @@ export const dripCampaignsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       const offset = (input.page - 1) * input.pageSize;
 
       const [rows, countRows] = await Promise.all([
@@ -381,7 +381,7 @@ export const dripCampaignsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       const steps = await db.select().from(dripCampaignSteps)
         .where(and(eq(dripCampaignSteps.campaignId, input.campaignId), eq(dripCampaignSteps.tenantId, tenantId)))
         .orderBy(asc(dripCampaignSteps.stepOrder));
@@ -459,7 +459,7 @@ export const dripCampaignsRouter = router({
     .query(async ({ ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       const [totalCampaigns, activeCampaigns, totalEnrollments, activeEnrollments] = await Promise.all([
         db.select({ count: sql<number>`count(*)` }).from(dripCampaigns)

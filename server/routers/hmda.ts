@@ -238,7 +238,7 @@ export const hmdaRouter = router({
     }))
     .query(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       const offset = (input.page - 1) * input.pageSize;
 
       const conditions = [eq(hmdaData.tenantId, tenantId)];
@@ -268,7 +268,7 @@ export const hmdaRouter = router({
     .query(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const rows = await db.select().from(hmdaData)
-        .where(and(eq(hmdaData.id, input.id), eq(hmdaData.tenantId, ctx.user.tenantId as number)));
+        .where(and(eq(hmdaData.id, input.id), eq(hmdaData.tenantId, ctx.user.tenantId! as number)));
       if (!rows.length) throw new TRPCError({ code: "NOT_FOUND" });
       return { ...rows[0], completeness: computeCompleteness(rows[0] as Record<string, unknown>) };
     }),
@@ -278,7 +278,7 @@ export const hmdaRouter = router({
     .input(hmdaUpsertSchema)
     .mutation(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       const { id, ...fields } = input;
 
       const payload = {
@@ -313,7 +313,7 @@ export const hmdaRouter = router({
     .input(z.object({ id: z.number() }))
     .mutation(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       const rows = await db.select({ status: hmdaData.status }).from(hmdaData)
         .where(and(eq(hmdaData.id, input.id), eq(hmdaData.tenantId, tenantId)));
       if (!rows.length) throw new TRPCError({ code: "NOT_FOUND" });
@@ -327,7 +327,7 @@ export const hmdaRouter = router({
     .input(z.object({ id: z.number() }))
     .mutation(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       const rows = await db.select({ status: hmdaData.status }).from(hmdaData)
         .where(and(eq(hmdaData.id, input.id), eq(hmdaData.tenantId, tenantId)));
       if (!rows.length) throw new TRPCError({ code: "NOT_FOUND" });
@@ -341,7 +341,7 @@ export const hmdaRouter = router({
     .input(z.object({ id: z.number() }))
     .mutation(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       const rows = await db.select({ status: hmdaData.status }).from(hmdaData)
         .where(and(eq(hmdaData.id, input.id), eq(hmdaData.tenantId, tenantId)));
       if (!rows.length) throw new TRPCError({ code: "NOT_FOUND" });
@@ -359,7 +359,7 @@ export const hmdaRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       const conditions = [
         eq(hmdaData.tenantId, tenantId),
@@ -395,7 +395,7 @@ export const hmdaRouter = router({
     .input(z.object({ filingYear: z.number().int().optional() }))
     .query(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       const conditions = [eq(hmdaData.tenantId, tenantId)];
       if (input.filingYear) conditions.push(eq(hmdaData.filingYear, input.filingYear));
@@ -442,7 +442,7 @@ export const hmdaRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       const targetStages = (input.stages ?? ["funded"]) as ("funded" | "withdrawn" | "declined" | "application" | "review" | "processing" | "underwriting" | "approved" | "conditional_approval" | "clear_to_close" | "closing")[];
 
       const yearStart = new Date(input.filingYear, 0, 1);
@@ -523,7 +523,7 @@ export const hmdaRouter = router({
     .input(z.object({ dealId: z.number(), filingYear: z.number().int() }))
     .query(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       const dealRows = await db.select().from(deals)
         .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId)));
@@ -571,7 +571,7 @@ export const hmdaRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       // Fetch all submitted records for the filing year
       const rows = await db
@@ -715,7 +715,7 @@ export const hmdaRouter = router({
     }))
     .query(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       const allRows = await db
         .select()
@@ -840,7 +840,7 @@ export const hmdaRouter = router({
     }))
     .query(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       const conditions = [eq(hmdaData.tenantId, tenantId), eq(hmdaData.filingYear, input.filingYear)];
       if (input.statusFilter !== "all") {
@@ -947,7 +947,7 @@ export const hmdaRouter = router({
   getValidationSnapshots: protectedProcedure
     .input(z.object({ filingYear: z.number().int(), limitWeeks: z.number().int().min(1).max(52).optional() }))
     .query(async ({ ctx, input }) => {
-      const rows = await getValidationSnapshots(ctx.user.tenantId, input.filingYear, input.limitWeeks ?? 8);
+      const rows = await getValidationSnapshots(ctx.user.tenantId!, input.filingYear, input.limitWeeks ?? 8);
       return rows.map(r => ({
         snapshotDate: r.snapshotDate,
         totalRecords: r.totalRecords,
@@ -970,7 +970,7 @@ export const hmdaRouter = router({
       avgCompleteness: z.number(),
     }))
     .mutation(async ({ ctx, input }) => {
-      await saveValidationSnapshot(ctx.user.tenantId, input.filingYear, input);
+      await saveValidationSnapshot(ctx.user.tenantId!, input.filingYear, input);
       return { ok: true };
     }),
 
@@ -987,7 +987,7 @@ export const hmdaRouter = router({
         .from(hmdaData)
         .where(
           and(
-            eq(hmdaData.tenantId, ctx.user.tenantId),
+            eq(hmdaData.tenantId, Number(ctx.user.tenantId!)),
             eq(hmdaData.filingYear, input.filingYear),
             inArray(hmdaData.status, ["draft", "submitted"])
           )
@@ -1088,7 +1088,7 @@ export const hmdaRouter = router({
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       const SNAP_FIELDS = [
         "lei", "uli", "applicationDate", "loanType", "loanPurpose",
         "occupancyType", "loanAmount", "actionTaken", "actionTakenDate",
@@ -1143,7 +1143,7 @@ export const hmdaRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       const now = new Date();
 
       // Verify all records belong to this tenant
@@ -1199,7 +1199,7 @@ export const hmdaRouter = router({
     .input(z.object({ filingYear: z.number().int() }))
     .query(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       // Join with hmdaData to filter by filingYear
       const rows = await db
@@ -1231,7 +1231,7 @@ export const hmdaRouter = router({
     }))
     .query(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
 
       const conditions = [eq(hmdaExportLog.tenantId, tenantId)];
       if (input.filingYear) conditions.push(eq(hmdaExportLog.filingYear, input.filingYear));
@@ -1273,7 +1273,7 @@ export const hmdaRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       // Verify ownership before update
       const existing = await db
         .select({ id: hmdaExportLog.id })
@@ -1317,7 +1317,7 @@ export const hmdaRouter = router({
     .input(z.object({ filingYear: z.number().int().optional() }))
     .query(async ({ ctx, input }) => {
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       const conditions = [eq(hmdaExportLog.tenantId, tenantId)];
       if (input.filingYear) conditions.push(eq(hmdaExportLog.filingYear, input.filingYear));
       const rows = await db

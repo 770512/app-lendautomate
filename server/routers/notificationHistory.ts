@@ -35,7 +35,7 @@ export const notificationHistoryRouter = {
       try {
         const params: NotificationSearchParams = {
           userId: ctx.user.id,
-          tenantId: ctx.user.tenantId,
+          tenantId: ctx.user.tenantId!,
           query: input.query,
           types: input.types,
           startDate: input.startDate,
@@ -74,7 +74,7 @@ export const notificationHistoryRouter = {
     }
 
     try {
-      const stats = await getSearchStats(ctx.user.id, ctx.user.tenantId);
+      const stats = await getSearchStats(ctx.user.id, ctx.user.tenantId!);
       return stats;
     } catch (error) {
       console.error("[NotificationHistory] Stats error:", error);
@@ -92,7 +92,7 @@ export const notificationHistoryRouter = {
     }
 
     try {
-      const types = await getNotificationTypes(ctx.user.id, ctx.user.tenantId);
+      const types = await getNotificationTypes(ctx.user.id, ctx.user.tenantId!);
       return types;
     } catch (error) {
       console.error("[NotificationHistory] Types error:", error);
@@ -115,7 +115,7 @@ export const notificationHistoryRouter = {
         const notification = await getNotificationDetail(
           input.notificationId,
           ctx.user.id,
-          ctx.user.tenantId
+          ctx.user.tenantId!
         );
 
         if (!notification) {
@@ -155,7 +155,7 @@ export const notificationHistoryRouter = {
       try {
         const params: NotificationSearchParams = {
           userId: ctx.user.id,
-          tenantId: ctx.user.tenantId,
+          tenantId: ctx.user.tenantId!,
           query: input.query,
           types: input.types,
           startDate: input.startDate,
@@ -193,7 +193,7 @@ export const notificationHistoryRouter = {
     }
 
     try {
-      const stats = await getSearchStats(ctx.user.id, ctx.user.tenantId);
+      const stats = await getSearchStats(ctx.user.id, ctx.user.tenantId!);
 
       return {
         startDate: stats.dateRange.oldest,
@@ -221,7 +221,7 @@ export const notificationHistoryRouter = {
       try {
         const deleted = await deleteOldNotifications(
           ctx.user.id,
-          ctx.user.tenantId,
+          ctx.user.tenantId!,
           input.beforeDate
         );
 

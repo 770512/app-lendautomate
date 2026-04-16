@@ -15,7 +15,7 @@ interface ProviderStatus {
 }
 
 export default function ProviderHealthCheck() {
-  const { user } = useLocalAuth();
+  const { localUser: user } = useLocalAuth();
   const [statuses, setStatuses] = useState<ProviderStatus[]>([]);
   const [lastChecked, setLastChecked] = useState<Date | null>(null);
   const [isChecking, setIsChecking] = useState(false);

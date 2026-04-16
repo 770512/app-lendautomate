@@ -1170,7 +1170,7 @@ export const brokerPortalRouter = router({
         .from(brokerSubmissionAttachments)
         .where(and(
           eq(brokerSubmissionAttachments.id, input.attachmentId),
-          eq(brokerSubmissionAttachments.tenantId, ctx.user.tenantId!),
+          eq(brokerSubmissionAttachments.tenantId, Number(ctx.user.tenantId!)),
         ))
         .limit(1);
       if (!attachment) throw new TRPCError({ code: "NOT_FOUND" });
@@ -1266,7 +1266,7 @@ export const brokerPortalRouter = router({
         .innerJoin(brokers, eq(commissionDisputes.brokerId, brokers.id))
         .innerJoin(brokerCommissions, eq(commissionDisputes.commissionId, brokerCommissions.id))
         .where(and(
-          eq(commissionDisputes.tenantId, ctx.user.tenantId!),
+          eq(commissionDisputes.tenantId, Number(ctx.user.tenantId!)),
           input.status && input.status !== 'all'
             ? eq(commissionDisputes.status, input.status as 'open' | 'under_review' | 'resolved' | 'rejected')
             : undefined,
@@ -1299,7 +1299,7 @@ export const brokerPortalRouter = router({
         })
         .where(and(
           eq(commissionDisputes.id, input.disputeId),
-          eq(commissionDisputes.tenantId, ctx.user.tenantId!),
+          eq(commissionDisputes.tenantId, Number(ctx.user.tenantId!)),
         ));
       // Send email notification to broker on resolve/reject
       if (dispute && ['resolved', 'rejected'].includes(input.status)) {
@@ -1339,7 +1339,7 @@ export const brokerPortalRouter = router({
         .from(brokerSubmissionAttachments)
         .where(and(
           eq(brokerSubmissionAttachments.id, input.attachmentId),
-          eq(brokerSubmissionAttachments.tenantId, ctx.user.tenantId!),
+          eq(brokerSubmissionAttachments.tenantId, Number(ctx.user.tenantId!)),
         )).limit(1);
       if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
       const isFirstView = !existing.viewedAt;

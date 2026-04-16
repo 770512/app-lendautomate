@@ -55,8 +55,8 @@ const MODULES: ModuleDef[] = [
   // ─── Add-on modules (available on any tier for an additional fee) ─────────
   { key: "copilotAccess", label: "Copilot AI (Add-on)", description: "AI-powered conversation search and deal intelligence", category: "Add-ons" },
   { key: "docAnnotation", label: "PDF Annotation Layer (Add-on)", description: "Highlight and comment on ingested documents", category: "Add-ons" },
-  { key: "draws", label: "Draw Management (Add-on)", description: "Construction draw requests, inspections, and disbursements", category: "Add-ons" },
-  { key: "escrow", label: "Escrow Management (Add-on)", description: "Escrow account tracking and reconciliation", category: "Add-ons" },
+  { key: "drawsAccess", label: "Draw Management (Add-on)", description: "Construction draw requests, inspections, and disbursements", category: "Add-ons" },
+  { key: "escrowAccess", label: "Escrow Management (Add-on)", description: "Escrow account tracking and reconciliation", category: "Add-ons" },
   { key: "aiCredit", label: "AI Credit Intelligence (Add-on)", description: "Predictive deal scoring, risk alerts, and market benchmarks", category: "Add-ons" },
   { key: "smsAutomation", label: "SMS & Campaign Automation (Add-on)", description: "Twilio-powered SMS and drip campaign builder", category: "Add-ons" },
   { key: "compliancePack", label: "Compliance Pack (Add-on)", description: "HMDA module, loan tape export, and regulatory reports", category: "Add-ons" },

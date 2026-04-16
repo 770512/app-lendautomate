@@ -24,7 +24,7 @@ export const smsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       const now = Date.now();
       const d = new Date();
       const defaultFrom = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
@@ -62,7 +62,7 @@ export const smsRouter = router({
         .where(
           and(
             eq(smsLog.loanId, input.loanId),
-            eq(smsLog.tenantId, ctx.user.tenantId as number)
+            eq(smsLog.tenantId, ctx.user.tenantId! as number)
           )
         )
         .orderBy(desc(smsLog.sentAt))
@@ -126,7 +126,7 @@ export const smsRouter = router({
         .where(
           and(
             eq(loans.id, input.loanId),
-            eq(loans.tenantId, ctx.user.tenantId as number)
+            eq(loans.tenantId, ctx.user.tenantId! as number)
           )
         );
       return { success: true };

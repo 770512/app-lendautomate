@@ -56,7 +56,7 @@ export const tranchesRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const tranches = await db
         .select()
@@ -85,7 +85,7 @@ export const tranchesRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const tranches = await db
         .select()
@@ -116,7 +116,7 @@ export const tranchesRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const tranches = await db
         .select()
@@ -156,7 +156,7 @@ export const tranchesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       // Verify loan exists
       const [loan] = await db
@@ -213,7 +213,7 @@ export const tranchesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const [tranche] = await db
         .select()
@@ -263,7 +263,7 @@ export const tranchesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const tranches = await db
         .select()
@@ -380,7 +380,7 @@ export const tranchesRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const conditions: any[] = [eq(loanTranches.tenantId, tenantId)];
       if (input.loanId) conditions.push(eq(loanTranches.loanId, input.loanId));
       const tranches = await db.select().from(loanTranches).where(and(...conditions));
@@ -424,7 +424,7 @@ export const tranchesRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const conditions: any[] = [eq(trancheCapitalCalls.tenantId, tenantId)];
       if (input.trancheId) conditions.push(eq(trancheCapitalCalls.trancheId, input.trancheId));
       if (input.loanId) conditions.push(eq(trancheCapitalCalls.loanId, input.loanId));
@@ -445,7 +445,7 @@ export const tranchesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const ts = Date.now().toString(36).toUpperCase();
       const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
       const referenceCode = `CC-${input.trancheId}-${ts}-${rand}`;
@@ -510,7 +510,7 @@ export const tranchesRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       return db.select().from(trancheCapitalCallResponses)
         .where(and(eq(trancheCapitalCallResponses.capitalCallId, input.capitalCallId), eq(trancheCapitalCallResponses.tenantId, tenantId)))
         .orderBy(asc(trancheCapitalCallResponses.createdAt));
@@ -528,7 +528,7 @@ export const tranchesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const [callRow] = await db.select().from(trancheCapitalCalls)
         .where(and(eq(trancheCapitalCalls.id, input.capitalCallId), eq(trancheCapitalCalls.tenantId, tenantId)));
       if (!callRow) throw new TRPCError({ code: "NOT_FOUND", message: "Capital call not found" });
@@ -570,7 +570,7 @@ export const tranchesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       // Fetch the capital call
       const [call] = await db.select().from(trancheCapitalCalls)
@@ -635,7 +635,7 @@ export const tranchesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       // Fetch all tranches for this loan
       const tranches = await db
@@ -731,7 +731,7 @@ export const tranchesRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       return db
         .select()

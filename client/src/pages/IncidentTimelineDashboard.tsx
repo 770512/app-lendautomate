@@ -35,7 +35,7 @@ interface Incident {
 }
 
 export function IncidentTimelineDashboard() {
-  const { user } = useLocalAuth();
+  const { localUser: user } = useLocalAuth();
   const [selectedIncident, setSelectedIncident] = useState<string | null>(null);
   const [timeRangeHours, setTimeRangeHours] = useState(72);
   const [statusFilter, setStatusFilter] = useState<'all' | 'ongoing' | 'resolved'>('all');

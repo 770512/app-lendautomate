@@ -25,7 +25,7 @@ export default function KycOverridesAudit() {
 
   const { data, isLoading } = trpc.kyc.getKycOverrides.useQuery(
     { page, limit: PAGE_SIZE, search: search || undefined, startDate: startDate || undefined, endDate: endDate || undefined },
-    { keepPreviousData: true } as any
+    { placeholderData: 'keepPrevious' as any } as any
   );
 
   const overrides = (data as any)?.overrides ?? [];

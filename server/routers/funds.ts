@@ -73,12 +73,12 @@ export const fundsRouter = router({
     .mutation(async ({ ctx, input }) => {
       await requireModule(ctx, 'funds');
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const fundData = { ...input, tenantId: ctx.user.tenantId };
+      const fundData = { ...input, tenantId: ctx.user.tenantId! };
       const fundOrId = await createFund(fundData as Parameters<typeof createFund>[0]);
-      const fund = typeof fundOrId === "number" ? await getFundById(fundOrId, ctx.user.tenantId) : fundOrId;
+      const fund = typeof fundOrId === "number" ? await getFundById(fundOrId, ctx.user.tenantId!) : fundOrId;
       const entityId = typeof fundOrId === "number" ? String(fundOrId) : String((fund as { id: number })?.id ?? 0);
       await createAuditLog({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         action: "CREATE",
         entityType: "fund",
@@ -93,14 +93,14 @@ export const fundsRouter = router({
     .input(z.object({ status: z.string().optional() }))
     .query(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      return listFunds({ tenantId: ctx.user.tenantId, status: input.status });
+      return listFunds({ tenantId: ctx.user.tenantId!, status: input.status });
     }),
 
   getFund: protectedProcedure
     .input(z.object({ id: z.number().int() }))
     .query(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const fund = await getFundById(input.id, ctx.user.tenantId);
+      const fund = await getFundById(input.id, ctx.user.tenantId!);
       if (!fund) throw new TRPCError({ code: "NOT_FOUND", message: "Fund not found" });
       const stats = await getFundStats(input.id);
       return { fund, stats };
@@ -123,11 +123,11 @@ export const fundsRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const fund = await getFundById(input.id, ctx.user.tenantId);
+      const fund = await getFundById(input.id, ctx.user.tenantId!);
       if (!fund) throw new TRPCError({ code: "NOT_FOUND", message: "Fund not found" });
-      const updated = await updateFund(input.id, ctx.user.tenantId, input.data);
+      const updated = await updateFund(input.id, ctx.user.tenantId!, input.data);
       await createAuditLog({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         action: "UPDATE",
         entityType: "fund",
@@ -148,7 +148,7 @@ export const fundsRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const fund = await getFundById(input.fundId, ctx.user.tenantId);
+      const fund = await getFundById(input.fundId, ctx.user.tenantId!);
       if (!fund) throw new TRPCError({ code: "NOT_FOUND", message: "Fund not found" });
       const id = await addLoanToFund({ ...input, addedBy: ctx.user.id });
       return { id };
@@ -174,11 +174,11 @@ export const fundsRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const investorOrId = await createInvestor({ ...input, tenantId: ctx.user.tenantId, createdBy: ctx.user.id });
-      const investor = typeof investorOrId === "number" ? await getInvestorById(investorOrId, ctx.user.tenantId) : investorOrId;
+      const investorOrId = await createInvestor({ ...input, tenantId: ctx.user.tenantId!, createdBy: ctx.user.id });
+      const investor = typeof investorOrId === "number" ? await getInvestorById(investorOrId, ctx.user.tenantId!) : investorOrId;
       const investorEntityId = typeof investorOrId === "number" ? String(investorOrId) : String((investor as { id: number })?.id ?? 0);
       await createAuditLog({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         action: "CREATE",
         entityType: "investor",
@@ -196,14 +196,14 @@ export const fundsRouter = router({
     }))
     .query(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      return listInvestors({ tenantId: ctx.user.tenantId, ...input });
+      return listInvestors({ tenantId: ctx.user.tenantId!, ...input });
     }),
 
   getInvestor: protectedProcedure
     .input(z.object({ id: z.number().int() }))
     .query(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const investor = await getInvestorById(input.id, ctx.user.tenantId);
+      const investor = await getInvestorById(input.id, ctx.user.tenantId!);
       if (!investor) throw new TRPCError({ code: "NOT_FOUND", message: "Investor not found" });
       return investor;
     }),
@@ -231,11 +231,11 @@ export const fundsRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const investor = await getInvestorById(input.id, ctx.user.tenantId);
+      const investor = await getInvestorById(input.id, ctx.user.tenantId!);
       if (!investor) throw new TRPCError({ code: "NOT_FOUND", message: "Investor not found" });
-      await updateInvestor(input.id, ctx.user.tenantId, input.data);
+      await updateInvestor(input.id, ctx.user.tenantId!, input.data);
       await createAuditLog({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         action: "UPDATE",
         entityType: "investor",
@@ -260,9 +260,9 @@ export const fundsRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const fund = await getFundById(input.fundId, ctx.user.tenantId);
+      const fund = await getFundById(input.fundId, ctx.user.tenantId!);
       if (!fund) throw new TRPCError({ code: "NOT_FOUND", message: "Fund not found" });
-      const investor = await getInvestorById(input.investorId, ctx.user.tenantId);
+      const investor = await getInvestorById(input.investorId, ctx.user.tenantId!);
       if (!investor) throw new TRPCError({ code: "NOT_FOUND", message: "Investor not found" });
       if (investor.kycStatus !== "approved") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Investor KYC must be approved before subscribing" });
@@ -270,7 +270,7 @@ export const fundsRouter = router({
       const id = await createSubscription(input);
       // Update fund committed capital
       const newCommitted = (parseFloat(fund.committedCapital) + parseFloat(input.committedAmount)).toFixed(2);
-      await updateFund(input.fundId, ctx.user.tenantId, { committedCapital: newCommitted });
+      await updateFund(input.fundId, ctx.user.tenantId!, { committedCapital: newCommitted });
       return { id };
     }),
 
@@ -285,9 +285,9 @@ export const fundsRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const fund = await getFundById(input.fundId, ctx.user.tenantId);
+      const fund = await getFundById(input.fundId, ctx.user.tenantId!);
       if (!fund) throw new TRPCError({ code: "NOT_FOUND", message: "Fund not found" });
-      const investor = await getInvestorById(input.investorId, ctx.user.tenantId);
+      const investor = await getInvestorById(input.investorId, ctx.user.tenantId!);
       if (!investor) throw new TRPCError({ code: "NOT_FOUND", message: "Investor not found" });
       const subOrId = await createSubscription(input);
       const sub = typeof subOrId === "number" ? await getSubscriptionById(subOrId) : subOrId;
@@ -304,7 +304,7 @@ export const fundsRouter = router({
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
       const sub = await getSubscriptionById(input.subscriptionId);
       if (!sub) throw new TRPCError({ code: "NOT_FOUND", message: "Subscription not found" });
-      const fund = await getFundById(sub.fundId, ctx.user.tenantId);
+      const fund = await getFundById(sub.fundId, ctx.user.tenantId!);
       if (!fund) throw new TRPCError({ code: "NOT_FOUND", message: "Fund not found" });
 
       const navPerUnit = parseFloat(fund.navPerUnit);
@@ -324,7 +324,7 @@ export const fundsRouter = router({
         fundedDate: input.fundedDate,
       });
 
-      await updateFund(sub.fundId, ctx.user.tenantId, {
+      await updateFund(sub.fundId, ctx.user.tenantId!, {
         calledCapital: newCalledCapital,
         totalUnits: totalUnits.toFixed(6),
       });
@@ -353,7 +353,7 @@ export const fundsRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const fund = await getFundById(input.fundId, ctx.user.tenantId);
+      const fund = await getFundById(input.fundId, ctx.user.tenantId!);
       if (!fund) throw new TRPCError({ code: "NOT_FOUND", message: "Fund not found" });
       const effectiveAmount = input.amountCalled ?? input.totalAmount ?? "0";
       const callNumber = 1; // Will be auto-incremented by DB in production
@@ -367,11 +367,11 @@ export const fundsRouter = router({
         callDate: input.callDate,
         amountCalled: effectiveAmount,
         description: input.description,
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
       });
       const cc = typeof ccOrId === "number" ? await getCapitalCallById(ccOrId) : ccOrId;
       await createAuditLog({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         action: "CREATE",
         entityType: "capital_call",
@@ -397,7 +397,7 @@ export const fundsRouter = router({
       if (!cc) throw new TRPCError({ code: "NOT_FOUND", message: "Capital call not found" });
       const updated = await updateCapitalCall(input.id, input.data as Parameters<typeof updateCapitalCall>[1]);
       await createAuditLog({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         action: "UPDATE",
         entityType: "capital_call",
@@ -445,7 +445,7 @@ export const fundsRouter = router({
       const result = await recordCapitalCallPayment(input.responseId, input.amountPaid, input.paymentReference);
       // Fire lender push notification for capital call funded (non-blocking)
       sendPushToLenderUsers({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         eventType: "capital_call_funded",
         payload: {
           title: "Capital Call Payment Received",
@@ -466,7 +466,7 @@ export const fundsRouter = router({
       // Verify the capital call belongs to a fund owned by this tenant
       const cc = await getCapitalCallById(input.capitalCallId);
       if (!cc) throw new TRPCError({ code: "NOT_FOUND", message: "Capital call not found" });
-      const fund = await getFundById(cc.fundId, ctx.user.tenantId);
+      const fund = await getFundById(cc.fundId, ctx.user.tenantId!);
       if (!fund) throw new TRPCError({ code: "NOT_FOUND", message: "Capital call not found or access denied" });
       return bulkMarkCapitalCallPaid(input.capitalCallId, input.paymentReference);
     }),
@@ -475,7 +475,7 @@ export const fundsRouter = router({
     .input(z.object({ fundId: z.number().int() }))
     .query(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const fund = await getFundById(input.fundId, ctx.user.tenantId);
+      const fund = await getFundById(input.fundId, ctx.user.tenantId!);
       if (!fund) throw new TRPCError({ code: "NOT_FOUND", message: "Fund not found" });
       return listCapitalCallsByFund(input.fundId);
     }),
@@ -501,7 +501,7 @@ export const fundsRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const fund = await getFundById(input.fundId, ctx.user.tenantId);
+      const fund = await getFundById(input.fundId, ctx.user.tenantId!);
       if (!fund) throw new TRPCError({ code: "NOT_FOUND", message: "Fund not found" });
       const distOrId = await createDistribution({ ...input, declaredDate: input.declaredDate ?? new Date(), createdBy: ctx.user.id });
       const dist = typeof distOrId === "number" ? await getDistributionById(distOrId) : distOrId;
@@ -516,14 +516,14 @@ export const fundsRouter = router({
       if (!dist) throw new TRPCError({ code: "NOT_FOUND", message: "Distribution not found" });
       if (dist.status !== "draft") throw new TRPCError({ code: "BAD_REQUEST", message: "Only draft distributions can be calculated" });
 
-      const fund = await getFundById(dist.fundId, ctx.user.tenantId);
+      const fund = await getFundById(dist.fundId, ctx.user.tenantId!);
       if (!fund) throw new TRPCError({ code: "NOT_FOUND", message: "Fund not found" });
 
       const subscriptions = await listSubscriptionsByFund(dist.fundId);
       const activeSubscriptions = subscriptions.filter((s) => s.status === "active");
 
       // Get investor withholding rates
-      const allInvestors = await listInvestors(ctx.user.tenantId);
+      const allInvestors = await listInvestors(ctx.user.tenantId!);
       const investorMap = new Map(allInvestors.map((inv) => [inv.id, inv]));
 
       const totalAmount = parseFloat(dist.totalAmount);
@@ -573,7 +573,7 @@ export const fundsRouter = router({
         paymentDate: input.paymentDate,
       });
       await createAuditLog({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         action: "APPROVE",
         entityType: "distribution",
@@ -584,9 +584,9 @@ export const fundsRouter = router({
       // Fire-and-forget push notification to all subscribed investors in this fund
       const distSubs = await listSubscriptionsByFund(dist.fundId);
       const distInvestorIds = distSubs.filter(s => s.status === "active").map(s => s.investorId);
-      const distFund = await getFundById(dist.fundId, ctx.user.tenantId);
+      const distFund = await getFundById(dist.fundId, ctx.user.tenantId!);
       sendPushToInvestors({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         investorIds: distInvestorIds,
         eventType: "distribution",
         payload: {
@@ -636,7 +636,7 @@ export const fundsRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const fund = await getFundById(input.fundId, ctx.user.tenantId);
+      const fund = await getFundById(input.fundId, ctx.user.tenantId!);
       if (!fund) throw new TRPCError({ code: "NOT_FOUND", message: "Fund not found" });
       // Always call calculateAndSaveNav (handles both inline calculation and DB persistence)
       const result = await calculateAndSaveNav(input.fundId, ctx.user.id, input.notes);
@@ -645,10 +645,10 @@ export const fundsRouter = router({
         // Fire-and-forget push to investors who opted into NAV updates
         const navSubs = await listSubscriptionsByFund(input.fundId);
         const navInvestorIds = navSubs.filter(s => s.status === "active").map(s => s.investorId);
-        const navFund = await getFundById(input.fundId, ctx.user.tenantId);
+        const navFund = await getFundById(input.fundId, ctx.user.tenantId!);
         const navVal = (result as { navPerUnit: string | number }).navPerUnit;
         sendPushToInvestors({
-          tenantId: ctx.user.tenantId,
+          tenantId: ctx.user.tenantId!,
           investorIds: navInvestorIds,
           eventType: "nav_update",
           payload: {
@@ -684,7 +684,7 @@ export const fundsRouter = router({
     .input(z.object({ fundId: z.number().int(), limit: z.number().int().min(1).max(60).default(12) }))
     .query(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const fund = await getFundById(input.fundId, ctx.user.tenantId);
+      const fund = await getFundById(input.fundId, ctx.user.tenantId!);
       if (!fund) throw new TRPCError({ code: "NOT_FOUND", message: "Fund not found" });
       return getNavHistory(input.fundId, input.limit);
     }),
@@ -693,7 +693,7 @@ export const fundsRouter = router({
   getStats: protectedProcedure
     .query(async ({ ctx }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      return getFundStats(ctx.user.tenantId);
+      return getFundStats(ctx.user.tenantId!);
     }),
 
   // ── Investor Portal ───────────────────────────────────────────────────────
@@ -701,9 +701,9 @@ export const fundsRouter = router({
     .input(z.object({ investorId: z.number().int() }))
     .query(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const investor = await getInvestorById(input.investorId, ctx.user.tenantId);
+      const investor = await getInvestorById(input.investorId, ctx.user.tenantId!);
       if (!investor) throw new TRPCError({ code: "NOT_FOUND", message: "Investor not found" });
-      const portalData = await getInvestorPortalData(input.investorId, ctx.user.tenantId);
+      const portalData = await getInvestorPortalData(input.investorId, ctx.user.tenantId!);
       if (!portalData) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Failed to load portal data" });
       return portalData;
     }),
@@ -712,7 +712,7 @@ export const fundsRouter = router({
   getLatestCallProgress: protectedProcedure
     .query(async ({ ctx }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      return getLatestCapitalCallProgressByTenant(ctx.user.tenantId);
+      return getLatestCapitalCallProgressByTenant(ctx.user.tenantId!);
     }),
 
   // ── Upcoming Capital Calls (due within N days) ───────────────────────────
@@ -720,7 +720,7 @@ export const fundsRouter = router({
     .input(z.object({ daysAhead: z.number().int().min(1).max(90).default(14) }))
     .query(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      return getUpcomingCapitalCalls(ctx.user.tenantId, input.daysAhead);
+      return getUpcomingCapitalCalls(ctx.user.tenantId!, input.daysAhead);
     }),
   // ── Capital Call Notice PDF ────────────────────────────────────────────────
   generateCapitalCallNoticePdf: protectedProcedure
@@ -730,7 +730,7 @@ export const fundsRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      const investor = await getInvestorById(input.investorId, ctx.user.tenantId);
+      const investor = await getInvestorById(input.investorId, ctx.user.tenantId!);
       if (!investor) throw new TRPCError({ code: "NOT_FOUND", message: "Investor not found" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
@@ -792,7 +792,7 @@ export const fundsRouter = router({
         .leftJoin(fundsTable, eq(cc.fundId, fundsTable.id))
         .where(
           and(
-            eq(cc.tenantId, ctx.user.tenantId),
+            eq(cc.tenantId, Number(ctx.user.tenantId!)),
             sql`${cc.status} IN ('issued', 'partially_funded')`,
           )
         )

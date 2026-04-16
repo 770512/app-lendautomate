@@ -31,7 +31,7 @@ import {
 async function requireDb(ctx: { user: { tenantId: number | null } }) {
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-  if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+  if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
   return db;
 }
 
@@ -50,7 +50,7 @@ export const nsfRouter = router({
       const db = await requireDb(ctx);
       const conditions = [
         eq(nsfEvents.loanId, input.loanId),
-        eq(nsfEvents.tenantId, ctx.user.tenantId!),
+        eq(nsfEvents.tenantId, Number(ctx.user.tenantId!)),
       ];
       if (input.status) {
         conditions.push(eq(nsfEvents.status, input.status));
@@ -72,7 +72,7 @@ export const nsfRouter = router({
       const [event] = await db
         .select()
         .from(nsfEvents)
-        .where(and(eq(nsfEvents.id, input.id), eq(nsfEvents.tenantId, ctx.user.tenantId!)))
+        .where(and(eq(nsfEvents.id, input.id), eq(nsfEvents.tenantId, Number(ctx.user.tenantId!))))
         .limit(1);
       if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "NSF event not found" });
 
@@ -98,7 +98,7 @@ export const nsfRouter = router({
       const [event] = await db
         .select()
         .from(nsfEvents)
-        .where(and(eq(nsfEvents.id, input.id), eq(nsfEvents.tenantId, ctx.user.tenantId!)))
+        .where(and(eq(nsfEvents.id, input.id), eq(nsfEvents.tenantId, Number(ctx.user.tenantId!))))
         .limit(1);
       if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "NSF event not found" });
 
@@ -133,7 +133,7 @@ export const nsfRouter = router({
       const [event] = await db
         .select()
         .from(nsfEvents)
-        .where(and(eq(nsfEvents.id, input.id), eq(nsfEvents.tenantId, ctx.user.tenantId!)))
+        .where(and(eq(nsfEvents.id, input.id), eq(nsfEvents.tenantId, Number(ctx.user.tenantId!))))
         .limit(1);
       if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "NSF event not found" });
 
@@ -168,7 +168,7 @@ export const nsfRouter = router({
       const [event] = await db
         .select()
         .from(nsfEvents)
-        .where(and(eq(nsfEvents.id, input.id), eq(nsfEvents.tenantId, ctx.user.tenantId!)))
+        .where(and(eq(nsfEvents.id, input.id), eq(nsfEvents.tenantId, Number(ctx.user.tenantId!))))
         .limit(1);
       if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "NSF event not found" });
 
@@ -195,7 +195,7 @@ export const nsfRouter = router({
       const [event] = await db
         .select()
         .from(nsfEvents)
-        .where(and(eq(nsfEvents.id, input.id), eq(nsfEvents.tenantId, ctx.user.tenantId!)))
+        .where(and(eq(nsfEvents.id, input.id), eq(nsfEvents.tenantId, Number(ctx.user.tenantId!))))
         .limit(1);
       if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "NSF event not found" });
 
@@ -224,7 +224,7 @@ export const nsfRouter = router({
         .from(nsfEvents)
         .where(and(
           eq(nsfEvents.loanId, input.loanId),
-          eq(nsfEvents.tenantId, ctx.user.tenantId!),
+          eq(nsfEvents.tenantId, Number(ctx.user.tenantId!)),
         ));
 
       const totalEvents = events.length;

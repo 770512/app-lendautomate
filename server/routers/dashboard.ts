@@ -20,7 +20,7 @@ export const dashboardRouter = router({
     .input(z.object({ limit: z.number().int().min(1).max(50).optional() }))
     .query(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
-      return getRecentActivity(ctx.user.tenantId, input?.limit ?? 15);
+      return getRecentActivity(ctx.user.tenantId!, input?.limit ?? 15);
     }),
   getLOWorkload: protectedProcedure.query(async ({ ctx }) => {
     if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });

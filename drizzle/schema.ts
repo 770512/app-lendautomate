@@ -3645,9 +3645,9 @@ export const bonusPayrollItems = mysqlTable("bonus_payroll_items", {
   batchId: int("batchId").notNull().references(() => bonusPayrollBatches.id),
   officerId: int("officerId").notNull().references(() => users.id),
   bonusAmount: decimal("bonusAmount", { precision: 15, scale: 2 }).notNull(),
-  federalTaxWithholding: decimal("federalTaxWithholding", { precision: 15, scale: 2 }).default(0),
-  stateTaxWithholding: decimal("stateTaxWithholding", { precision: 15, scale: 2 }).default(0),
-  ficaWithholding: decimal("ficaWithholding", { precision: 15, scale: 2 }).default(0),
+  federalTaxWithholding: decimal("federalTaxWithholding", { precision: 15, scale: 2 }).default("0"),
+  stateTaxWithholding: decimal("stateTaxWithholding", { precision: 15, scale: 2 }).default("0"),
+  ficaWithholding: decimal("ficaWithholding", { precision: 15, scale: 2 }).default("0"),
   totalTaxWithholding: decimal("totalTaxWithholding", { precision: 15, scale: 2 }).notNull(),
   netAmount: decimal("netAmount", { precision: 15, scale: 2 }).notNull(),
   status: mysqlEnum("status", ["pending", "approved", "processing", "completed", "failed", "reversed"]).default("pending"),
@@ -3856,7 +3856,7 @@ export const customPromptLibrary = mysqlTable("custom_prompt_library", {
   // Sharing and visibility
   isPublic: boolean("isPublic").default(false).notNull(), // Shared with team
   usageCount: int("usageCount").default(0).notNull(),
-  averageRating: decimal("averageRating", { precision: 3, scale: 2 }).default(0),
+  averageRating: decimal("averageRating", { precision: 3, scale: 2 }).default("0"),
   
   // Metadata
   tags: json("tags").$type<string[]>().default([]),

@@ -24,7 +24,7 @@ export const mobileActivityRouter = {
           where: (deals: any, { eq, and }) =>
             and(
               eq(deals.id, input.dealId),
-              eq(deals.tenantId, ctx.user.tenantId)
+              eq(deals.tenantId, Number(ctx.user.tenantId!))
             ),
         });
 
@@ -176,7 +176,7 @@ export const mobileActivityRouter = {
           where: (deals: any, { eq, and }) =>
             and(
               eq(deals.id, input.dealId),
-              eq(deals.tenantId, ctx.user.tenantId)
+              eq(deals.tenantId, Number(ctx.user.tenantId!))
             ),
         });
 

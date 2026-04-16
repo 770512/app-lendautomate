@@ -28,7 +28,7 @@ interface SuppressionRule {
 }
 
 export default function ErrorSuppressionRules() {
-  const { user } = useLocalAuth();
+  const { localUser: user } = useLocalAuth();
   const [rules, setRules] = useState<SuppressionRule[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);

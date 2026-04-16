@@ -1075,7 +1075,7 @@ export const integrationsRouter = router({
   sendTestBlastReplyEvent: protectedProcedure
     .input(z.object({ recipientEmail: z.string().email() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? 1;
+      const tenantId = ctx.user.tenantId! ?? 1;
       // Build mock payload matching the Resend email.replied event shape
       const mockPayload = JSON.stringify({
         type: "email.replied",

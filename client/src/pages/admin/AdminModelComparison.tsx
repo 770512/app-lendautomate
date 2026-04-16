@@ -36,10 +36,10 @@ export function AdminModelComparison() {
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
 
   // Queries
-  const modelsQuery = trpc.modelComparison.listModels.useQuery({});
-  const comparisonHistoryQuery = trpc.modelComparison.getComparisonHistory.useQuery({});
-  const compareModelsMutation = trpc.modelComparison.compareModels.useMutation();
-  const setProductionMutation = trpc.modelComparison.setAsProduction.useMutation();
+  const modelsQuery = (trpc as any).modelComparison.listModels.useQuery({});
+  const comparisonHistoryQuery = (trpc as any).modelComparison.getComparisonHistory.useQuery({});
+  const compareModelsMutation = (trpc as any).modelComparison.compareModels.useMutation();
+  const setProductionMutation = (trpc as any).modelComparison.setAsProduction.useMutation();
 
   // WebSocket connection
   const ws = useWebSocket({

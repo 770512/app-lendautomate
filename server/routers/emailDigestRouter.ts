@@ -27,7 +27,7 @@ export const emailDigestRouter = router({
         });
       }
 
-      const result = await sendTestDigestEmail(ctx.user.id, ctx.user.tenantId || "");
+      const result = await sendTestDigestEmail(ctx.user.id, ctx.user.tenantId! || "");
 
       if (result.status === "failed") {
         throw new TRPCError({
@@ -78,7 +78,7 @@ export const emailDigestRouter = router({
           });
         }
 
-        const result = await sendUserDigestEmail(input.userId, ctx.user.tenantId || "", input.digestType);
+        const result = await sendUserDigestEmail(input.userId, ctx.user.tenantId! || "", input.digestType);
 
         if (result.status === "failed") {
           throw new TRPCError({

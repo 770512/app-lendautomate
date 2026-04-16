@@ -47,7 +47,9 @@ jobs:
 
       - name: Dead-code lint (pages + routers)
         run: pnpm lint:dead-code
-        continue-on-error: true
+        continue-on-error: false
+        env:
+          TS_ERROR_BUDGET: 900
 
       - name: Run Vitest (unit tests)
         id: vitest

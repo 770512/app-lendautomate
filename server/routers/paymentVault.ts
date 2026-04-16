@@ -47,7 +47,7 @@ export const paymentVaultRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const stripe = getStripe();
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
       // Find or create Stripe customer
@@ -104,7 +104,7 @@ export const paymentVaultRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const stripe = getStripe();
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -163,7 +163,7 @@ export const paymentVaultRouter = router({
       offset: z.number().int().min(0).default(0),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -185,7 +185,7 @@ export const paymentVaultRouter = router({
   setDefault: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -213,7 +213,7 @@ export const paymentVaultRouter = router({
     .input(z.object({ id: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
       const stripe = getStripe();
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -250,7 +250,7 @@ export const paymentVaultRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const stripe = getStripe();
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -309,7 +309,7 @@ export const paymentVaultRouter = router({
       limit: z.number().int().min(1).max(100).default(50),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -335,7 +335,7 @@ export const paymentVaultRouter = router({
   chargeStats: protectedProcedure
     .input(z.object({ vaultId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -362,7 +362,7 @@ export const paymentVaultRouter = router({
   listSchedules: protectedProcedure
     .input(z.object({ vaultId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -386,7 +386,7 @@ export const paymentVaultRouter = router({
       dealId: z.number().int().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -420,7 +420,7 @@ export const paymentVaultRouter = router({
       status: z.enum(["active", "paused", "cancelled"]),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -434,7 +434,7 @@ export const paymentVaultRouter = router({
   deleteSchedule: protectedProcedure
     .input(z.object({ scheduleId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId as number;
+      const tenantId = ctx.user.tenantId! as number;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -453,7 +453,7 @@ export const paymentVaultRouter = router({
    *  - pausedCount: count of paused schedules
    */
   scheduleStats: protectedProcedure.query(async ({ ctx }) => {
-    const tenantId = ctx.user.tenantId as number;
+    const tenantId = ctx.user.tenantId! as number;
     if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });

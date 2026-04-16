@@ -334,7 +334,7 @@ export default function SyndicationRooms() {
       page,
       pageSize: 12,
     },
-    { keepPreviousData: true }
+    { placeholderData: 'keepPrevious' as any }
   );
 
   const rooms: Room[] = (data?.rooms ?? []) as Room[];

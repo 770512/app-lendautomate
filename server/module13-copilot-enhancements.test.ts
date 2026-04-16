@@ -751,56 +751,56 @@ describe('Module 13 Sprint 2 — Bulk Tag Operations (I)', () => {
 describe('Module 13 Sprint 2 — Share Notification (J)', () => {
   it('J-1: toggleShareConversation fires notifyOwner when sharing is turned ON', () => {
     const idx = routerSrc.indexOf('toggleShareConversation');
-    const window = routerSrc.slice(idx, idx + 4200);
+    const window = routerSrc.slice(idx, idx + 4500);
     expect(window).toMatch(/notifyOwner/);
   });
 
   it('J-2: share notification is only fired when newShared is true', () => {
     const idx = routerSrc.indexOf('toggleShareConversation');
-    const window = routerSrc.slice(idx, idx + 4200);
+    const window = routerSrc.slice(idx, idx + 4500);
     expect(window).toMatch(/if\s*\(\s*newShared\s*\)/);
   });
 
   it('J-3: share notification includes context reference (Loan/Deal #id)', () => {
     const idx = routerSrc.indexOf('toggleShareConversation');
-    const window = routerSrc.slice(idx, idx + 4200);
+    const window = routerSrc.slice(idx, idx + 4500);
     expect(window).toMatch(/contextRef|contextLabel|contextId/);
   });
 
   it('J-4: share notification resolves assigned LO from deals table', () => {
     const idx = routerSrc.indexOf('toggleShareConversation');
-    const window = routerSrc.slice(idx, idx + 4200);
+    const window = routerSrc.slice(idx, idx + 4500);
     expect(window).toMatch(/assignedLO/);
   });
 
   it('J-5: share notification resolves loan → deal → assignedLO for loan context', () => {
     const idx = routerSrc.indexOf('toggleShareConversation');
-    const window = routerSrc.slice(idx, idx + 4200);
+    const window = routerSrc.slice(idx, idx + 4500);
     expect(window).toMatch(/loans\.dealId|dealId.*loans/);
   });
 
   it('J-6: share notification is wrapped in try/catch (non-fatal)', () => {
     const idx = routerSrc.indexOf('toggleShareConversation');
-    const window = routerSrc.slice(idx, idx + 4200);
+    const window = routerSrc.slice(idx, idx + 4500);
     expect(window).toMatch(/try\s*\{/);
     expect(window).toMatch(/catch\s*\(/);
   });
 
   it('J-7: share notification title includes "Copilot Conversation Shared"', () => {
     const idx = routerSrc.indexOf('toggleShareConversation');
-    const window = routerSrc.slice(idx, idx + 4200);
+    const window = routerSrc.slice(idx, idx + 4500);
     expect(window).toMatch(/Copilot Conversation Shared/);
   });
 
   it('J-8: share notification content includes sharer name', () => {
     const idx = routerSrc.indexOf('toggleShareConversation');
-    const window = routerSrc.slice(idx, idx + 4200);
+    const window = routerSrc.slice(idx, idx + 4500);
     expect(window).toMatch(/sharerName|ctx\.user\.name|ctx\.user\.email/);
   });
 
   it('J-9: return value still includes sharedWithTenant after notification', () => {
     const idx = routerSrc.indexOf('toggleShareConversation');
-    const window = routerSrc.slice(idx, idx + 4200);
+    const window = routerSrc.slice(idx, idx + 4500);
     // The return should come after the notification block
     const returnIdx = window.lastIndexOf('return { success: true, sharedWithTenant: newShared }');
     expect(returnIdx).toBeGreaterThan(0);

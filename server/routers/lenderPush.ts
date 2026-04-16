@@ -21,7 +21,7 @@ export const lenderPushRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       // Upsert by endpoint — update keys if already exists
       const existing = await db
@@ -54,7 +54,7 @@ export const lenderPushRouter = router({
       await db.delete(lenderPushSubscriptions)
         .where(
           and(
-            eq(lenderPushSubscriptions.userId, ctx.user.id),
+            eq(lenderPushSubscriptions.userId, Number(ctx.user.id)),
             eq(lenderPushSubscriptions.endpoint, input.endpoint)
           )
         );
@@ -67,7 +67,7 @@ export const lenderPushRouter = router({
     const [sub] = await db
       .select()
       .from(lenderPushSubscriptions)
-      .where(eq(lenderPushSubscriptions.userId, ctx.user.id))
+      .where(eq(lenderPushSubscriptions.userId, Number(ctx.user.id)))
       .limit(1);
     return sub ?? null;
   }),
@@ -96,7 +96,7 @@ export const lenderPushRouter = router({
       if (Object.keys(update).length === 0) return { updated: false };
       await db.update(lenderPushSubscriptions)
         .set(update)
-        .where(eq(lenderPushSubscriptions.userId, ctx.user.id));
+        .where(eq(lenderPushSubscriptions.userId, Number(ctx.user.id)));
       return { updated: true };
     }),
 
@@ -111,7 +111,7 @@ export const lenderPushRouter = router({
     const subs = await db
       .select()
       .from(lenderPushSubscriptions)
-      .where(eq(lenderPushSubscriptions.userId, ctx.user.id));
+      .where(eq(lenderPushSubscriptions.userId, Number(ctx.user.id)));
     if (!subs.length) {
       throw new TRPCError({ code: "PRECONDITION_FAILED", message: "No push subscription found. Enable notifications first." });
     }
@@ -141,7 +141,7 @@ export const lenderPushRouter = router({
       .from(lenderNotifications)
       .where(
         and(
-          eq(lenderNotifications.userId, ctx.user.id),
+          eq(lenderNotifications.userId, Number(ctx.user.id)),
           isNull(lenderNotifications.readAt)
         )
       );
@@ -154,7 +154,7 @@ export const lenderPushRouter = router({
     const rows = await db
       .select()
       .from(lenderNotifications)
-      .where(eq(lenderNotifications.userId, ctx.user.id))
+      .where(eq(lenderNotifications.userId, Number(ctx.user.id)))
       .orderBy(desc(lenderNotifications.createdAt))
       .limit(30);
     return { notifications: rows };
@@ -170,7 +170,7 @@ export const lenderPushRouter = router({
         for (const id of input.ids) {
           await db.update(lenderNotifications)
             .set({ readAt: now })
-            .where(and(eq(lenderNotifications.id, id), eq(lenderNotifications.userId, ctx.user.id)));
+            .where(and(eq(lenderNotifications.id, id), eq(lenderNotifications.userId, Number(ctx.user.id))));
         }
       } else {
         // Mark all unread
@@ -178,7 +178,7 @@ export const lenderPushRouter = router({
           .set({ readAt: now })
           .where(
             and(
-              eq(lenderNotifications.userId, ctx.user.id),
+              eq(lenderNotifications.userId, Number(ctx.user.id)),
               isNull(lenderNotifications.readAt)
             )
           );
@@ -190,13 +190,13 @@ export const lenderPushRouter = router({
   getDigestPreference: protectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const tenantId = ctx.user.tenantId! ?? ctx.user.id;
     const pref = await db
       .select()
       .from(lenderNotificationDigestPrefs)
       .where(
         and(
-          eq(lenderNotificationDigestPrefs.userId, ctx.user.id),
+          eq(lenderNotificationDigestPrefs.userId, Number(ctx.user.id)),
           eq(lenderNotificationDigestPrefs.tenantId, tenantId)
         )
       )
@@ -213,13 +213,13 @@ export const lenderPushRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const existing = await db
         .select({ id: lenderNotificationDigestPrefs.id })
         .from(lenderNotificationDigestPrefs)
         .where(
           and(
-            eq(lenderNotificationDigestPrefs.userId, ctx.user.id),
+            eq(lenderNotificationDigestPrefs.userId, Number(ctx.user.id)),
             eq(lenderNotificationDigestPrefs.tenantId, tenantId)
           )
         )
@@ -242,12 +242,12 @@ export const lenderPushRouter = router({
   unsubscribeFromDigest: protectedProcedure.mutation(async ({ ctx }) => {
     const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const tenantId = ctx.user.tenantId! ?? ctx.user.id;
     await db.update(lenderNotificationDigestPrefs)
       .set({ digestFrequency: "disabled" })
       .where(
         and(
-          eq(lenderNotificationDigestPrefs.userId, ctx.user.id),
+          eq(lenderNotificationDigestPrefs.userId, Number(ctx.user.id)),
           eq(lenderNotificationDigestPrefs.tenantId, tenantId)
         )
       );

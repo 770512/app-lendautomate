@@ -241,7 +241,7 @@ export const posRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const rows = await db
         .select()
@@ -264,7 +264,7 @@ export const posRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const [posCase] = await db
         .select()
@@ -319,7 +319,7 @@ export const posRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const [loan] = await db
         .select()
@@ -412,7 +412,7 @@ export const posRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const [posCase] = await db
         .select()
@@ -569,7 +569,7 @@ export const posRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       return db.select().from(posDocuments)
         .where(and(eq(posDocuments.caseId, input.caseId), eq(posDocuments.tenantId, tenantId)))
         .orderBy(desc(posDocuments.createdAt));
@@ -584,7 +584,7 @@ export const posRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const [posCase] = await db.select().from(posCases)
         .where(and(eq(posCases.id, input.caseId), eq(posCases.tenantId, tenantId)));
@@ -630,7 +630,7 @@ export const posRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const [result] = await db.insert(posMilestones).values({
         tenantId,
@@ -649,7 +649,7 @@ export const posRouter = router({
   summary: protectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
     const cases = await db
       .select()
@@ -676,7 +676,7 @@ export const posRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const rows = await db
         .select()
         .from(posAuditLog)
@@ -695,7 +695,7 @@ export const posRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const now = Date.now();
       const [result] = await db.insert(posAuditLog).values({
         tenantId,
@@ -723,7 +723,7 @@ export const posRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const rows = await db
         .select()
         .from(posAuditLog)
@@ -756,7 +756,7 @@ export const posRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const [posCase] = await db
         .select()
@@ -806,7 +806,7 @@ export const posRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
       const [posCase] = await db
         .select()
@@ -825,7 +825,7 @@ export const posRouter = router({
   listOverdueCases: protectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const tenantId = ctx.user.tenantId! ?? ctx.user.id;
 
     const cases = await db
       .select()
@@ -850,7 +850,7 @@ export const posRouter = router({
   slaPreviewOverdue: protectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const tenantId = ctx.user.tenantId! ?? ctx.user.id;
     const { scanOverduePOSCases, buildSlaDigest } = await import("../services/slaEscalationCronService");
     const rawCases = await db
       .select({
@@ -880,7 +880,7 @@ export const posRouter = router({
   getSlaConfig: protectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const tenantId = ctx.user.tenantId! ?? ctx.user.id;
     const { DEFAULT_SLA_CONFIG } = await import("../services/posAssignmentSlaService");
     const rows = await db
       .select({ settings: tenantSettings.settings })
@@ -897,7 +897,7 @@ export const posRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const existing = await db
         .select({ id: tenantSettings.id, settings: tenantSettings.settings })
         .from(tenantSettings)
@@ -921,7 +921,7 @@ export const posRouter = router({
   getEscalationConfig: protectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const tenantId = ctx.user.tenantId! ?? ctx.user.id;
     const { getEscalationConfig } = await import("../services/posSlaEscalationService");
     return getEscalationConfig(db, tenantId);
   }),
@@ -936,7 +936,7 @@ export const posRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const { upsertEscalationConfig } = await import("../services/posSlaEscalationService");
       return upsertEscalationConfig(db, tenantId, input);
     }),
@@ -947,7 +947,7 @@ export const posRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       // Verify case belongs to tenant
       const [posCase] = await db.select({ id: posCases.id })
         .from(posCases)
@@ -978,7 +978,7 @@ export const posRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       // Verify case belongs to tenant
       const [posCase] = await db.select({ id: posCases.id })
         .from(posCases)
@@ -1000,7 +1000,7 @@ export const posRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const [note] = await db.select({ id: posCaseNotes.id, createdBy: posCaseNotes.createdBy })
         .from(posCaseNotes)
         .where(and(eq(posCaseNotes.id, input.noteId), eq(posCaseNotes.tenantId, tenantId)));
@@ -1018,7 +1018,7 @@ export const posRouter = router({
   stageDurationHeatmap: protectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const tenantId = ctx.user.tenantId! ?? ctx.user.id;
     const { computeStageDurationHeatmap, identifyBottleneckStage } = await import("../services/posStageDurationHeatmapService");
     const cases = await db
       .select({
@@ -1042,7 +1042,7 @@ export const posRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const { buildPosCaseCsv, getPosCsvFilename } = await import("../services/posCaseExportService");
 
       const conditions: ReturnType<typeof eq>[] = [eq(posCases.tenantId, tenantId) as ReturnType<typeof eq>];
@@ -1121,7 +1121,7 @@ export const posRouter = router({
   listTeamMembers: protectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const tenantId = ctx.user.tenantId! ?? ctx.user.id;
     const members = await db
       .select({ id: users.id, name: users.name, email: users.email, role: users.role })
       .from(users)
@@ -1138,7 +1138,7 @@ export const posRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const { filterEligiblePosCloseCases, buildPosClosePayload, computeBulkClosePosResult } = await import("../services/posBulkCloseService");
 
       const rawCases = await db
@@ -1171,7 +1171,7 @@ export const posRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const actorId = ctx.user.id;
       const { validatePosBulkReassignInput, buildPosBulkReassignAuditEntries, computePosBulkReassignResult } = await import("../services/posBulkReassignService");
       const validation = validatePosBulkReassignInput(input);
@@ -1219,7 +1219,7 @@ export const posRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const actorId = ctx.user.id;
       const { computeBulkStageAdvance } = await import("../services/posBulkStageAdvanceService");
       const cases = await db

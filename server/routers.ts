@@ -356,7 +356,7 @@ const authRouter = router({
    * Called automatically by the frontend when auth.me returns tenantId = null.
    */
   provisionTenant: protectedProcedure.mutation(async ({ ctx }) => {
-    if (ctx.user.tenantId) return { tenantId: ctx.user.tenantId, created: false };
+    if (ctx.user.tenantId!) return { tenantId: ctx.user.tenantId!, created: false };
     await seedSystemRolesAndPermissions();
     const displayName = ctx.user.name || (ctx.user.email ? ctx.user.email.split("@")[0] : "User");
     const tenantName = `${displayName}'s Organization`;
@@ -392,15 +392,15 @@ const usersRouter = router({
   list: protectedProcedure
     .input(z.object({ page: z.number().default(1), limit: z.number().default(20), search: z.string().optional(), status: z.string().optional() }))
     .query(async ({ input, ctx }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant context" });
-      return listUsers(ctx.user.tenantId, input);
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant context" });
+      return listUsers(ctx.user.tenantId!, input);
     }),
 
   get: protectedProcedure
     .input(z.object({ id: z.number() }))
     .query(async ({ input, ctx }) => {
       const user = await getUserById(input.id);
-      if (!user || (ctx.user.tenantId && user.tenantId !== ctx.user.tenantId)) {
+      if (!user || (ctx.user.tenantId! && user.tenantId !== ctx.user.tenantId!)) {
         throw new TRPCError({ code: "NOT_FOUND", message: "User not found" });
       }
       return user;
@@ -415,7 +415,7 @@ const usersRouter = router({
       roleId: z.number().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant context" });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant context" });
       const existing = await getUserByEmail(input.email);
       if (existing) throw new TRPCError({ code: "CONFLICT", message: "Email already registered" });
 
@@ -427,7 +427,7 @@ const usersRouter = router({
         phone: input.phone ?? null,
         passwordHash,
         loginMethod: "email",
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         status: "active",
         lastSignedIn: new Date(),
       });
@@ -436,10 +436,10 @@ const usersRouter = router({
       if (!newUser) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       if (input.roleId) {
-        await assignRoleToUser(newUser.id, input.roleId, ctx.user.tenantId);
+        await assignRoleToUser(newUser.id, input.roleId, ctx.user.tenantId!);
       }
 
-      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(newUser.id), action: "created", after: { name: input.name, email: input.email } });
+      await logAudit({ tenantId: ctx.user.tenantId!, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(newUser.id), action: "created", after: { name: input.name, email: input.email } });
       return { success: true, userId: newUser.id };
     }),
 
@@ -453,11 +453,11 @@ const usersRouter = router({
     .mutation(async ({ input, ctx }) => {
       const { id, ...data } = input;
       const user = await getUserById(id);
-      if (!user || (ctx.user.tenantId && user.tenantId !== ctx.user.tenantId)) {
+      if (!user || (ctx.user.tenantId! && user.tenantId !== ctx.user.tenantId!)) {
         throw new TRPCError({ code: "NOT_FOUND" });
       }
       await updateUser(id, data);
-      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(id), action: "updated", before: { name: user.name, status: user.status }, after: data });
+      await logAudit({ tenantId: ctx.user.tenantId!, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(id), action: "updated", before: { name: user.name, status: user.status }, after: data });
       return { success: true };
     }),
 
@@ -465,13 +465,13 @@ const usersRouter = router({
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input, ctx }) => {
       const user = await getUserById(input.id);
-      if (!user || (ctx.user.tenantId && user.tenantId !== ctx.user.tenantId)) {
+      if (!user || (ctx.user.tenantId! && user.tenantId !== ctx.user.tenantId!)) {
         throw new TRPCError({ code: "NOT_FOUND" });
       }
       if (input.id === ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "Cannot disable yourself" });
       await updateUser(input.id, { status: "inactive" });
       await revokeAllUserRefreshTokens(input.id);
-      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(input.id), action: "disabled" });
+      await logAudit({ tenantId: ctx.user.tenantId!, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(input.id), action: "disabled" });
       return { success: true };
     }),
   changeRole: protectedProcedure
@@ -479,12 +479,12 @@ const usersRouter = router({
     .mutation(async ({ input, ctx }) => {
       if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only admins can change roles" });
       const user = await getUserById(input.id);
-      if (!user || (ctx.user.tenantId && user.tenantId !== ctx.user.tenantId)) {
+      if (!user || (ctx.user.tenantId! && user.tenantId !== ctx.user.tenantId!)) {
         throw new TRPCError({ code: "NOT_FOUND" });
       }
       if (input.id === ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "Cannot change your own role" });
       await updateUser(input.id, { role: input.role });
-      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(input.id), action: "updated", before: { role: user.role }, after: { role: input.role } });
+      await logAudit({ tenantId: ctx.user.tenantId!, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(input.id), action: "updated", before: { role: user.role }, after: { role: input.role } });
       // Notify platform owner about the role change
       const action = input.role === "admin" ? "promoted to Admin" : "demoted to User";
       notifyOwner({
@@ -497,33 +497,33 @@ const usersRouter = router({
   getRoles: protectedProcedure
     .input(z.object({ userId: z.number() }))
     .query(async ({ input, ctx }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      return getUserRoles(input.userId, ctx.user.tenantId);
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN" });
+      return getUserRoles(input.userId, ctx.user.tenantId!);
     }),
 
   assignRole: protectedProcedure
     .input(z.object({ userId: z.number(), roleId: z.number(), scopeType: z.enum(["global", "team", "branch", "fund"]).default("global"), scopeId: z.string().optional() }))
     .mutation(async ({ input, ctx }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      await assignRoleToUser(input.userId, input.roleId, ctx.user.tenantId, input.scopeType, input.scopeId);
-      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user_role", entityId: String(input.userId), action: "role_assigned", after: { roleId: input.roleId, scopeType: input.scopeType } });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN" });
+      await assignRoleToUser(input.userId, input.roleId, ctx.user.tenantId!, input.scopeType, input.scopeId);
+      await logAudit({ tenantId: ctx.user.tenantId!, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user_role", entityId: String(input.userId), action: "role_assigned", after: { roleId: input.roleId, scopeType: input.scopeType } });
       return { success: true };
     }),
 
   removeRole: protectedProcedure
     .input(z.object({ userId: z.number(), roleId: z.number() }))
     .mutation(async ({ input, ctx }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      await removeRoleFromUser(input.userId, input.roleId, ctx.user.tenantId);
-      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user_role", entityId: String(input.userId), action: "role_removed", after: { roleId: input.roleId } });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN" });
+      await removeRoleFromUser(input.userId, input.roleId, ctx.user.tenantId!);
+      await logAudit({ tenantId: ctx.user.tenantId!, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user_role", entityId: String(input.userId), action: "role_removed", after: { roleId: input.roleId } });
       return { success: true };
     }),
 
   getPermissions: protectedProcedure
     .input(z.object({ userId: z.number() }))
     .query(async ({ input, ctx }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      return getUserPermissions(input.userId, ctx.user.tenantId);
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN" });
+      return getUserPermissions(input.userId, ctx.user.tenantId!);
     }),
   updateNotificationPrefs: protectedProcedure
     .input(z.object({ drawEmailNotificationsEnabled: z.boolean() }))
@@ -543,7 +543,7 @@ const rolesRouter = router({
   list: protectedProcedure
     .input(z.object({ tenantId: z.number().optional() }).optional())
     .query(async ({ input, ctx }) => {
-      return listRoles(input?.tenantId ?? ctx.user.tenantId ?? undefined);
+      return listRoles(input?.tenantId ?? ctx.user.tenantId! ?? undefined);
     }),
 
   get: protectedProcedure
@@ -557,9 +557,9 @@ const rolesRouter = router({
   create: protectedProcedure
     .input(z.object({ name: z.string().min(1), code: z.string().min(1), description: z.string().optional() }))
     .mutation(async ({ input, ctx }) => {
-      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
-      const id = await createRole({ ...input, tenantId: ctx.user.tenantId, isSystem: false });
-      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "role", entityId: String(id), action: "created", after: input });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN" });
+      const id = await createRole({ ...input, tenantId: ctx.user.tenantId!, isSystem: false });
+      await logAudit({ tenantId: ctx.user.tenantId!, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "role", entityId: String(id), action: "created", after: input });
       return { success: true, id };
     }),
 
@@ -571,7 +571,7 @@ const rolesRouter = router({
       if (!role) throw new TRPCError({ code: "NOT_FOUND" });
       if (role.isSystem) throw new TRPCError({ code: "FORBIDDEN", message: "Cannot modify system roles" });
       await updateRole(id, data);
-      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "role", entityId: String(id), action: "updated", after: data });
+      await logAudit({ tenantId: ctx.user.tenantId!, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "role", entityId: String(id), action: "updated", after: data });
       return { success: true };
     }),
 
@@ -582,7 +582,7 @@ const rolesRouter = router({
       if (!role) throw new TRPCError({ code: "NOT_FOUND" });
       if (role.isSystem) throw new TRPCError({ code: "FORBIDDEN", message: "Cannot delete system roles" });
       await deleteRole(input.id);
-      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "role", entityId: String(input.id), action: "deleted" });
+      await logAudit({ tenantId: ctx.user.tenantId!, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "role", entityId: String(input.id), action: "deleted" });
       return { success: true };
     }),
 
@@ -596,7 +596,7 @@ const rolesRouter = router({
     .input(z.object({ roleId: z.number(), permissionIds: z.array(z.number()) }))
     .mutation(async ({ input, ctx }) => {
       await assignPermissionsToRole(input.roleId, input.permissionIds);
-      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "role_permissions", entityId: String(input.roleId), action: "permissions_assigned", after: { permissionIds: input.permissionIds } });
+      await logAudit({ tenantId: ctx.user.tenantId!, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "role_permissions", entityId: String(input.roleId), action: "permissions_assigned", after: { permissionIds: input.permissionIds } });
       return { success: true };
     }),
 
@@ -604,7 +604,7 @@ const rolesRouter = router({
     .input(z.object({ roleId: z.number(), permissionIds: z.array(z.number()) }))
     .mutation(async ({ input, ctx }) => {
       await removePermissionsFromRole(input.roleId, input.permissionIds);
-      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "role_permissions", entityId: String(input.roleId), action: "permissions_removed", after: { permissionIds: input.permissionIds } });
+      await logAudit({ tenantId: ctx.user.tenantId!, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "role_permissions", entityId: String(input.roleId), action: "permissions_removed", after: { permissionIds: input.permissionIds } });
       return { success: true };
     }),
 });
@@ -983,7 +983,7 @@ const tenantsRouter = router({
     }),
   getMySubscription: protectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
-    if (!db || !ctx.user.tenantId) return null;
+    if (!db || !ctx.user.tenantId!) return null;
     const [sub] = await db
       .select({
         planCode: subscriptionPlans.code,
@@ -1000,7 +1000,7 @@ const tenantsRouter = router({
       })
       .from(tenantSubscriptions)
       .innerJoin(subscriptionPlans, eq(tenantSubscriptions.planId, subscriptionPlans.id))
-      .where(eq(tenantSubscriptions.tenantId, ctx.user.tenantId!))
+      .where(eq(tenantSubscriptions.tenantId, Number(ctx.user.tenantId!)))
       .orderBy(desc(tenantSubscriptions.createdAt))
       .limit(1);
     return sub ?? null;
@@ -1503,7 +1503,7 @@ const auditRouter = router({
         .from(auditLogExportRuns)
         .where(eq(auditLogExportRuns.id, input.id))
         .limit(1);
-      if (!run || run.tenantId !== ctx.user.tenantId) {
+      if (!run || run.tenantId !== ctx.user.tenantId!) {
         throw new TRPCError({ code: "NOT_FOUND" });
       }
       return run;
@@ -1735,29 +1735,29 @@ export const appRouter = router({
   onboarding: router({
     getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await requireDb();
-      if (!db || !ctx.user.tenantId) return { steps: [], allDone: false };
+      if (!db || !ctx.user.tenantId!) return { steps: [], allDone: false };
       // Check 1: Tenant name configured (not default)
       const [tenant] = await db.select({ name: tenants.name })
-        .from(tenants).where(eq(tenants.id, ctx.user.tenantId)).limit(1);
+        .from(tenants).where(eq(tenants.id, ctx.user.tenantId!)).limit(1);
       const tenantNameSet = !!(tenant?.name && tenant.name !== "New Tenant" && !tenant.name.endsWith("'s Organization") && tenant.name.length > 2);
       // Check 2: At least one non-owner user invited
       const userRows = await db.select({ id: users.id })
-        .from(users).where(eq(users.tenantId, ctx.user.tenantId!));
+        .from(users).where(eq(users.tenantId, Number(ctx.user.tenantId!)));
       const hasInvitedUser = userRows.length > 1;
       // Check 3: Modules configured (tenantProducts row exists)
       const [products] = await db.select({ id: tenantProducts.id })
-        .from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId!)).limit(1);
+        .from(tenantProducts).where(eq(tenantProducts.tenantId, Number(ctx.user.tenantId!))).limit(1);
       const modulesConfigured = !!products;
       // Check 4: Email configured (platform has email provider set AND tenant has emailFromAddress)
       const emailRows = await db.select({ configValue: platformConfig.configValue })
         .from(platformConfig).where(eq(platformConfig.configKey, "email_provider")).limit(1);
       const platformEmailReady = emailRows.length > 0 && emailRows[0].configValue !== "none" && emailRows[0].configValue !== "";
       const [tenantSettingsRow] = await db.select({ emailFromAddress: tenantSettings.emailFromAddress })
-        .from(tenantSettings).where(eq(tenantSettings.tenantId, ctx.user.tenantId!)).limit(1);
+        .from(tenantSettings).where(eq(tenantSettings.tenantId, Number(ctx.user.tenantId!))).limit(1);
       const emailConfigured = platformEmailReady && !!(tenantSettingsRow?.emailFromAddress && tenantSettingsRow.emailFromAddress.includes("@"));
       // Check 5: Subscription plan assigned
       const [sub] = await db.select({ id: tenantSubscriptions.id })
-        .from(tenantSubscriptions).where(eq(tenantSubscriptions.tenantId, ctx.user.tenantId!)).limit(1);
+        .from(tenantSubscriptions).where(eq(tenantSubscriptions.tenantId, Number(ctx.user.tenantId!))).limit(1);
       const planAssigned = !!sub;
       const steps = [
         { id: "company", label: "Set company name", description: "Configure your company name to personalise the platform", done: tenantNameSet, href: "/tenants" },
@@ -1770,20 +1770,20 @@ export const appRouter = router({
     }),
     getStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await requireDb();
-      if (!db || !ctx.user.tenantId) return { complete: true };
+      if (!db || !ctx.user.tenantId!) return { complete: true };
       const [tenant] = await db.select({ onboardingComplete: tenants.onboardingComplete, name: tenants.name, logoUrl: tenants.logoUrl })
-        .from(tenants).where(eq(tenants.id, ctx.user.tenantId)).limit(1);
+        .from(tenants).where(eq(tenants.id, ctx.user.tenantId!)).limit(1);
       return { complete: tenant?.onboardingComplete ?? true, tenantName: tenant?.name, logoUrl: tenant?.logoUrl ?? null };
     }),
     complete: protectedProcedure
       .input(z.object({ tenantName: z.string().min(2).optional() }))
       .mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        if (!db || !ctx.user.tenantId) return { success: false };
+        if (!db || !ctx.user.tenantId!) return { success: false };
         if (input.tenantName) {
-          await db.update(tenants).set({ onboardingComplete: true, name: input.tenantName }).where(eq(tenants.id, ctx.user.tenantId));
+          await db.update(tenants).set({ onboardingComplete: true, name: input.tenantName }).where(eq(tenants.id, ctx.user.tenantId!));
         } else {
-          await db.update(tenants).set({ onboardingComplete: true }).where(eq(tenants.id, ctx.user.tenantId));
+          await db.update(tenants).set({ onboardingComplete: true }).where(eq(tenants.id, ctx.user.tenantId!));
         }
         return { success: true };
       }),
@@ -1796,7 +1796,7 @@ export const appRouter = router({
       }))
       .mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        if (!db || !ctx.user.tenantId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        if (!db || !ctx.user.tenantId!) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1);
         if (existing.length > 0) throw new TRPCError({ code: "CONFLICT", message: "User with this email already exists" });
         const openId = `onboard_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -1804,7 +1804,7 @@ export const appRouter = router({
         const inviteTokenExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
         await db.insert(users).values({
           name: input.name, email: input.email, role: input.role,
-          tenantId: ctx.user.tenantId, openId, status: "pending",
+          tenantId: ctx.user.tenantId!, openId, status: "pending",
           inviteToken, inviteTokenExpiresAt, invitedAt: new Date(),
         });
         // Send invite email if origin provided
@@ -1838,8 +1838,8 @@ export const appRouter = router({
         const existing = await db.select({ id: onboardingStats.id })
           .from(onboardingStats)
           .where(and(
-            ctx.user.tenantId ? eq(onboardingStats.tenantId, ctx.user.tenantId!) : drizzleSql`1=1`,
-            eq(onboardingStats.userId, ctx.user.id),
+            ctx.user.tenantId! ? eq(onboardingStats.tenantId, Number(ctx.user.tenantId!)) : drizzleSql`1=1`,
+            eq(onboardingStats.userId, Number(ctx.user.id)),
             eq(onboardingStats.tourName, input.tourName),
           ))
           .limit(1);
@@ -1854,7 +1854,7 @@ export const appRouter = router({
             .where(eq(onboardingStats.id, existing[0].id));
         } else {
           await db.insert(onboardingStats).values({
-            tenantId: ctx.user.tenantId ?? null,
+            tenantId: ctx.user.tenantId! ?? null,
             userId: ctx.user.id,
             tourName: input.tourName,
             sessionsStarted: input.sessionsStarted,
@@ -1867,10 +1867,10 @@ export const appRouter = router({
       }),
     getDropOffStats: protectedProcedure.query(async ({ ctx }) => {
       const db = await requireDb();
-      if (!db || !ctx.user.tenantId) return { rows: [] };
+      if (!db || !ctx.user.tenantId!) return { rows: [] };
       const rows = await db.select()
         .from(onboardingStats)
-        .where(eq(onboardingStats.tenantId, ctx.user.tenantId!))
+        .where(eq(onboardingStats.tenantId, Number(ctx.user.tenantId!)))
         .orderBy(desc(onboardingStats.createdAt))
         .limit(100);
       return { rows };
@@ -1879,12 +1879,12 @@ export const appRouter = router({
       .input(z.object({ userId: z.number(), origin: z.string().url() }))
       .mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        if (!db || !ctx.user.tenantId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        if (!db || !ctx.user.tenantId!) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const [user] = await db.select().from(users)
           .where(eq(users.id, input.userId))
           .limit(1);
         if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "User not found" });
-        if (user.tenantId !== ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+        if (user.tenantId !== ctx.user.tenantId!) throw new TRPCError({ code: "FORBIDDEN" });
         if (user.status !== "pending") throw new TRPCError({ code: "BAD_REQUEST", message: "User is already active" });
         // Generate new token
         const inviteToken = randomBytes(32).toString("hex");
@@ -1925,9 +1925,9 @@ export const appRouter = router({
       .input(z.object({ userId: z.number(), origin: z.string().url() }))
       .mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        if (!db || !ctx.user.tenantId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        if (!db || !ctx.user.tenantId!) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const [user] = await db.select().from(users)
-          .where(and(eq(users.id, input.userId), eq(users.tenantId, ctx.user.tenantId!)))
+          .where(and(eq(users.id, input.userId), eq(users.tenantId, Number(ctx.user.tenantId!))))
           .limit(1);
         if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "User not found" });
         if (user.status !== "pending") throw new TRPCError({ code: "BAD_REQUEST", message: "User has already activated their account" });
@@ -1958,7 +1958,7 @@ export const appRouter = router({
           subject: `Reminder: Your ${tenant?.name ?? "LendAutomate"} invitation is waiting`,
           html,
         });
-        await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(user.id), action: "send_reminder", after: { targetEmail: user.email, emailSent: result.sent } });
+        await logAudit({ tenantId: ctx.user.tenantId!, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(user.id), action: "send_reminder", after: { targetEmail: user.email, emailSent: result.sent } });
         return { success: true, emailSent: result.sent, daysSinceInvite };
       }),
 
@@ -1973,7 +1973,7 @@ export const appRouter = router({
       }))
       .mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        if (!db || !ctx.user.tenantId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        if (!db || !ctx.user.tenantId!) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, ctx.user.tenantId!)).limit(1);
         const tenantName = tenant?.name ?? "LendAutomate";
         const results: { email: string; status: "sent" | "skipped"; reason?: string }[] = [];
@@ -2003,7 +2003,7 @@ export const appRouter = router({
         }
         const sent = results.filter(r => r.status === "sent").length;
         const skipped = results.filter(r => r.status === "skipped").length;
-        await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", action: "bulk_invite", after: { sent, skipped } });
+        await logAudit({ tenantId: ctx.user.tenantId!, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", action: "bulk_invite", after: { sent, skipped } });
         return { results, sent, skipped };
       }),
 
@@ -2080,8 +2080,8 @@ export const appRouter = router({
         aiCredit: true, smsAutomation: true, compliancePack: true, whiteLabelAddon: true,
       };
       const db = await requireDb();
-      if (!db || !ctx.user.tenantId) return FULL_ACCESS;
-      const rows = await db.select().from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId!)).limit(1);
+      if (!db || !ctx.user.tenantId!) return FULL_ACCESS;
+      const rows = await db.select().from(tenantProducts).where(eq(tenantProducts.tenantId, Number(ctx.user.tenantId!))).limit(1);
       if (rows.length === 0) return FULL_ACCESS;
       return rows[0];
     }),
@@ -2096,18 +2096,18 @@ export const appRouter = router({
         enabled: z.boolean(),
       }))
       .mutation(async ({ ctx, input }) => {
-        if (!ctx.user.tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+        if (!ctx.user.tenantId!) throw new TRPCError({ code: "UNAUTHORIZED" });
         if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
           throw new TRPCError({ code: "FORBIDDEN", message: "Only tenant admins can manage add-ons." });
         }
         const db = await requireDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const [existing] = await db.select({ id: tenantProducts.id })
-          .from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId!)).limit(1);
+          .from(tenantProducts).where(eq(tenantProducts.tenantId, Number(ctx.user.tenantId!))).limit(1);
         if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Tenant products not configured." });
         await db.update(tenantProducts)
           .set({ [input.addon]: input.enabled })
-          .where(eq(tenantProducts.tenantId, ctx.user.tenantId!));
+          .where(eq(tenantProducts.tenantId, Number(ctx.user.tenantId!)));
         // Send email notification
         const label = ADDON_LABELS[input.addon as AddonKey];
         const adminEmail = ctx.user.email ?? "";
@@ -2121,7 +2121,7 @@ export const appRouter = router({
         }
         void notifyOwner({
           title: `Add-on ${input.enabled ? "Enabled" : "Disabled"}: ${label}`,
-          content: `Tenant ${ctx.user.tenantId} (${adminName}) ${input.enabled ? "enabled" : "disabled"} the ${label} add-on.`,
+          content: `Tenant ${ctx.user.tenantId!} (${adminName}) ${input.enabled ? "enabled" : "disabled"} the ${label} add-on.`,
         });
         return { success: true, addon: input.addon, enabled: input.enabled };
       }),
@@ -2136,7 +2136,7 @@ export const appRouter = router({
         origin: z.string().url(),
       }))
       .mutation(async ({ ctx, input }) => {
-        if (!ctx.user.tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+        if (!ctx.user.tenantId!) throw new TRPCError({ code: "UNAUTHORIZED" });
         if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
           throw new TRPCError({ code: "FORBIDDEN", message: "Only tenant admins can purchase add-ons." });
         }
@@ -2144,14 +2144,14 @@ export const appRouter = router({
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         // Get tenant name
         const [tenant] = await db.select({ name: tenants.name }).from(tenants)
-          .where(eq(tenants.id, ctx.user.tenantId)).limit(1);
-        const tenantName = tenant?.name ?? `Tenant ${ctx.user.tenantId}`;
+          .where(eq(tenants.id, ctx.user.tenantId!)).limit(1);
+        const tenantName = tenant?.name ?? `Tenant ${ctx.user.tenantId!}`;
         const adminEmail = ctx.user.email ?? "";
         const adminName = ctx.user.name ?? "Tenant Admin";
         const successUrl = `${input.origin}/tenants?addon=${input.addon}&checkout=success`;
         const cancelUrl = `${input.origin}/tenants?addon=${input.addon}&checkout=cancelled`;
         const checkoutUrl = await createAddonCheckoutSession({
-          tenantId: ctx.user.tenantId,
+          tenantId: ctx.user.tenantId!,
           tenantName,
           adminEmail,
           adminName,
@@ -2170,7 +2170,7 @@ export const appRouter = router({
         addon: z.enum(["aiCredit", "smsAutomation", "compliancePack"]),
       }))
       .mutation(async ({ ctx, input }) => {
-        if (!ctx.user.tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+        if (!ctx.user.tenantId!) throw new TRPCError({ code: "UNAUTHORIZED" });
         if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
           throw new TRPCError({ code: "FORBIDDEN", message: "Only tenant admins can cancel add-ons." });
         }
@@ -2180,7 +2180,7 @@ export const appRouter = router({
         const [addonSub] = await db.select()
           .from(tenantAddonSubscriptions)
           .where(and(
-            eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId!),
+            eq(tenantAddonSubscriptions.tenantId, Number(ctx.user.tenantId!)),
             eq(tenantAddonSubscriptions.addon, input.addon),
             eq(tenantAddonSubscriptions.status, "active"),
           )).limit(1);
@@ -2201,7 +2201,7 @@ export const appRouter = router({
         }
         void notifyOwner({
           title: `Add-on Cancellation Scheduled: ${label}`,
-          content: `Tenant ${ctx.user.tenantId} (${adminName}) scheduled cancellation of the ${label} add-on.${cancelAt ? ` Cancels on ${cancelAt.toLocaleDateString()}.` : ""}`,
+          content: `Tenant ${ctx.user.tenantId!} (${adminName}) scheduled cancellation of the ${label} add-on.${cancelAt ? ` Cancels on ${cancelAt.toLocaleDateString()}.` : ""}`,
         });
         return { success: true, addon: input.addon, cancelAt };
       }),
@@ -2210,18 +2210,18 @@ export const appRouter = router({
      * Get add-on subscription records for the current tenant.
      */
     getAddonSubscriptions: protectedProcedure.query(async ({ ctx }) => {
-      if (!ctx.user.tenantId) return [];
+      if (!ctx.user.tenantId!) return [];
       const db = await requireDb();
       if (!db) return [];
       return db.select().from(tenantAddonSubscriptions)
-        .where(eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId!));
+        .where(eq(tenantAddonSubscriptions.tenantId, Number(ctx.user.tenantId!)));
     }),
     /**
      * Fetch the last 10 Stripe invoices for the current tenant's add-on subscriptions.
      * Returns simplified invoice objects: id, amount, currency, status, created, pdf, hostedUrl.
      */
     getAddonInvoices: protectedProcedure.query(async ({ ctx }) => {
-      if (!ctx.user.tenantId) return [];
+      if (!ctx.user.tenantId!) return [];
       const stripe = (() => {
         try { return getAddonStripe(); } catch { return null; }
       })();
@@ -2231,7 +2231,7 @@ export const appRouter = router({
       if (!db) return [];
       const [addonSub] = await db.select({ stripeSubscriptionId: tenantAddonSubscriptions.stripeSubscriptionId })
         .from(tenantAddonSubscriptions)
-        .where(eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId!))
+        .where(eq(tenantAddonSubscriptions.tenantId, Number(ctx.user.tenantId!)))
         .limit(1);
       if (!addonSub?.stripeSubscriptionId) return [];
       try {
@@ -2262,7 +2262,7 @@ export const appRouter = router({
         addon: z.enum(["aiCredit", "smsAutomation", "compliancePack"]),
       }))
       .mutation(async ({ ctx, input }) => {
-        if (!ctx.user.tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+        if (!ctx.user.tenantId!) throw new TRPCError({ code: "UNAUTHORIZED" });
         if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
           throw new TRPCError({ code: "FORBIDDEN", message: "Only tenant admins can reactivate add-ons." });
         }
@@ -2272,7 +2272,7 @@ export const appRouter = router({
         const [addonSub] = await db.select()
           .from(tenantAddonSubscriptions)
           .where(and(
-            eq(tenantAddonSubscriptions.tenantId, ctx.user.tenantId!),
+            eq(tenantAddonSubscriptions.tenantId, Number(ctx.user.tenantId!)),
             eq(tenantAddonSubscriptions.addon, input.addon),
             eq(tenantAddonSubscriptions.cancelAtPeriodEnd, true),
           )).limit(1);
@@ -2293,7 +2293,7 @@ export const appRouter = router({
         }
         void notifyOwner({
           title: `Add-on Reactivated: ${label}`,
-          content: `Tenant ${ctx.user.tenantId} (${adminName}) reactivated the ${label} add-on subscription.`,
+          content: `Tenant ${ctx.user.tenantId!} (${adminName}) reactivated the ${label} add-on subscription.`,
         });
         return { success: true, addon: input.addon };
       }),
@@ -2304,15 +2304,15 @@ export const appRouter = router({
     createPortalSession: protectedProcedure
       .input(z.object({ returnUrl: z.string().url() }))
       .mutation(async ({ ctx, input }) => {
-        if (!ctx.user.tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+        if (!ctx.user.tenantId!) throw new TRPCError({ code: "UNAUTHORIZED" });
         const db = await requireDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const [tenant] = await db.select({ name: tenants.name })
           .from(tenants)
-          .where(eq(tenants.id, ctx.user.tenantId))
+          .where(eq(tenants.id, ctx.user.tenantId!))
           .limit(1);
         const portalUrl = await createStripePortalSession({
-          tenantId: ctx.user.tenantId,
+          tenantId: ctx.user.tenantId!,
           tenantName: tenant?.name ?? "Tenant",
           adminEmail: ctx.user.email,
           returnUrl: input.returnUrl,
@@ -2333,13 +2333,13 @@ export const appRouter = router({
         planCode: "originate" as string,
       };
       const db = await requireDb();
-      if (!db || !ctx.user.tenantId) return FULL_ACCESS;
-      const rows = await db.select().from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId!)).limit(1);
+      if (!db || !ctx.user.tenantId!) return FULL_ACCESS;
+      const rows = await db.select().from(tenantProducts).where(eq(tenantProducts.tenantId, Number(ctx.user.tenantId!))).limit(1);
       const subRows = await db
         .select({ planCode: subscriptionPlans.code })
         .from(tenantSubscriptions)
         .innerJoin(subscriptionPlans, eq(tenantSubscriptions.planId, subscriptionPlans.id))
-        .where(eq(tenantSubscriptions.tenantId, ctx.user.tenantId!))
+        .where(eq(tenantSubscriptions.tenantId, Number(ctx.user.tenantId!)))
         .limit(1);
       const planCode = subRows[0]?.planCode ?? "originate";
       if (rows.length === 0) return { ...FULL_ACCESS, planCode };
@@ -2369,7 +2369,7 @@ export const appRouter = router({
           .select({ planCode: subscriptionPlans.code, planId: subscriptionPlans.id })
           .from(tenantSubscriptions)
           .innerJoin(subscriptionPlans, eq(tenantSubscriptions.planId, subscriptionPlans.id))
-          .where(and(eq(tenantSubscriptions.tenantId, ctx.user.tenantId!), eq(tenantSubscriptions.status, "active")))
+          .where(and(eq(tenantSubscriptions.tenantId, Number(ctx.user.tenantId!)), eq(tenantSubscriptions.status, "active")))
           .limit(1);
         const currentCode = sub?.planCode ?? "originate";
         if (currentCode === newPlanCode) throw new TRPCError({ code: "BAD_REQUEST", message: "Already on this plan" });
@@ -2404,7 +2404,7 @@ export const appRouter = router({
             stripeCustomerId: tenantSubscriptions.stripeCustomerId,
           })
           .from(tenantSubscriptions)
-          .where(and(eq(tenantSubscriptions.tenantId, ctx.user.tenantId!), eq(tenantSubscriptions.status, "active")))
+          .where(and(eq(tenantSubscriptions.tenantId, Number(ctx.user.tenantId!)), eq(tenantSubscriptions.status, "active")))
           .limit(1);
 
         // ── Stripe subscription update ────────────────────────────────────────
@@ -2413,9 +2413,9 @@ export const appRouter = router({
         if (stripeKey && newPlan.stripePriceId) {
           try {
             const stripe = getAddonStripe();
-            const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, ctx.user.tenantId)).limit(1);
+            const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, ctx.user.tenantId!)).limit(1);
             const customerId = currentSub?.stripeCustomerId
-              || await findOrCreateStripeCustomer(stripe, ctx.user.tenantId, tenant?.name ?? "Tenant", ctx.user.email);
+              || await findOrCreateStripeCustomer(stripe, ctx.user.tenantId!, tenant?.name ?? "Tenant", ctx.user.email);
 
             if (currentSub?.stripeSubscriptionId) {
               // Existing Stripe subscription — swap the price item
@@ -2425,7 +2425,7 @@ export const appRouter = router({
                 await stripe.subscriptions.update(currentSub.stripeSubscriptionId, {
                   items: [{ id: itemId, price: newPlan.stripePriceId }],
                   proration_behavior: isDowngrade ? "none" : "create_prorations",
-                  metadata: { tenantId: String(ctx.user.tenantId), planCode: newPlanCode },
+                  metadata: { tenantId: String(ctx.user.tenantId!), planCode: newPlanCode },
                 });
               }
               stripeUpdateResult = { stripeSubscriptionId: currentSub.stripeSubscriptionId, stripeCustomerId: customerId };
@@ -2434,7 +2434,7 @@ export const appRouter = router({
               const newStripeSub = await stripe.subscriptions.create({
                 customer: customerId,
                 items: [{ price: newPlan.stripePriceId }],
-                metadata: { tenantId: String(ctx.user.tenantId), planCode: newPlanCode },
+                metadata: { tenantId: String(ctx.user.tenantId!), planCode: newPlanCode },
               });
               stripeUpdateResult = { stripeSubscriptionId: newStripeSub.id, stripeCustomerId: customerId };
             }
@@ -2454,10 +2454,10 @@ export const appRouter = router({
             } : {}),
             updatedAt: new Date(),
           })
-          .where(and(eq(tenantSubscriptions.tenantId, ctx.user.tenantId!), eq(tenantSubscriptions.status, "active")));
+          .where(and(eq(tenantSubscriptions.tenantId, Number(ctx.user.tenantId!)), eq(tenantSubscriptions.status, "active")));
 
         // Re-provision tenantProducts
-        await db.update(tenantProducts).set(moduleUpdates).where(eq(tenantProducts.tenantId, ctx.user.tenantId!));
+        await db.update(tenantProducts).set(moduleUpdates).where(eq(tenantProducts.tenantId, Number(ctx.user.tenantId!)));
 
         // Notify owner
         const lockedModules = Object.entries(moduleUpdates).filter(([, v]) => !v).map(([k]) => k);
@@ -2466,7 +2466,7 @@ export const appRouter = router({
           : (stripeKey && newPlan.stripePriceId ? ` (Stripe update failed — check logs)` : ` (No Stripe Price ID configured)`);
         await notifyOwner({
           title: `Tenant Plan Changed: ${currentCode} → ${newPlanCode}`,
-          content: `Tenant ID ${ctx.user.tenantId} changed from ${currentCode} to ${newPlanCode}. ${isDowngrade ? `Locked: ${lockedModules.join(", ")}` : "All modules upgraded."}${stripeNote}`,
+          content: `Tenant ID ${ctx.user.tenantId!} changed from ${currentCode} to ${newPlanCode}. ${isDowngrade ? `Locked: ${lockedModules.join(", ")}` : "All modules upgraded."}${stripeNote}`,
         });
 
         return { isDowngrade, newPlan: newPlanCode, lockedModules, stripeUpdated: !!stripeUpdateResult };

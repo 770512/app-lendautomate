@@ -42,7 +42,7 @@ interface PeakErrorTime {
 const COLORS = ['#10b981', '#f59e0b', '#ef4444', '#dc2626'];
 
 export default function ErrorTrendingDashboard() {
-  const { user } = useLocalAuth();
+  const { localUser: user } = useLocalAuth();
   const [isLoading, setIsLoading] = useState(true);
   const [timeRange, setTimeRange] = useState<'24h' | '7d' | '30d'>('24h');
   const [trendData, setTrendData] = useState<ErrorTrendData[]>([]);

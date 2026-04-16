@@ -29,7 +29,7 @@ export const emailDeliveryRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       await recordEmailEvent(
         tenantId,
         input.campaignId ?? null,
@@ -91,7 +91,7 @@ export const emailDeliveryRouter = router({
    * Get tenant-wide email delivery statistics
    */
   getTenantStats: protectedProcedure.query(async ({ ctx }) => {
-    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const tenantId = ctx.user.tenantId! ?? ctx.user.id;
     const stats = await getTenantEmailStats(tenantId);
     return stats;
   }),

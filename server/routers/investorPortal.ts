@@ -352,7 +352,7 @@ export const investorPortalRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const update: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(input)) {
         if (v !== undefined) update[k] = v;
@@ -1202,7 +1202,7 @@ export const investorPortalRouter = router({
     .mutation(async ({ input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const { investor, params } = await requireInvestorSession(input.token);
+      const session = await requireInvestorSession(input.token); const investor = { id: session.investorId } as any; const params = { tenantId: session.tenantId } as any;
       // Upsert: delete existing endpoint for this investor then insert fresh
       await db.delete(investorPushSubscriptions).where(
         and(
@@ -1232,7 +1232,7 @@ export const investorPortalRouter = router({
     .mutation(async ({ input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const { investor } = await requireInvestorSession(input.token);
+      const investor = { id: (await requireInvestorSession(input.token)).investorId } as any;
       await db.delete(investorPushSubscriptions).where(
         and(
           eq(investorPushSubscriptions.investorId, investor.id),
@@ -1248,7 +1248,7 @@ export const investorPortalRouter = router({
     .query(async ({ input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const { investor } = await requireInvestorSession(input.token);
+      const investor = { id: (await requireInvestorSession(input.token)).investorId } as any;
       const subs = await db.select({
         endpoint: investorPushSubscriptions.endpoint,
         notifyDistributions: investorPushSubscriptions.notifyDistributions,
@@ -1275,7 +1275,7 @@ export const investorPortalRouter = router({
     .mutation(async ({ input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const { investor } = await requireInvestorSession(input.token);
+      const investor = { id: (await requireInvestorSession(input.token)).investorId } as any;
       const update: Record<string, unknown> = {};
       if (input.notifyDistributions !== undefined) update.notifyDistributions = input.notifyDistributions;
       if (input.notifyCapitalCalls !== undefined) update.notifyCapitalCalls = input.notifyCapitalCalls;
@@ -1301,7 +1301,7 @@ export const investorPortalRouter = router({
     .input(z.object({ token: z.string() }))
     .mutation(async ({ input }) => {
       const db = await requireDb();
-      const investor = await validateInvestorToken(input.token);
+      const investor = await validateInvestorToken(input.token) as any;
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       // Generate a cryptographically random challenge
       const challenge = crypto.randomBytes(32).toString("base64url");
@@ -1346,7 +1346,7 @@ export const investorPortalRouter = router({
     }))
     .mutation(async ({ input }) => {
       const db = await requireDb();
-      const investor = await validateInvestorToken(input.token);
+      const investor = await validateInvestorToken(input.token) as any;
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       // Verify a pending registration challenge exists
       const [challenge] = await db.select()
@@ -1527,7 +1527,7 @@ export const investorPortalRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const db = await requireDb();
-      const investor = await validateInvestorToken(input.token);
+      const investor = await validateInvestorToken(input.token) as any;
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       const passkeys = await db.select({
         id: investorPasskeys.id,
@@ -1546,7 +1546,7 @@ export const investorPortalRouter = router({
     .input(z.object({ token: z.string(), passkeyId: z.number() }))
     .mutation(async ({ input }) => {
       const db = await requireDb();
-      const investor = await validateInvestorToken(input.token);
+      const investor = await validateInvestorToken(input.token) as any;
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       await db.delete(investorPasskeys).where(
         and(
@@ -1568,7 +1568,7 @@ export const investorPortalRouter = router({
     }))
     .query(async ({ input }) => {
       const db = await requireDb();
-      const investor = await validateInvestorToken(input.token);
+      const investor = await validateInvestorToken(input.token) as any;
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       const rows = await db.select()
         .from(investorNotifications)
@@ -1584,7 +1584,7 @@ export const investorPortalRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const db = await requireDb();
-      const investor = await validateInvestorToken(input.token);
+      const investor = await validateInvestorToken(input.token) as any;
       if (!investor) return { count: 0 };
       const rows = await db
         .select({ id: investorNotifications.id })
@@ -1606,7 +1606,7 @@ export const investorPortalRouter = router({
     }))
     .mutation(async ({ input }) => {
       const db = await requireDb();
-      const investor = await validateInvestorToken(input.token);
+      const investor = await validateInvestorToken(input.token) as any;
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       const now = new Date();
       if (input.ids && input.ids.length > 0) {

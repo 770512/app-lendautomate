@@ -955,7 +955,7 @@ export const collectionsAgentRouter = router({
    * getAgentCostRates — fetch current cost rates from tenant settings.
    */
   getAgentCostRates: protectedProcedure.query(async ({ ctx }) => {
-    const settings = await getTenantSettings(ctx.user.tenantId);
+    const settings = await getTenantSettings(ctx.user.tenantId!);
     return {
       smsRateCents: parseFloat(String(settings?.agentSmsRateCents ?? "0.7500")),
       emailRateCents: parseFloat(String(settings?.agentEmailRateCents ?? "0.1000")),
@@ -972,7 +972,7 @@ export const collectionsAgentRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const { updateTenantSettings } = await import("../db");
-      await updateTenantSettings(ctx.user.tenantId, {
+      await updateTenantSettings(ctx.user.tenantId!, {
         agentSmsRateCents: input.smsRateCents.toFixed(4),
         agentEmailRateCents: input.emailRateCents.toFixed(4),
       });
@@ -1222,7 +1222,7 @@ export const collectionsAgentRouter = router({
   resubscribeCostReport: protectedProcedure
     .mutation(async ({ ctx }) => {
       const { updateTenantSettings } = await import("../db");
-      await updateTenantSettings(ctx.user.tenantId, {
+      await updateTenantSettings(ctx.user.tenantId!, {
         costReportEmailOptOut: false,
       });
       return { success: true };

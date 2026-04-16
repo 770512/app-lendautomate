@@ -57,7 +57,7 @@ export const noteSalesRouter = router({
     }))
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
-      const conditions = [eq(noteSales.tenantId, ctx.user.tenantId!)];
+      const conditions = [eq(noteSales.tenantId, Number(ctx.user.tenantId!))];
       if (input.status) conditions.push(eq(noteSales.status, input.status));
       return db
         .select()
@@ -75,7 +75,7 @@ export const noteSalesRouter = router({
       const [sale] = await db
         .select()
         .from(noteSales)
-        .where(and(eq(noteSales.id, input.id), eq(noteSales.tenantId, ctx.user.tenantId!)));
+        .where(and(eq(noteSales.id, input.id), eq(noteSales.tenantId, Number(ctx.user.tenantId!))));
       if (!sale) throw new TRPCError({ code: "NOT_FOUND", message: "Note sale not found" });
       const saleLoans = await db
         .select()
@@ -112,7 +112,7 @@ export const noteSalesRouter = router({
         const loanRows = await db
           .select({ id: loans.id, currentPrincipal: loans.currentPrincipal })
           .from(loans)
-          .where(and(inArray(loans.id, input.loanIds), eq(loans.tenantId, ctx.user.tenantId!)));
+          .where(and(inArray(loans.id, input.loanIds), eq(loans.tenantId, Number(ctx.user.tenantId!))));
         if (loanRows.length > 0) {
           await db.insert(noteSaleLoans).values(
             loanRows.map(l => ({
@@ -148,7 +148,7 @@ export const noteSalesRouter = router({
       const [sale] = await db
         .select()
         .from(noteSales)
-        .where(and(eq(noteSales.id, id), eq(noteSales.tenantId, ctx.user.tenantId!)));
+        .where(and(eq(noteSales.id, id), eq(noteSales.tenantId, Number(ctx.user.tenantId!))));
       if (!sale) throw new TRPCError({ code: "NOT_FOUND", message: "Note sale not found" });
       if (sale.status === "closed" || sale.status === "cancelled") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot update a closed or cancelled note sale" });
@@ -170,7 +170,7 @@ export const noteSalesRouter = router({
       const [sale] = await db
         .select()
         .from(noteSales)
-        .where(and(eq(noteSales.id, input.id), eq(noteSales.tenantId, ctx.user.tenantId!)));
+        .where(and(eq(noteSales.id, input.id), eq(noteSales.tenantId, Number(ctx.user.tenantId!))));
       if (!sale) throw new TRPCError({ code: "NOT_FOUND", message: "Note sale not found" });
       assertTransition(sale.status as NoteSaleStatus, input.toStatus);
       const now = new Date();
@@ -200,7 +200,7 @@ export const noteSalesRouter = router({
       const [sale] = await db
         .select()
         .from(noteSales)
-        .where(and(eq(noteSales.id, input.noteSaleId), eq(noteSales.tenantId, ctx.user.tenantId!)));
+        .where(and(eq(noteSales.id, input.noteSaleId), eq(noteSales.tenantId, Number(ctx.user.tenantId!))));
       if (!sale) throw new TRPCError({ code: "NOT_FOUND", message: "Note sale not found" });
       if (sale.status === "closed" || sale.status === "cancelled") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot add loans to a closed or cancelled note sale" });
@@ -208,7 +208,7 @@ export const noteSalesRouter = router({
       const loanRows = await db
         .select({ id: loans.id, currentPrincipal: loans.currentPrincipal })
         .from(loans)
-        .where(and(inArray(loans.id, input.loanIds), eq(loans.tenantId, ctx.user.tenantId!)));
+        .where(and(inArray(loans.id, input.loanIds), eq(loans.tenantId, Number(ctx.user.tenantId!))));
       if (loanRows.length > 0) {
         await db.insert(noteSaleLoans).values(
           loanRows.map(l => ({
@@ -232,7 +232,7 @@ export const noteSalesRouter = router({
       const [sale] = await db
         .select()
         .from(noteSales)
-        .where(and(eq(noteSales.id, input.noteSaleId), eq(noteSales.tenantId, ctx.user.tenantId!)));
+        .where(and(eq(noteSales.id, input.noteSaleId), eq(noteSales.tenantId, Number(ctx.user.tenantId!))));
       if (!sale) throw new TRPCError({ code: "NOT_FOUND", message: "Note sale not found" });
       if (sale.status === "closed" || sale.status === "cancelled") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot remove loans from a closed or cancelled note sale" });
@@ -250,7 +250,7 @@ export const noteSalesRouter = router({
       const [sale] = await db
         .select()
         .from(noteSales)
-        .where(and(eq(noteSales.id, input.id), eq(noteSales.tenantId, ctx.user.tenantId!)));
+        .where(and(eq(noteSales.id, input.id), eq(noteSales.tenantId, Number(ctx.user.tenantId!))));
       if (!sale) throw new TRPCError({ code: "NOT_FOUND", message: "Note sale not found" });
       const saleLoans = await db
         .select()
@@ -261,7 +261,7 @@ export const noteSalesRouter = router({
       const loanRows = await db
         .select()
         .from(loans)
-        .where(and(inArray(loans.id, loanIds), eq(loans.tenantId, ctx.user.tenantId!)));
+        .where(and(inArray(loans.id, loanIds), eq(loans.tenantId, Number(ctx.user.tenantId!))));
       const { buildLoanTapeRow, rowsToCsv } = await import("../services/loanTapeService");
       const rows = loanRows.map(l => buildLoanTapeRow(l));
       return { csv: rowsToCsv(rows), loanCount: loanRows.length };
@@ -274,7 +274,7 @@ export const noteSalesRouter = router({
       const [sale] = await db
         .select()
         .from(noteSales)
-        .where(and(eq(noteSales.id, input.id), eq(noteSales.tenantId, ctx.user.tenantId!)));
+        .where(and(eq(noteSales.id, input.id), eq(noteSales.tenantId, Number(ctx.user.tenantId!))));
       if (!sale) throw new TRPCError({ code: "NOT_FOUND", message: "Note sale not found" });
       return VALID_TRANSITIONS[sale.status as NoteSaleStatus] ?? [];
     }),

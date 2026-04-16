@@ -27,7 +27,7 @@ export const notificationGroupingRouter = {
         // Fetch notifications
         const notifications = await getLenderNotifications(
           ctx.user.id,
-          ctx.user.tenantId,
+          ctx.user.tenantId!,
           input.limit,
           input.offset
         );
@@ -67,7 +67,7 @@ export const notificationGroupingRouter = {
     try {
       const notifications = await getLenderNotifications(
         ctx.user.id,
-        ctx.user.tenantId,
+        ctx.user.tenantId!,
         1000,
         0
       );
@@ -108,7 +108,7 @@ export const notificationGroupingRouter = {
       try {
         const notifications = await getLenderNotifications(
           ctx.user.id,
-          ctx.user.tenantId,
+          ctx.user.tenantId!,
           input.limit + input.offset,
           0
         );

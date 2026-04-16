@@ -98,7 +98,7 @@ export const syndicationRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       await requireModule(ctx, 'syndication');
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -152,7 +152,7 @@ export const syndicationRouter = router({
       dealId: z.number().int().positive().optional(),
     }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -267,7 +267,7 @@ export const syndicationRouter = router({
       participantEmail: z.string().email().optional().or(z.literal("")),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -413,7 +413,7 @@ export const syndicationRouter = router({
       notes: z.string().max(1000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -499,7 +499,7 @@ export const syndicationRouter = router({
   removeParticipant: protectedProcedure
     .input(z.object({ participantId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -538,7 +538,7 @@ export const syndicationRouter = router({
       note: z.string().min(1).max(2000),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -560,7 +560,7 @@ export const syndicationRouter = router({
       status: z.enum(["open", "soft_closed", "closed", "cancelled"]),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -639,7 +639,7 @@ export const syndicationRouter = router({
   getSyndicationStats: protectedProcedure
     .input(z.object({ dealId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -691,7 +691,7 @@ export const syndicationRouter = router({
       }).optional()
     )
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) return { rooms: [], total: 0 };
 
@@ -751,7 +751,7 @@ export const syndicationRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
@@ -830,7 +830,7 @@ export const syndicationRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
@@ -912,7 +912,7 @@ export const syndicationRouter = router({
   deleteDocument: protectedProcedure
     .input(z.object({ id: z.number().int(), syndicationId: z.number().int().optional(), roomId: z.number().int().optional() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
@@ -932,7 +932,7 @@ export const syndicationRouter = router({
   generateAgreement: protectedProcedure
     .input(z.object({ syndicationId: z.number().int().optional(), roomId: z.number().int().optional() }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
@@ -1118,7 +1118,7 @@ export const syndicationRouter = router({
       reason: z.string().max(500).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
 
@@ -1185,7 +1185,7 @@ export const syndicationRouter = router({
   exportParticipantsCSV: protectedProcedure
     .input(z.object({ roomId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -1248,7 +1248,7 @@ export const syndicationRouter = router({
       targetStatuses: z.array(z.string()).min(1).default(["invited", "reviewing"]),
     }))
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const tenantId = ctx.user.tenantId! ?? ctx.user.id;
       const senderName = ctx.user.name ?? ctx.user.email ?? "Lending Team";
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });

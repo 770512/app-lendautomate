@@ -39,7 +39,7 @@ export const scheduledReportsRouter = router({
     return db
       .select()
       .from(scheduledReports)
-      .where(eq(scheduledReports.tenantId, ctx.user.tenantId))
+      .where(eq(scheduledReports.tenantId, Number(ctx.user.tenantId!)))
       .orderBy(desc(scheduledReports.createdAt));
   }),
 
@@ -59,7 +59,7 @@ export const scheduledReportsRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const nextRunAt = computeNextRunAt(input.frequency, input.dayOfWeek, input.dayOfMonth);
       const [result] = await db.insert(scheduledReports).values({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         createdBy: ctx.user.id,
         name: input.name,
         reportType: input.reportType,
@@ -101,7 +101,7 @@ export const scheduledReportsRouter = router({
         const [current] = await db
           .select()
           .from(scheduledReports)
-          .where(and(eq(scheduledReports.id, id), eq(scheduledReports.tenantId, ctx.user.tenantId)));
+          .where(and(eq(scheduledReports.id, id), eq(scheduledReports.tenantId, Number(ctx.user.tenantId!))));
         if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Schedule not found" });
         const freq = fields.frequency ?? current.frequency;
         const dow = fields.dayOfWeek !== undefined ? fields.dayOfWeek : current.dayOfWeek;
@@ -115,7 +115,7 @@ export const scheduledReportsRouter = router({
       await db
         .update(scheduledReports)
         .set(patch as any)
-        .where(and(eq(scheduledReports.id, id), eq(scheduledReports.tenantId, ctx.user.tenantId)));
+        .where(and(eq(scheduledReports.id, id), eq(scheduledReports.tenantId, Number(ctx.user.tenantId!))));
       return { success: true };
     }),
 
@@ -128,7 +128,7 @@ export const scheduledReportsRouter = router({
       await db
         .update(scheduledReports)
         .set({ isActive: input.isActive })
-        .where(and(eq(scheduledReports.id, input.id), eq(scheduledReports.tenantId, ctx.user.tenantId)));
+        .where(and(eq(scheduledReports.id, input.id), eq(scheduledReports.tenantId, Number(ctx.user.tenantId!))));
       return { success: true };
     }),
 
@@ -140,7 +140,7 @@ export const scheduledReportsRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       await db
         .delete(scheduledReports)
-        .where(and(eq(scheduledReports.id, input.id), eq(scheduledReports.tenantId, ctx.user.tenantId)));
+        .where(and(eq(scheduledReports.id, input.id), eq(scheduledReports.tenantId, Number(ctx.user.tenantId!))));
       return { success: true };
     }),
 
@@ -161,7 +161,7 @@ export const scheduledReportsRouter = router({
       const [schedule] = await db
         .select()
         .from(scheduledReports)
-        .where(and(eq(scheduledReports.id, input.id), eq(scheduledReports.tenantId, ctx.user.tenantId)));
+        .where(and(eq(scheduledReports.id, input.id), eq(scheduledReports.tenantId, Number(ctx.user.tenantId!))));
       if (!schedule) throw new TRPCError({ code: "NOT_FOUND", message: "Schedule not found" });
       const recipients: string[] = JSON.parse(schedule.recipients || "[]");
       if (!recipients.length) throw new TRPCError({ code: "BAD_REQUEST", message: "No recipients configured" });
@@ -181,7 +181,7 @@ export const scheduledReportsRouter = router({
       // Record delivery history
       await db.insert(scheduledReportDeliveries).values({
         scheduleId: input.id,
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         status: "success",
         recipients: schedule.recipients,
         rowCount: 0,
@@ -201,7 +201,7 @@ export const scheduledReportsRouter = router({
         .where(
           and(
             eq(scheduledReportDeliveries.scheduleId, input.scheduleId),
-            eq(scheduledReportDeliveries.tenantId, ctx.user.tenantId)
+            eq(scheduledReportDeliveries.tenantId, Number(ctx.user.tenantId!))
           )
         )
         .orderBy(desc(scheduledReportDeliveries.sentAt))
@@ -217,7 +217,7 @@ export const scheduledReportsRouter = router({
       // Build a synthetic report object so we can reuse runBrokerReport
       const syntheticReport: typeof scheduledReports.$inferSelect = {
         id: 0,
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         createdBy: ctx.user.id,
         name: "Test Digest",
         reportType: "broker_report",
@@ -247,14 +247,14 @@ export const scheduledReportsRouter = router({
     const allSchedules = await db
       .select({ id: scheduledReports.id, mutedUntil: scheduledReports.mutedUntil })
       .from(scheduledReports)
-      .where(eq(scheduledReports.tenantId, ctx.user.tenantId));
+      .where(eq(scheduledReports.tenantId, Number(ctx.user.tenantId!)));
     const mutedIds = new Set(allSchedules.filter(s => s.mutedUntil && s.mutedUntil > now).map(s => s.id));
     const rows = await db
       .select()
       .from(scheduledReportDeliveries)
       .where(
         and(
-          eq(scheduledReportDeliveries.tenantId, ctx.user.tenantId),
+          eq(scheduledReportDeliveries.tenantId, Number(ctx.user.tenantId!)),
           eq(scheduledReportDeliveries.status, "failure"),
           gte(scheduledReportDeliveries.sentAt, sevenDaysAgo),
           isNull(scheduledReportDeliveries.acknowledgedAt)
@@ -280,7 +280,7 @@ export const scheduledReportsRouter = router({
     const allSchedules = await db
       .select({ id: scheduledReports.id, isActive: scheduledReports.isActive })
       .from(scheduledReports)
-      .where(eq(scheduledReports.tenantId, ctx.user.tenantId));
+      .where(eq(scheduledReports.tenantId, Number(ctx.user.tenantId!)));
     const totalActive = allSchedules.filter(s => s.isActive).length;
     // Get recent failures per schedule
     const recentFailures = await db
@@ -288,7 +288,7 @@ export const scheduledReportsRouter = router({
       .from(scheduledReportDeliveries)
       .where(
         and(
-          eq(scheduledReportDeliveries.tenantId, ctx.user.tenantId),
+          eq(scheduledReportDeliveries.tenantId, Number(ctx.user.tenantId!)),
           eq(scheduledReportDeliveries.status, "failure"),
           gte(scheduledReportDeliveries.sentAt, sevenDaysAgo),
           isNull(scheduledReportDeliveries.acknowledgedAt)
@@ -301,7 +301,7 @@ export const scheduledReportsRouter = router({
       .from(scheduledReportDeliveries)
       .where(
         and(
-          eq(scheduledReportDeliveries.tenantId, ctx.user.tenantId),
+          eq(scheduledReportDeliveries.tenantId, Number(ctx.user.tenantId!)),
           eq(scheduledReportDeliveries.status, "success")
         )
       )
@@ -325,7 +325,7 @@ export const scheduledReportsRouter = router({
         .where(
           and(
             eq(scheduledReports.id, input.scheduleId),
-            eq(scheduledReports.tenantId, ctx.user.tenantId)
+            eq(scheduledReports.tenantId, Number(ctx.user.tenantId!))
           )
         );
       return { mutedUntil };
@@ -345,7 +345,7 @@ export const scheduledReportsRouter = router({
         .where(
           and(
             eq(scheduledReportDeliveries.scheduleId, input.scheduleId),
-            eq(scheduledReportDeliveries.tenantId, ctx.user.tenantId),
+            eq(scheduledReportDeliveries.tenantId, Number(ctx.user.tenantId!)),
             eq(scheduledReportDeliveries.status, "failure"),
             isNull(scheduledReportDeliveries.acknowledgedAt)
           )

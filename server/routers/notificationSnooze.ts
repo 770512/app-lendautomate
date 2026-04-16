@@ -146,7 +146,7 @@ export const notificationSnoozeRouter = {
       try {
         const notifications = await getSnoozedNotifications(
           ctx.user.id,
-          ctx.user.tenantId
+          ctx.user.tenantId!
         );
 
         // Add snooze info to each notification
@@ -181,7 +181,7 @@ export const notificationSnoozeRouter = {
     }
 
     try {
-      const count = await getSnoozedCount(ctx.user.id, ctx.user.tenantId);
+      const count = await getSnoozedCount(ctx.user.id, ctx.user.tenantId!);
       return { count };
     } catch (error) {
       console.error("[NotificationSnooze] Error fetching snoozed count:", error);

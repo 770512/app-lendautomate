@@ -54,12 +54,12 @@ export const copilotRouter = router({
         const deal = dealData[0];
 
         // Verify tenant access
-        if (deal.tenantId !== ctx.user.tenantId && ctx.user.tenantId !== ctx.user.id) {
+        if (deal.tenantId !== ctx.user.tenantId! && ctx.user.tenantId! !== ctx.user.id) {
           throw new TRPCError({ code: 'FORBIDDEN', message: 'Access denied' });
         }
 
         // Build deal context
-        const dealContext: DealContext = {
+        const dealContext = {
           dealId: deal.id,
           loanNumber: deal.loanNumber || `LN-${deal.id}`,
           borrowerName: `${deal.borrowerFirstName ?? ''} ${deal.borrowerLastName ?? ''}`.trim() || 'Borrower',
@@ -74,7 +74,7 @@ export const copilotRouter = router({
           creditScore: deal.creditScore,
           riskScore: deal.aiRiskScore,
           underwritingNotes: deal.uwNotes,
-        };
+        } as DealContext;
 
         // Send message to copilot
         const response = await sendCopilotMessage(
@@ -131,12 +131,12 @@ export const copilotRouter = router({
         const deal = dealData[0];
 
         // Verify tenant access
-        if (deal.tenantId !== ctx.user.tenantId && ctx.user.tenantId !== ctx.user.id) {
+        if (deal.tenantId !== ctx.user.tenantId! && ctx.user.tenantId! !== ctx.user.id) {
           throw new TRPCError({ code: 'FORBIDDEN', message: 'Access denied' });
         }
 
         // Build deal context
-        const dealContext: DealContext = {
+        const dealContext = {
           dealId: deal.id,
           loanNumber: deal.loanNumber || `LN-${deal.id}`,
           borrowerName: `${deal.borrowerFirstName ?? ''} ${deal.borrowerLastName ?? ''}`.trim() || 'Borrower',
@@ -193,7 +193,7 @@ export const copilotRouter = router({
         if (!loanRows.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'Loan not found' });
         const loan = loanRows[0];
 
-        if (loan.tenantId !== ctx.user.tenantId) {
+        if (loan.tenantId !== ctx.user.tenantId!) {
           throw new TRPCError({ code: 'FORBIDDEN', message: 'Access denied' });
         }
 
@@ -248,7 +248,7 @@ Help draft professional borrower communications when requested.`;
         if (!loanRows.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'Loan not found' });
         const loan = loanRows[0];
 
-        if (loan.tenantId !== ctx.user.tenantId) {
+        if (loan.tenantId !== ctx.user.tenantId!) {
           throw new TRPCError({ code: 'FORBIDDEN', message: 'Access denied' });
         }
 
@@ -305,7 +305,7 @@ Help draft professional borrower communications when requested.`;
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: 'FORBIDDEN' });
 
       const turnCount = input.messages.filter(m => m.role === 'user').length;
 
@@ -315,8 +315,8 @@ Help draft professional borrower communications when requested.`;
         .from(copilotConversations)
         .where(
           and(
-            eq(copilotConversations.userId, ctx.user.id),
-            eq(copilotConversations.tenantId, ctx.user.tenantId!),
+            eq(copilotConversations.userId, Number(ctx.user.id)),
+            eq(copilotConversations.tenantId, Number(ctx.user.tenantId!)),
             eq(copilotConversations.contextType, 'loan'),
             eq(copilotConversations.contextId, input.loanId)
           )
@@ -331,7 +331,7 @@ Help draft professional borrower communications when requested.`;
         return { success: true, id: existing[0].id, action: 'updated' as const };
       } else {
         const [result] = await db.insert(copilotConversations).values({
-          tenantId: ctx.user.tenantId,
+          tenantId: ctx.user.tenantId!,
           userId: ctx.user.id,
           contextType: 'loan',
           contextId: input.loanId,
@@ -352,14 +352,14 @@ Help draft professional borrower communications when requested.`;
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: 'FORBIDDEN' });
       const rows = await db
         .select()
         .from(copilotConversations)
         .where(
           and(
-            eq(copilotConversations.userId, ctx.user.id),
-            eq(copilotConversations.tenantId, ctx.user.tenantId!),
+            eq(copilotConversations.userId, Number(ctx.user.id)),
+            eq(copilotConversations.tenantId, Number(ctx.user.tenantId!)),
             eq(copilotConversations.contextType, 'loan'),
             eq(copilotConversations.contextId, input.loanId)
           )
@@ -408,7 +408,7 @@ Help draft professional borrower communications when requested.`;
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: 'FORBIDDEN' });
 
       const rows = await db
         .select()
@@ -416,8 +416,8 @@ Help draft professional borrower communications when requested.`;
         .where(
           and(
             eq(copilotConversations.id, input.conversationId),
-            eq(copilotConversations.userId, ctx.user.id),
-            eq(copilotConversations.tenantId, ctx.user.tenantId!)
+            eq(copilotConversations.userId, Number(ctx.user.id)),
+            eq(copilotConversations.tenantId, Number(ctx.user.tenantId!))
           )
         )
         .limit(1);
@@ -482,7 +482,7 @@ Help draft professional borrower communications when requested.`;
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: 'FORBIDDEN' });
 
       const rows = await db
         .select({
@@ -499,7 +499,7 @@ Help draft professional borrower communications when requested.`;
         .innerJoin(users, eq(copilotConversations.sharedByUserId, users.id))
         .where(
           and(
-            eq(copilotConversations.tenantId, ctx.user.tenantId!),
+            eq(copilotConversations.tenantId, Number(ctx.user.tenantId!)),
             eq(copilotConversations.contextType, 'loan'),
             eq(copilotConversations.contextId, input.loanId),
             eq(copilotConversations.sharedWithTenant, true)
@@ -535,7 +535,7 @@ Help draft professional borrower communications when requested.`;
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: 'FORBIDDEN' });
 
       // Fetch conversation — allow owner or any tenant member if shared
       const rows = await db
@@ -544,7 +544,7 @@ Help draft professional borrower communications when requested.`;
         .where(
           and(
             eq(copilotConversations.id, input.conversationId),
-            eq(copilotConversations.tenantId, ctx.user.tenantId!)
+            eq(copilotConversations.tenantId, Number(ctx.user.tenantId!))
           )
         )
         .limit(1);
@@ -643,14 +643,14 @@ Help draft professional borrower communications when requested.`;
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: 'FORBIDDEN' });
 
       const isAdmin = ctx.user.role === 'admin';
       const offset = (input.page - 1) * input.limit;
 
       const conditions: any[] = [
-        eq(copilotExportLogs.tenantId, ctx.user.tenantId!),
-        ...(!isAdmin ? [eq(copilotExportLogs.userId, ctx.user.id)] : []),
+        eq(copilotExportLogs.tenantId, Number(ctx.user.tenantId!)),
+        ...(!isAdmin ? [eq(copilotExportLogs.userId, Number(ctx.user.id))] : []),
         ...(input.userId ? [eq(copilotExportLogs.userId, input.userId)] : []),
         ...(input.startDate ? [gte(copilotExportLogs.exportedAt, new Date(input.startDate).getTime())] : []),
         ...(input.endDate ? [lte(copilotExportLogs.exportedAt, new Date(input.endDate + 'T23:59:59').getTime())] : []),
@@ -707,7 +707,7 @@ Help draft professional borrower communications when requested.`;
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: 'FORBIDDEN' });
 
       // MySQL JSON_SEARCH for full-text match inside the messages array
       // We use a raw SQL fragment for the JSON search
@@ -739,7 +739,7 @@ Help draft professional borrower communications when requested.`;
         .innerJoin(users, eq(copilotConversations.userId, users.id))
         .where(
           and(
-            eq(copilotConversations.tenantId, ctx.user.tenantId!),
+            eq(copilotConversations.tenantId, Number(ctx.user.tenantId!)),
             eq(copilotConversations.contextType, input.contextType),
             // Only own conversations OR shared ones
             sql`(${copilotConversations.userId} = ${ctx.user.id} OR ${copilotConversations.sharedWithTenant} = TRUE)`,
@@ -817,7 +817,7 @@ Help draft professional borrower communications when requested.`;
   getSharedConversationLoanIds: protectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
     if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-    if (!ctx.user.tenantId) return { loanIds: [] as number[], expiryMap: {} as Record<number, string | null>, conversationIdMap: {} as Record<number, number> };
+    if (!ctx.user.tenantId!) return { loanIds: [] as number[], expiryMap: {} as Record<number, string | null>, conversationIdMap: {} as Record<number, number> };
     const rows = await db
       .select({
         id: copilotConversations.id,
@@ -827,7 +827,7 @@ Help draft professional borrower communications when requested.`;
       .from(copilotConversations)
       .where(
         and(
-          eq(copilotConversations.tenantId, ctx.user.tenantId!),
+          eq(copilotConversations.tenantId, Number(ctx.user.tenantId!)),
           eq(copilotConversations.contextType, 'loan'),
           eq(copilotConversations.sharedWithTenant, true),
           // exclude own conversations — badge is for team-shared ones
@@ -863,7 +863,7 @@ Help draft professional borrower communications when requested.`;
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: 'FORBIDDEN' });
 
       // Explode the JSON tags array into individual rows and count frequency
       const rows = await db.execute(
@@ -875,7 +875,7 @@ Help draft professional borrower communications when requested.`;
             JOIN (
               SELECT 0 AS idx UNION SELECT 1 UNION SELECT 2
             ) indices
-            WHERE ${copilotConversations.tenantId} = ${ctx.user.tenantId}
+            WHERE ${copilotConversations.tenantId} = ${ctx.user.tenantId!}
               AND tags IS NOT NULL
               AND JSON_LENGTH(tags) > idx
           ) exploded
@@ -906,7 +906,7 @@ Help draft professional borrower communications when requested.`;
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: 'FORBIDDEN' });
 
       let updated = 0;
       let created = 0;
@@ -918,8 +918,8 @@ Help draft professional borrower communications when requested.`;
           .from(copilotConversations)
           .where(
             and(
-              eq(copilotConversations.tenantId, ctx.user.tenantId!),
-              eq(copilotConversations.userId, ctx.user.id),
+              eq(copilotConversations.tenantId, Number(ctx.user.tenantId!)),
+              eq(copilotConversations.userId, Number(ctx.user.id)),
               eq(copilotConversations.contextType, 'loan'),
               eq(copilotConversations.contextId, loanId),
             )
@@ -1110,7 +1110,7 @@ Help draft professional borrower communications when requested.`;
         .from(copilotConversations)
         .where(
           and(
-            eq(copilotConversations.tenantId, ctx.user.tenantId!),
+            eq(copilotConversations.tenantId, Number(ctx.user.tenantId!)),
             sql`JSON_SEARCH(${copilotConversations.tags}, 'one', ${input.sourceTag}) IS NOT NULL`
           )
         );
@@ -1179,7 +1179,7 @@ Help draft professional borrower communications when requested.`;
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: 'FORBIDDEN' });
 
       const tagsJson = JSON.stringify(input.tags);
       let updated = 0;
@@ -1192,7 +1192,7 @@ Help draft professional borrower communications when requested.`;
           .where(
             and(
               eq(copilotConversations.id, convId),
-              eq(copilotConversations.tenantId, ctx.user.tenantId!)
+              eq(copilotConversations.tenantId, Number(ctx.user.tenantId!))
             )
           )
           .limit(1);
@@ -1249,7 +1249,7 @@ Help draft professional borrower communications when requested.`;
           .from(copilotConversations)
           .where(
             and(
-              eq(copilotConversations.tenantId, ctx.user.tenantId!),
+              eq(copilotConversations.tenantId, Number(ctx.user.tenantId!)),
               eq(copilotConversations.contextType, input.contextType),
               eq(copilotConversations.contextId, input.contextId)
             )
@@ -1320,7 +1320,7 @@ Help draft professional borrower communications when requested.`;
         .where(eq(copilotConversations.id, input.conversationId))
         .limit(1);
       if (!rows.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'Conversation not found' });
-      if (rows[0].tenantId !== ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      if (rows[0].tenantId !== ctx.user.tenantId!) throw new TRPCError({ code: 'FORBIDDEN' });
       // Call LLM to generate a 5-word title
       let title = 'Untitled Conversation';
       try {
@@ -1361,7 +1361,7 @@ Help draft professional borrower communications when requested.`;
         .where(
           and(
             eq(copilotConversations.id, input.conversationId),
-            eq(copilotConversations.tenantId, ctx.user.tenantId!),
+            eq(copilotConversations.tenantId, Number(ctx.user.tenantId!)),
           )
         )
         .limit(1);
@@ -1388,14 +1388,14 @@ Help draft professional borrower communications when requested.`;
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: 'FORBIDDEN' });
       const rows = await db
         .select({ id: copilotConversations.id, sharedUntil: copilotConversations.sharedUntil, sharedWithTenant: copilotConversations.sharedWithTenant })
         .from(copilotConversations)
         .where(
           and(
             eq(copilotConversations.id, input.conversationId),
-            eq(copilotConversations.tenantId, ctx.user.tenantId!),
+            eq(copilotConversations.tenantId, Number(ctx.user.tenantId!)),
           )
         )
         .limit(1);
@@ -1421,7 +1421,7 @@ Help draft professional borrower communications when requested.`;
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) return { email: null };
-      if (!ctx.user.tenantId) return { email: null };
+      if (!ctx.user.tenantId!) return { email: null };
       // loan → dealId → deal.assignedLO → users.email
       const rows = await db
         .select({ email: users.email })
@@ -1431,7 +1431,7 @@ Help draft professional borrower communications when requested.`;
         .where(
           and(
             eq(loans.id, input.loanId),
-            eq(loans.tenantId, ctx.user.tenantId!),
+            eq(loans.tenantId, Number(ctx.user.tenantId!)),
           )
         )
         .limit(1);
@@ -1504,7 +1504,7 @@ Help draft professional borrower communications when requested.`;
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: 'FORBIDDEN' });
       // Update isPinned on all specified conversations belonging to this user
       await db
         .update(copilotConversations)
@@ -1512,8 +1512,8 @@ Help draft professional borrower communications when requested.`;
         .where(
           and(
             inArray(copilotConversations.id, input.conversationIds),
-            eq(copilotConversations.userId, ctx.user.id),
-            eq(copilotConversations.tenantId, ctx.user.tenantId!)
+            eq(copilotConversations.userId, Number(ctx.user.id)),
+            eq(copilotConversations.tenantId, Number(ctx.user.tenantId!))
           )
         );
       return { success: true, pinned: input.pin, count: input.conversationIds.length };
@@ -1526,7 +1526,7 @@ Help draft professional borrower communications when requested.`;
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      if (!ctx.user.tenantId!) throw new TRPCError({ code: 'FORBIDDEN' });
       // Only the owner can pin/unpin their conversation
       const rows = await db
         .select({ id: copilotConversations.id, isPinned: copilotConversations.isPinned })
@@ -1534,8 +1534,8 @@ Help draft professional borrower communications when requested.`;
         .where(
           and(
             eq(copilotConversations.id, input.conversationId),
-            eq(copilotConversations.userId, ctx.user.id),
-            eq(copilotConversations.tenantId, ctx.user.tenantId!)
+            eq(copilotConversations.userId, Number(ctx.user.id)),
+            eq(copilotConversations.tenantId, Number(ctx.user.tenantId!))
           )
         )
         .limit(1);
@@ -1553,14 +1553,14 @@ Help draft professional borrower communications when requested.`;
     .query(async ({ ctx }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) return { pinnedCount: 0 };
+      if (!ctx.user.tenantId!) return { pinnedCount: 0 };
       const rows = await db
         .select({ id: copilotConversations.id })
         .from(copilotConversations)
         .where(
           and(
-            eq(copilotConversations.userId, ctx.user.id),
-            eq(copilotConversations.tenantId, ctx.user.tenantId!),
+            eq(copilotConversations.userId, Number(ctx.user.id)),
+            eq(copilotConversations.tenantId, Number(ctx.user.tenantId!)),
             eq(copilotConversations.isPinned, true)
           )
         );
@@ -1577,9 +1577,9 @@ Help draft professional borrower communications when requested.`;
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) return { queryLogId: null };
+      if (!ctx.user.tenantId!) return { queryLogId: null };
       const [result] = await db.insert(copilotSearchQueryLog).values({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         query: input.query,
         resultCount: input.resultCount,
@@ -1600,9 +1600,9 @@ Help draft professional borrower communications when requested.`;
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) return { success: false };
+      if (!ctx.user.tenantId!) return { success: false };
       await db.insert(copilotClickEvent).values({
-        tenantId: ctx.user.tenantId,
+        tenantId: ctx.user.tenantId!,
         userId: ctx.user.id,
         queryLogId: input.queryLogId ?? null,
         query: input.query,
@@ -1623,7 +1623,7 @@ Help draft professional borrower communications when requested.`;
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) return { results: [], totalClicks: 0 };
+      if (!ctx.user.tenantId!) return { results: [], totalClicks: 0 };
       const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
       const results = await db
         .select({
@@ -1635,7 +1635,7 @@ Help draft professional borrower communications when requested.`;
         })
         .from(copilotClickEvent)
         .where(and(
-          eq(copilotClickEvent.tenantId, ctx.user.tenantId!),
+          eq(copilotClickEvent.tenantId, Number(ctx.user.tenantId!)),
           gte(copilotClickEvent.clickedAt, since)
         ))
         .groupBy(
@@ -1651,7 +1651,7 @@ Help draft professional borrower communications when requested.`;
         .select({ totalClicks: count(copilotClickEvent.id) })
         .from(copilotClickEvent)
         .where(and(
-          eq(copilotClickEvent.tenantId, ctx.user.tenantId!),
+          eq(copilotClickEvent.tenantId, Number(ctx.user.tenantId!)),
           gte(copilotClickEvent.clickedAt, since)
         ));
 
@@ -1667,7 +1667,7 @@ Help draft professional borrower communications when requested.`;
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (!ctx.user.tenantId) return { queries: [], totalSearches: 0 };
+      if (!ctx.user.tenantId!) return { queries: [], totalSearches: 0 };
       const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
       const queries = await db
         .select({
@@ -1677,7 +1677,7 @@ Help draft professional borrower communications when requested.`;
         })
         .from(copilotSearchQueryLog)
         .where(and(
-          eq(copilotSearchQueryLog.tenantId, ctx.user.tenantId!),
+          eq(copilotSearchQueryLog.tenantId, Number(ctx.user.tenantId!)),
           gte(copilotSearchQueryLog.createdAt, since)
         ))
         .groupBy(copilotSearchQueryLog.query)
@@ -1688,7 +1688,7 @@ Help draft professional borrower communications when requested.`;
         .select({ totalSearches: count(copilotSearchQueryLog.id) })
         .from(copilotSearchQueryLog)
         .where(and(
-          eq(copilotSearchQueryLog.tenantId, ctx.user.tenantId!),
+          eq(copilotSearchQueryLog.tenantId, Number(ctx.user.tenantId!)),
           gte(copilotSearchQueryLog.createdAt, since)
         ));
 
@@ -1709,7 +1709,7 @@ Help draft professional borrower communications when requested.`;
         const [tenantRow] = await db
           .select({ copilotZeroResultThreshold: tenantSettings.copilotZeroResultThreshold })
           .from(tenantSettings)
-          .where(eq(tenantSettings.tenantId, ctx.user.tenantId!))
+          .where(eq(tenantSettings.tenantId, Number(ctx.user.tenantId!)))
           .limit(1);
         if (tenantRow?.copilotZeroResultThreshold != null) {
           minOccurrences = tenantRow.copilotZeroResultThreshold;
@@ -1890,7 +1890,7 @@ Help draft professional borrower communications when requested.`;
 
       // 1. Load the deal
       const [deal] = await db.select().from(deals)
-        .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId!)))
+        .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, Number(ctx.user.tenantId!))))
         .limit(1);
       if (!deal) throw new TRPCError({ code: 'NOT_FOUND', message: 'Deal not found' });
 
@@ -1902,7 +1902,7 @@ Help draft professional borrower communications when requested.`;
         category: dealConditions.category,
         priority: dealConditions.priority,
       }).from(dealConditions)
-        .where(and(eq(dealConditions.dealId, input.dealId), eq(dealConditions.tenantId, ctx.user.tenantId!)))
+        .where(and(eq(dealConditions.dealId, input.dealId), eq(dealConditions.tenantId, Number(ctx.user.tenantId!))))
         .limit(30);
 
       // 3. Load comparable funded deals (same tenant, same product type)
@@ -1920,7 +1920,7 @@ Help draft professional borrower communications when requested.`;
         fundedDate: deals.fundedDate,
       }).from(deals)
         .where(and(
-          eq(deals.tenantId, ctx.user.tenantId!),
+          eq(deals.tenantId, Number(ctx.user.tenantId!)),
           eq(deals.productType, deal.productType ?? 'bridge'),
           inArray(deals.stage, ['funded', 'approved', 'clear_to_close'])
         ))
@@ -2033,7 +2033,7 @@ Guidelines:
             .set({ messages: allMessages, turnCount, updatedAt: new Date() })
             .where(and(
               eq(copilotConversations.id, input.conversationId),
-              eq(copilotConversations.tenantId, ctx.user.tenantId!),
+              eq(copilotConversations.tenantId, Number(ctx.user.tenantId!)),
             ));
           savedConversationId = input.conversationId;
         } else {
@@ -2080,7 +2080,7 @@ Guidelines:
         aiRiskScore: deals.aiRiskScore,
         uwNotes: deals.uwNotes,
       }).from(deals)
-        .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId!)))
+        .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, Number(ctx.user.tenantId!))))
         .limit(1);
       if (!deal) throw new TRPCError({ code: 'NOT_FOUND' });
 
@@ -2128,7 +2128,7 @@ Guidelines:
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       // 1. Load deal
       const [deal] = await db.select().from(deals)
-        .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId!)))
+        .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, Number(ctx.user.tenantId!))))
         .limit(1);
       if (!deal) throw new TRPCError({ code: 'NOT_FOUND', message: 'Deal not found' });
       // 2. Load conditions
@@ -2138,7 +2138,7 @@ Guidelines:
         conditionType: dealConditions.conditionType,
         category: dealConditions.category,
       }).from(dealConditions)
-        .where(and(eq(dealConditions.dealId, input.dealId), eq(dealConditions.tenantId, ctx.user.tenantId!)))
+        .where(and(eq(dealConditions.dealId, input.dealId), eq(dealConditions.tenantId, Number(ctx.user.tenantId!))))
         .limit(30);
       // 3. Load comparables
       const comparables = await db.select({
@@ -2153,7 +2153,7 @@ Guidelines:
         fundedDate: deals.fundedDate,
       }).from(deals)
         .where(and(
-          eq(deals.tenantId, ctx.user.tenantId!),
+          eq(deals.tenantId, Number(ctx.user.tenantId!)),
           eq(deals.productType, deal.productType ?? 'bridge'),
           inArray(deals.stage, ['funded', 'approved', 'clear_to_close'])
         ))
@@ -2347,7 +2347,7 @@ DEAL DATA:
       });
       // 7. Upload to S3
       const suffix = Date.now().toString(36);
-      const fileKey = `deal-memos/${ctx.user.tenantId}/${loanNumber.replace(/[^a-zA-Z0-9-]/g, '-')}-memo-${suffix}.pdf`;
+      const fileKey = `deal-memos/${ctx.user.tenantId!}/${loanNumber.replace(/[^a-zA-Z0-9-]/g, '-')}-memo-${suffix}.pdf`;
       const { url } = await storagePut(fileKey, pdfBuffer, 'application/pdf');
       // 8. Persist memo record to deal_memos table
       try {
@@ -2376,7 +2376,7 @@ DEAL DATA:
       const memos = await db
         .select()
         .from(dealMemos)
-        .where(and(eq(dealMemos.dealId, input.dealId), eq(dealMemos.tenantId, ctx.user.tenantId!)))
+        .where(and(eq(dealMemos.dealId, input.dealId), eq(dealMemos.tenantId, Number(ctx.user.tenantId!))))
         .orderBy(desc(dealMemos.createdAt))
         .limit(20);
       return memos;
@@ -2397,7 +2397,7 @@ DEAL DATA:
 
       // Fetch loan
       const loanRows = await db.select().from(loans).where(
-        and(eq(loans.id, input.loanId), eq(loans.tenantId, ctx.user.tenantId!))
+        and(eq(loans.id, input.loanId), eq(loans.tenantId, Number(ctx.user.tenantId!)))
       ).limit(1);
       if (!loanRows.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'Loan not found' });
       const loan = loanRows[0];

@@ -18,7 +18,7 @@ interface ErrorRecord {
 }
 
 export default function ErrorAnalyticsDashboard() {
-  const { user } = useLocalAuth();
+  const { localUser: user } = useLocalAuth();
   const [errors, setErrors] = useState<ErrorRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'unresolved' | 'critical'>('unresolved');

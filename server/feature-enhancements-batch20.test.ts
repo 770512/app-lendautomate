@@ -180,6 +180,7 @@ describe("Batch 20 — Reply Threading: Procedures", () => {
       set: vi.fn().mockReturnThis(),
     };
     (getDb as any).mockResolvedValue(mockDb);
+  (requireDb as any).mockResolvedValue(mockDb);
     (requireDb as any).mockResolvedValue(mockDb);
 
     const { borrowerRouter } = await import("../server/routers/borrower");

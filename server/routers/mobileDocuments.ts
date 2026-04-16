@@ -47,7 +47,7 @@ export const mobileDocumentsRouter = {
           where: (deals: any, { eq, and }) =>
             and(
               eq(deals.id, input.dealId),
-              eq(deals.tenantId, ctx.user.tenantId)
+              eq(deals.tenantId, Number(ctx.user.tenantId!))
             ),
         });
 
@@ -80,7 +80,7 @@ export const mobileDocumentsRouter = {
           s3Url: uploadUrl,
           uploadedBy: ctx.user.id,
           uploadedAt: new Date(),
-          tenantId: ctx.user.tenantId,
+          tenantId: ctx.user.tenantId!,
         });
 
         return {
@@ -166,7 +166,7 @@ export const mobileDocumentsRouter = {
                 s3Url,
                 uploadedBy: ctx.user.id,
                 uploadedAt: new Date(doc.uploadedAt),
-                tenantId: ctx.user.tenantId,
+                tenantId: ctx.user.tenantId!,
                 isLocalOnly: false,
               });
             }
@@ -211,7 +211,7 @@ export const mobileDocumentsRouter = {
           where: (deals: any, { eq, and }) =>
             and(
               eq(deals.id, input.dealId),
-              eq(deals.tenantId, ctx.user.tenantId)
+              eq(deals.tenantId, Number(ctx.user.tenantId!))
             ),
         });
 
@@ -273,7 +273,7 @@ export const mobileDocumentsRouter = {
           where: (deals: any, { eq, and }) =>
             and(
               eq(deals.id, document.dealId),
-              eq(deals.tenantId, ctx.user.tenantId)
+              eq(deals.tenantId, Number(ctx.user.tenantId!))
             ),
         });
 
@@ -323,7 +323,7 @@ export const mobileDocumentsRouter = {
           where: (deals: any, { eq, and }) =>
             and(
               eq(deals.id, document.dealId),
-              eq(deals.tenantId, ctx.user.tenantId)
+              eq(deals.tenantId, Number(ctx.user.tenantId!))
             ),
         });
 
